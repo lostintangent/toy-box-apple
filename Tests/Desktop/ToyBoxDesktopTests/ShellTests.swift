@@ -213,7 +213,7 @@ struct QuickSendIntakeTests {
             let result = try QuickSendIntake.read(pasteboard)
             let image = try #require(result.images.first)
             #expect(image.mimeType == "image/png")
-            #expect(image.image != nil)
+            #expect(NSImage(data: image.data) != nil)
             if offersPNG { #expect(image.data == png) }
         }
     }

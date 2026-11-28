@@ -135,8 +135,8 @@ struct AuxiliaryComposer: View {
     private var controls: some View {
         HStack(spacing: 8) {
             AttachImagesButton { showPicker = true }.disabled(!canEdit)
-            ComposerAudienceView(text: draft.text, agents: store.roster,
-                                 acknowledgesRequest: store.requestSequence != nil, hasBackground: false)
+            AudiencePill(text: draft.text, agents: store.roster,
+                         acknowledgesRequest: store.requestSequence != nil, hasBackground: false)
             Spacer(minLength: 0)
             if draft.isLoadingImages { ProgressView().controlSize(.small) }
             DictateButton(dictation: dictation) {

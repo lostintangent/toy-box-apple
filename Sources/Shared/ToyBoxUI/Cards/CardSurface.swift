@@ -126,9 +126,6 @@ extension View {
 package struct CardMark: ViewModifier {
     package enum Glyph { case channel, mic, check }
 
-    /// The avatar's corners, as a fraction of its side.
-    package static let corners = 0.26
-
     let glyph: Glyph
     /// The symbol the mark last wore, which it fades out on its way back to the avatar.
     @ViewState private var face: Glyph

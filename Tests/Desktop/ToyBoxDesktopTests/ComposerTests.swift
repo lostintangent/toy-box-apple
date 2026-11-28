@@ -195,7 +195,7 @@ struct ComposerTests {
         #expect(pasteboard.setString("Ordinary text", forType: .string))
         #expect(!coordinator.canAcceptPasteboard(pasteboard))
         #expect(!coordinator.acceptPasteboard(pasteboard))
-        let tiff = try #require(image.image?.tiffRepresentation)
+        let tiff = try #require(NSImage(data: image.data)?.tiffRepresentation)
         pasteboard.declareTypes([.tiff, .png], owner: nil)
         #expect(pasteboard.setData(tiff, forType: .tiff))
         #expect(pasteboard.setData(image.data, forType: .png))
@@ -207,7 +207,7 @@ struct ComposerTests {
         #expect(input.validateMenuItem(paste))
         input.paste(nil)
         #expect(images.last?.mimeType == "image/png")
-        #expect(images.last?.image != nil)
+        #expect(images.last.flatMap { NSImage(data: $0.data) } != nil)
         pasteboard.declareTypes([.string, .tiff, .png], owner: nil)
         #expect(pasteboard.setString("Copied spreadsheet cells", forType: .string))
         #expect(pasteboard.setData(tiff, forType: .tiff))
@@ -230,6 +230,25 @@ struct ComposerTests {
         #expect(errors.count == 1)
         #expect(errors.first?.contains("could not be read") == true)
         #expect(images.count == 4)
+    }
+
+    @Test func copyDraftKeepsTheTextAndEachImageInItsOriginalBytes() async throws {
+        let draft = ComposerDraft()
+        draft.text = "A draft to keep\nwith its spacing."
+        let image = try sampleImage()
+        draft.append(image)
+        try await finishLoading(draft)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        draft.copy(to: pasteboard)
+        var items = try #require(pasteboard.pasteboardItems)
+        #expect(items.map { $0.string(forType: .string) } == [draft.text, nil])
+        #expect(items.last?.data(forType: .png) == image.data)
+        draft.text = ""
+        draft.copy(to: pasteboard)
+        items = try #require(pasteboard.pasteboardItems)
+        #expect(items.count == 1)
+        #expect(items.first?.data(forType: .png) == image.data)
     }
 
     @Test func tabLeavesTheComposerLikeATextareaUnlessItAcceptsAMention() async throws {

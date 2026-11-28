@@ -17,7 +17,6 @@ struct ComposerTests {
         #expect(interaction.pendingComposerFocusRequest == nil)
         interaction.focusComposer()
         let first = try #require(interaction.pendingComposerFocusRequest)
-        #expect(interaction.composerFocusRequest == first)
         interaction.focusComposer()
         let replacement = try #require(interaction.pendingComposerFocusRequest)
         #expect(replacement != first)
@@ -494,7 +493,7 @@ struct ComposerTests {
         try await waitUntil("the unreachable channel reports its failure") { store.phase.isUnavailable }
         await Task.yield()
         host.view.layoutIfNeeded()
-        #expect(abs(try textTop() - connecting) <= 0.5, "Only a deleted channel draws a notice above the text")
+        #expect(abs(try textTop() - connecting) <= 0.5, "An unavailable channel draws no notice above the text")
         withExtendedLifetime(target) {}
     }
 

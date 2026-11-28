@@ -15,10 +15,7 @@ public final class ChannelInteraction {
 
     /// The composer consumes these. `token` changes on every request so repeats still fire.
     public private(set) var replyRequest: (agent: ChannelAgent, token: UUID)?
-    public private(set) var composerFocusRequest = UUID()
     public private(set) var pendingComposerFocusRequest: UUID?
-    public var hasDraft = false
-    public var copyDraft: (() -> Void)?
 
     /// The transcript consumes this to scroll to, page toward and briefly highlight a message.
     public private(set) var revealRequest: (sequence: Int, token: UUID)?
@@ -46,10 +43,7 @@ public final class ChannelInteraction {
         replyRequest = (agent, UUID())
     }
 
-    public func focusComposer() {
-        composerFocusRequest = UUID()
-        pendingComposerFocusRequest = composerFocusRequest
-    }
+    public func focusComposer() { pendingComposerFocusRequest = UUID() }
     public func consumeComposerFocusRequest(_ token: UUID) {
         if pendingComposerFocusRequest == token { pendingComposerFocusRequest = nil }
     }

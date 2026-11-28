@@ -112,14 +112,15 @@ struct ChannelDetailView: View {
 
     @ViewBuilder private var conversation: some View {
         if store.phase == .deleted {
+            let draft = model.composerSession(for: store).draft
             ContentUnavailableView {
                 Label("This channel was deleted", systemImage: "bubble.left.and.exclamationmark.bubble.right")
             } description: {
                 Text("Your local draft is kept on this Mac.")
             } actions: {
                 Button("Back to Channels", action: onBack)
-                if interaction.hasDraft {
-                    Button("Copy Draft") { interaction.copyDraft?() }
+                if draft.hasContent {
+                    Button("Copy Draft") { draft.copy(to: .general) }
                 }
             }
         } else if !store.isLoaded, case .failed(let error) = store.phase {

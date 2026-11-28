@@ -18,17 +18,15 @@ struct ComposerTray: View {
     @ViewState private var tasksChannel: ObjectIdentifier?
     @ViewState private var bookmarksChannel: ObjectIdentifier?
 
-    private var tray: ChannelTray {
-        ChannelTray(artifacts: store.artifacts, tasks: store.tasks, preview: store.details?.preview,
-                    bookmarkCount: store.bookmarkList.count)
-    }
+    private var artifacts: [ChannelArtifact] { store.artifacts.newestFirst }
     private var showArtifacts: Binding<Bool> { presented($artifactsChannel) }
     private var showTasks: Binding<Bool> { presented($tasksChannel) }
     private var showBookmarks: Binding<Bool> { presented($bookmarksChannel) }
     /// The pill's count, nil when it's hidden. An open list keeps its pill, so removing the last
     /// bookmark shows "No Bookmarks" instead of closing the list under the pointer.
-    private func bookmarkCount(in tray: ChannelTray) -> Int? {
-        tray.bookmarkCount > 0 || showBookmarks.wrappedValue ? tray.bookmarkCount : nil
+    private var bookmarkCount: Int? {
+        let count = store.bookmarkList.count
+        return count > 0 || showBookmarks.wrappedValue ? count : nil
     }
 
     private func presented(_ channel: Binding<ObjectIdentifier?>) -> Binding<Bool> {
@@ -45,11 +43,11 @@ struct ComposerTray: View {
     }
 
     var body: some View {
-        let tray = self.tray
-        let bookmarkCount = self.bookmarkCount(in: tray)
+        let artifacts = self.artifacts
+        let bookmarkCount = self.bookmarkCount
         VStack(spacing: 0) {
-            if tray.isVisible || bookmarkCount != nil {
-                row(tray, bookmarkCount: bookmarkCount)
+            if bookmarkCount != nil || !artifacts.isEmpty || !store.tasks.isEmpty || store.details?.preview != nil {
+                row(artifacts, bookmarkCount: bookmarkCount)
                 ComposerHairline()
             }
         }
@@ -61,9 +59,8 @@ struct ComposerTray: View {
         }
     }
 
-    private func row(_ tray: ChannelTray, bookmarkCount: Int?) -> some View {
-        let artifacts = tray.artifacts
-        let progress = tray.taskProgress
+    private func row(_ artifacts: [ChannelArtifact], bookmarkCount: Int?) -> some View {
+        let progress = store.tasks.progress
         // Each control's capsule reaches 6 points past its label, inside these gaps: 12 between
         // labels, 16 between artifacts, and 12 from the glass.
         return HStack(spacing: 0) {
@@ -99,7 +96,7 @@ struct ComposerTray: View {
                 .layoutPriority(-1)
             }
             Spacer(minLength: 0)
-            if tray.hasTasks {
+            if progress.total > 0 {
                 Button { showTasks.wrappedValue.toggle() } label: {
                     Label("\(progress.done)/\(progress.total)", systemImage: "checklist")
                         .lineLimit(1)
@@ -117,7 +114,7 @@ struct ComposerTray: View {
                 .accessibilityLabel("Tasks")
                 .accessibilityValue("\(progress.done) of \(progress.total) done")
             }
-            if let preview = tray.preview { previewButton(preview) }
+            if let preview = store.details?.preview { previewButton(preview) }
         }
         .buttonStyle(HoverFillButtonStyle(shape: Capsule()))
         .font(.system(size: 12))
@@ -131,7 +128,7 @@ struct ComposerTray: View {
                 guard !store.tasks.isEmpty else { throw LaunchArgumentError("This channel has no tasks.") }
                 showTasks.wrappedValue = true
             case "composer-bookmarks":
-                guard tray.bookmarkCount > 0 else { throw LaunchArgumentError("This channel has no bookmarks.") }
+                guard !store.bookmarkList.isEmpty else { throw LaunchArgumentError("This channel has no bookmarks.") }
                 showBookmarks.wrappedValue = true
             case "composer-artifacts":
                 guard artifacts.count > 1 else {
@@ -183,14 +180,14 @@ struct ComposerTray: View {
             Button { showArtifacts.wrappedValue.toggle() } label: {
                 Text("+\(hidden)").modifier(ComposerCapsuleLabel())
             }
-            .accessibilityLabel("Show all \(tray.artifacts.count) artifacts")
+            .accessibilityLabel("Show all \(store.artifacts.count) artifacts")
             .popover(isPresented: showArtifacts, arrowEdge: .top) { artifactList }
         }
     }
 
     private var artifactOverflow: some View {
         Menu {
-            ForEach(tray.artifacts) { artifact in
+            ForEach(artifacts) { artifact in
                 Button(artifact.title) { artifactOpener.open(artifact) }
             }
         } label: {
@@ -206,7 +203,7 @@ struct ComposerTray: View {
     }
 
     private var artifactList: some View {
-        let artifacts = tray.artifacts
+        let artifacts = self.artifacts
         return VStack(alignment: .leading, spacing: 12) {
             Text("Artifacts").font(.headline)
             ScrollView {
