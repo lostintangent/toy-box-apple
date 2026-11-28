@@ -121,8 +121,7 @@ Both the feed and zip are attached to every release and retained by dry runs.
 
 `CFBundleVersion` is `github.run_number.github.run_attempt`. Release workflows are serialized, and
 the new numeric build must exceed every version in the latest published appcast. Missing or
-malformed prior metadata fails the release instead of allowing a downgrade. The first Sparkle
-release bootstraps from 0.1.0, which has no feed and must be upgraded manually. Local releases can
+malformed prior metadata fails the release instead of allowing a downgrade. Local releases can
 set `PREVIOUS_APPCAST` to apply the same monotonicity guard.
 
 Tooling is grouped by platform under `scripts/desktop/` and `scripts/mobile/`. Each contains
@@ -183,7 +182,8 @@ Every component declares the `arm64` required device capability and has the same
 `ITSAppUsesNonExemptEncryption=false` and real Xcode,
 SDK, platform and build-machine metadata. The privacy manifests declare host-local UserDefaults
 (`CA92.1`), cache file timestamps (`C617.1`) and elapsed animation timing (`35F9.1`); the three
-extensions declare only the timing API present in their linked shared presentation code.
+extensions share `Extension-PrivacyInfo.xcprivacy`, which declares only the timing API present in
+their linked shared presentation code.
 App Group state uses files, not shared UserDefaults. No disk-space API is used. See Apple's
 [required-reason policy](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
 

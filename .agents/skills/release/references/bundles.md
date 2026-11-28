@@ -34,7 +34,7 @@ signing scripts.
   isn't enough. Every executable's real SDK stamp is verified.
 - Before signing, it extracts the `ToyBoxMobile` module's App Intents metadata into
   `Metadata.appintents` with Xcode's `appintentsmetadataprocessor`, as `bun run build` does on the
-  Mac. A module with no App Intents gets no metadata, and the bundle continues without it.
+  Mac. Empty metadata fails the build.
 - It compiles `Resources/Shared/AppIcon.icon` with the selected platform's `actool`, embedding
   layered appearances, PNG fallbacks and generated metadata. There's no separate phone artwork or
   iOS asset catalog.
@@ -60,7 +60,8 @@ signing scripts.
 - The Quick Send and Needs You controls share that extension. Both executables include
   foreground intents from `ToyBoxControlIntents` through `AppIntentsPackage`. `bun run build`
   extracts the package metadata, merges it into the host and extension, then signs. Controls open
-  host routes and never send from the extension.
+  host routes and never send from the extension. Every Mac build also fails if the app's metadata
+  lacks one of its Siri and Shortcuts intents or the Spotlight-indexed waiting request.
 - `ToyBoxDesktopShare.appex` builds through SwiftPM and `_NSExtensionMain`, without Xcode or a
   storyboard, and never auto-sends or connects to a server. Test, validation, benchmark and
   development clones and snapshots omit Share, Services, URL schemes and document handlers, so check

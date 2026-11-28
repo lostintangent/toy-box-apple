@@ -1,8 +1,7 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { command, plist } from "../../shared/lib/index.ts";
-import { shareExtension } from "../bundle/share-extension.ts";
-import { widgetExtension, widgetGroupKey } from "../bundle/widget-extension.ts";
+import { desktopExtensions, extensionBundle, widgetGroupKey } from "../bundle/extensions.ts";
 
 const dataFolderKey = "ToyBoxDataFolder";
 
@@ -20,6 +19,7 @@ export async function isolateIntegrations(app: string) {
     }
     const identifier = await plist(info, ["Print :CFBundleIdentifier"]);
     await plist(info, [`Add :${dataFolderKey} string ${identifier}`]);
-    await rm(shareExtension(app), { recursive: true, force: true });
-    await rm(widgetExtension(app), { recursive: true, force: true });
+    for (const extension of Object.values(desktopExtensions)) {
+        await rm(extensionBundle(app, extension), { recursive: true, force: true });
+    }
 }

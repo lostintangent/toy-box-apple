@@ -5,7 +5,7 @@ import { isMissing, root } from "../../shared/lib/index.ts";
 import { mobileBundleID } from "../bundle/index.ts";
 
 type Timed = { timeout?: number };
-export type MobileDriveStep = Timed & (
+type MobileDriveStep = Timed & (
     { tap: string } | { type: string } | { wait: string; absent?: boolean } | { screenshot: string; display: string }
     | { back: true } | { fold: boolean } | { action: string; on: string }
     | { scroll: "up" | "down" | "left" | "right"; on: string }
@@ -15,7 +15,7 @@ export type MobileDriveStep = Timed & (
     | { menuAction: string }
     | { background: number; post?: string }
 );
-export type MobileDriveTraits = { contentSizeCategory: string; interfaceStyle: string };
+type MobileDriveTraits = { contentSizeCategory: string; interfaceStyle: string };
 type Status = { state: "running" | "ready" | "completed" | "failed"; step: number;
     labels: string[]; viewport: number[]; error?: string; traits?: MobileDriveTraits; traitsError?: string };
 
@@ -23,7 +23,7 @@ function record(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function parseMobileDrive(value: unknown): MobileDriveStep[] {
+function parseMobileDrive(value: unknown): MobileDriveStep[] {
     if (!Array.isArray(value) || !value.length) throw new Error("The drive script must be a nonempty array.");
     return value.map((step: unknown, index) => {
         const fail = (message: string): never => { throw new Error(`Drive step ${index + 1}: ${message}`); };
@@ -99,7 +99,7 @@ export function parseMobileDrive(value: unknown): MobileDriveStep[] {
     });
 }
 
-export function parseMobileDriveStatus(value: unknown): Status {
+function parseMobileDriveStatus(value: unknown): Status {
     if (!record(value) || !["running", "ready", "completed", "failed"].includes(String(value.state))
         || typeof value.step !== "number" || !Number.isInteger(value.step) || value.step < 0
         || !Array.isArray(value.labels) || !value.labels.every(item => typeof item === "string")
@@ -128,7 +128,7 @@ async function atomicJSON(path: string, value: unknown) {
     await rename(pending, path);
 }
 
-export type MobileDrive = { steps: MobileDriveStep[]; directory: string; script: string; output: string };
+type MobileDrive = { steps: MobileDriveStep[]; directory: string; script: string; output: string };
 
 export async function prepareMobileDrive(path: string, data: string, output: string): Promise<MobileDrive> {
     const steps = parseMobileDrive(JSON.parse(await readFile(resolve(path), "utf8")));
@@ -140,7 +140,7 @@ export async function prepareMobileDrive(path: string, data: string, output: str
     return { steps, directory, script, output };
 }
 
-export type DriveHost = {
+type DriveHost = {
     // Abort must terminate and reap the operation's child before its promise settles.
     capture(path: string, display: string, signal: AbortSignal): Promise<void>;
     fold(closed: boolean, signal: AbortSignal): Promise<void>;
@@ -154,7 +154,7 @@ type DriveProcess = {
     kill(signal: "SIGKILL"): void;
 };
 
-export async function runMobileDriveCommand(args: string[], env: NodeJS.ProcessEnv, signal: AbortSignal,
+async function runMobileDriveCommand(args: string[], env: NodeJS.ProcessEnv, signal: AbortSignal,
     spawn: (args: string[], signal: AbortSignal) => DriveProcess = (args, signal) => Bun.spawn(args, {
         cwd: root, env, signal, killSignal: "SIGKILL", stdin: "ignore", stdout: "pipe", stderr: "pipe",
     })) {
@@ -178,7 +178,7 @@ export async function runMobileSimulatorCommand(args: string[], env: NodeJS.Proc
     return runMobileDriveCommand([tool.stdout.trim(), ...args], env, signal);
 }
 
-export class MobileDriveSession {
+class MobileDriveSession {
     readonly screenshots: string[] = [];
     completed = false;
     private acknowledged = new Set<number>();

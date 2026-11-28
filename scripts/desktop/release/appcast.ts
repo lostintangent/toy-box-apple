@@ -19,12 +19,12 @@ export async function checkVersion(current: string, previous?: string) {
     }
 }
 
-export async function releaseNotes(tag: string, repository = root) {
+async function releaseNotes(tag: string, repository = root) {
     releaseTag(tag);
     return (await releaseChangelog(tag, join(repository, "CHANGELOG.md"))).notes;
 }
 
-export async function generateAppcast(tag: string, repository = root) {
+async function generateAppcast(tag: string, repository = root) {
     releaseTag(tag);
     const noteContents = await releaseNotes(tag, repository);
     const output = resolve(process.env.OUTPUT_DIR || join(root, "dist"));

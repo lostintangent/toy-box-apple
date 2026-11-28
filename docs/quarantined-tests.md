@@ -80,6 +80,19 @@ git history keeps closed incidents.
   window, so the candidate is that another test's window took the transcript's window off screen while
   its rows were built. Restoration needs the cause found, with deterministic coverage.
 
+## Older Find reveal
+
+- `TranscriptTests.findingOlderMessagesDoesNotPageTheTranscriptUntilNavigation` is quarantined in
+  `9fc0af6fa`, behind `TOY_BOX_TEST_OLDER_FIND_REVEAL=1`. Owner: Transcript, with t255 as the
+  follow-up. Its assertions are unchanged.
+- First seen on main's Mac `test` job,
+  [run 40148398608](https://github.com/lostintangent/toy-box-apple/actions/runs/40148398608), on
+  `43d015a`, which touches only the README. History reached sequence 1, but m2 stayed offscreen:
+  landed true, gap 2914, clip (0, 1890, 503, 480), document (0, 0, 503, 5148).
+- The cause is not established. The gate now covers unmeasured, stale and shifting reveal layouts
+  with deterministic inputs. Restoration needs the older-match reveal diagnosed, with deterministic
+  coverage.
+
 ## Live Text after paging back
 
 - `ImageViewerLiveTextTests.onlyTheSettledCurrentImageIsAnalyzed` is quarantined in t1429, behind

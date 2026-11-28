@@ -1,10 +1,9 @@
 import { basename, dirname, join, resolve } from "node:path";
 import { bundleIdentity, command, main, plist, required, root, text } from "../../shared/lib/index.ts";
 import { signApp } from "../bundle/sign.ts";
-import { validateShareExtension } from "../bundle/share-extension.ts";
 import { isolateIntegrations } from "./isolate.ts";
 import { installCopy, launch, registerOnly } from "./install.ts";
-import { validateWidgetExtension } from "../bundle/widget-extension.ts";
+import { validateExtensions } from "../bundle/extensions.ts";
 
 // Computer Use resolves the test ID through LaunchServices, which never resolves a copy under
 // /tmp and otherwise picks among every registered copy. So every worktree installs into the main
@@ -30,8 +29,7 @@ if (import.meta.main) await main(async () => {
     if (!versions.length || versions.some(value => !/^\d+(?:\.\d+)*$/.test(value) || Number(value.split(".")[0]) < 27)) {
         throw new Error(`Validation requires a bundle stamped with macOS SDK 27 or later.\n${buildVersion}`);
     }
-    await validateShareExtension(join(scratch, "Toy Box.app"));
-    await validateWidgetExtension(join(scratch, "Toy Box.app"));
+    await validateExtensions(join(scratch, "Toy Box.app"));
     await installCopy(join(scratch, "Toy Box.app"), testApp, async staged => {
         await plist(join(staged, "Contents/Info.plist"), [
             `Set :CFBundleIdentifier ${testID}`, `Set :CFBundleName ${testName}`,

@@ -4,7 +4,7 @@ import { command, main, root, temporary, text } from "../shared/lib/index.ts";
 import { mobileBundleID } from "./bundle/index.ts";
 import { mobileSigning } from "./bundle/sign.ts";
 
-export async function uploadTestFlightSigning(signing: Awaited<ReturnType<typeof mobileSigning>>,
+async function uploadTestFlightSigning(signing: Awaited<ReturnType<typeof mobileSigning>>,
     appID: string, repository: string, password: string) {
     const host = signing.find(component => component.bundleID === mobileBundleID);
     if (!host || !password) throw new Error("TestFlight signing and a nonempty export password are required.");

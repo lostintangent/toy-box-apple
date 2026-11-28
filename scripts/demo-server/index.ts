@@ -10,7 +10,7 @@ import { createDemoTerminal } from "./channels/terminal.ts";
 import { createDemoProviderRoutes } from "./channels/provider-routes.ts";
 import { createDemoServerRoutes } from "./channels/server-routes.ts";
 
-export function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" | "onChange">, port: number) {
+function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" | "onChange">, port: number) {
     const push = createDemoPushRoutes();
     const screens = createDemoScreens();
     const terminal = createDemoTerminal();

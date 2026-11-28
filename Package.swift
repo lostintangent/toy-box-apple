@@ -17,13 +17,7 @@ func simulatedEntitlements(_ bundleID: String) -> [LinkerSetting] {
 let package = Package(
     name: "ToyBoxDesktop",
     platforms: [.macOS(.v27), .iOS("27.2")],
-    products: [
-        .library(name: "ToyBoxKit", targets: ["ToyBoxKit"]),
-        .library(name: "ToyBoxClient", targets: ["ToyBoxClient"]),
-        .library(name: "ToyBoxIntelligence", targets: ["ToyBoxIntelligence"]),
-        .library(name: "ToyBoxUI", targets: ["ToyBoxUI"]),
-        .library(name: "ToyBoxWidgetViews", targets: ["ToyBoxWidgetViews"]),
-    ] + (mobile ? [
+    products: mobile ? [
         .executable(name: "ToyBoxMobile", targets: ["ToyBoxMobile"]),
         .executable(name: "ToyBoxMobileWidget", targets: ["ToyBoxMobileWidget"]),
         .executable(name: "ToyBoxMobileNotification", targets: ["ToyBoxMobileNotification"]),
@@ -32,7 +26,7 @@ let package = Package(
         .executable(name: "ToyBoxDesktop", targets: ["ToyBoxDesktop"]),
         .executable(name: "ToyBoxDesktopShare", targets: ["ToyBoxDesktopShare"]),
         .executable(name: "ToyBoxDesktopWidget", targets: ["ToyBoxDesktopWidget"]),
-    ]),
+    ],
     dependencies: [
         .package(url: "https://github.com/lostintangent/thrush", from: "0.5.0"),
     ] + (mobile ? [] : [
@@ -67,7 +61,7 @@ let package = Package(
                 + simulatedEntitlements("dev.toybox.mobile.widget")
         ),
         .executableTarget(
-            name: "ToyBoxMobileNotification", dependencies: ["ToyBoxKit", "ToyBoxMobileIntegrations"],
+            name: "ToyBoxMobileNotification", dependencies: ["ToyBoxMobileIntegrations"],
             path: "Sources/Mobile/Extensions/ToyBoxMobileNotification",
             swiftSettings: [.unsafeFlags(["-application-extension"])],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])]

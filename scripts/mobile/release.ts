@@ -8,10 +8,10 @@ import {
 } from "./bundle/index.ts";
 import { mobileSigning, signMobileBundles } from "./bundle/sign.ts";
 
-export type TestFlightVersion = { version: string; build: string };
-export type TestFlightAuthentication = { username: string; appID: string; passwordReference: string };
+type TestFlightVersion = { version: string; build: string };
+type TestFlightAuthentication = { username: string; appID: string; passwordReference: string };
 
-export function testFlightAuthentication(env: NodeJS.ProcessEnv = process.env): TestFlightAuthentication {
+function testFlightAuthentication(env: NodeJS.ProcessEnv = process.env): TestFlightAuthentication {
     const username = env.APP_STORE_CONNECT_USERNAME ?? env.NOTARY_APPLE_ID;
     const appID = env.APP_STORE_CONNECT_APP_ID;
     if (!username?.trim() || !appID || !/^[1-9]\d*$/.test(appID)) {
@@ -22,7 +22,7 @@ export function testFlightAuthentication(env: NodeJS.ProcessEnv = process.env): 
     return { username, appID, passwordReference: "@env:NOTARY_APP_PASSWORD" };
 }
 
-export async function testFlightMetadata() {
+async function testFlightMetadata() {
     const developer = mobileEnvironment.DEVELOPER_DIR;
     const xcode = join(developer, "../Info.plist");
     const [sdk, sdkBuild, xcodeVersion, xcodeBuild, osBuild, minimumOS] = await Promise.all([
@@ -41,7 +41,7 @@ export async function testFlightMetadata() {
         BuildMachineOSBuild: osBuild };
 }
 
-export async function prepareTestFlightBundle(app: string, release: TestFlightVersion,
+async function prepareTestFlightBundle(app: string, release: TestFlightVersion,
     metadata: Awaited<ReturnType<typeof testFlightMetadata>>) {
     if (!/^\d+\.\d+\.\d+$/.test(release.version)) throw new Error("The iPhone version must be X.Y.Z.");
     buildVersion(release.build);
@@ -49,7 +49,7 @@ export async function prepareTestFlightBundle(app: string, release: TestFlightVe
         { bundle: app, executable: "ToyBoxMobile", privacy: "PrivacyInfo.xcprivacy" },
         ...mobileExtensions.map(extension => ({
             bundle: join(app, "PlugIns", `${extension.executable}.appex`), executable: extension.executable,
-            privacy: extension.info.replace("-Info.plist", "-PrivacyInfo.xcprivacy"),
+            privacy: "Extension-PrivacyInfo.xcprivacy",
         })),
     ]) {
         const info = join(component.bundle, "Info.plist");
@@ -80,7 +80,7 @@ export async function prepareTestFlightBundle(app: string, release: TestFlightVe
     }
 }
 
-export async function packageTestFlightIPA(app: string, destination: string): Promise<void> {
+async function packageTestFlightIPA(app: string, destination: string): Promise<void> {
     await mkdir(dirname(destination), { recursive: true });
     await temporary("toy-box-testflight-payload-", async directory => {
         const payload = join(directory, "Payload");
@@ -90,7 +90,7 @@ export async function packageTestFlightIPA(app: string, destination: string): Pr
     });
 }
 
-export async function deliverTestFlightIPA(ipa: string,
+async function deliverTestFlightIPA(ipa: string,
     auth: TestFlightAuthentication, validateOnly: boolean) {
     const env = mobileEnvironment;
     const options = ["--username", auth.username, "--password", auth.passwordReference, "--output-format", "json"];
@@ -101,7 +101,7 @@ export async function deliverTestFlightIPA(ipa: string,
     console.log("Uploaded. Apple is processing it, and TestFlight shows it when that's done.");
 }
 
-export async function runTestFlight(options: { buildOnly?: boolean; validateOnly?: boolean; version?: string; build?: string }) {
+async function runTestFlight(options: { buildOnly?: boolean; validateOnly?: boolean; version?: string; build?: string }) {
     const requestedBuild = options.build ?? process.env.BUILD_NUMBER;
     if (!options.buildOnly && !requestedBuild) {
         throw new Error("TestFlight validation and upload require --build-number N or BUILD_NUMBER. Choose an unused build number in App Store Connect.");

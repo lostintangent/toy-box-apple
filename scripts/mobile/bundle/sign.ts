@@ -24,15 +24,15 @@ function strings(value: unknown, label: string): string[] {
     return value;
 }
 
-export type MobileProvisioningProfile = {
+type MobileProvisioningProfile = {
     path: string; name: string; uuid: string; team: string; prefix: string; applicationIdentifier: string;
     expires: string; devices: string[]; certificates: string[];
     entitlements: Record<string, unknown>;
     distribution: boolean;
 };
-export type MobileSigningIdentity = { fingerprint: string; name: string };
+type MobileSigningIdentity = { fingerprint: string; name: string };
 
-export function mobileSigningIdentities(output: string): MobileSigningIdentity[] {
+function mobileSigningIdentities(output: string): MobileSigningIdentity[] {
     return [...output.matchAll(/^\s*\d+\)\s+([A-Fa-f0-9]{40})\s+"(Apple Distribution: [^"]+)"\s*$/gm)]
         .map(match => ({ fingerprint: match[1]!.toUpperCase(), name: match[2]! }));
 }
@@ -56,7 +56,7 @@ function compatibleMobileSigning(profiles: MobileProvisioningProfile[], identiti
         || a.profile.uuid.localeCompare(b.profile.uuid));
 }
 
-export function selectMobileSigning(profiles: MobileProvisioningProfile[], identities: MobileSigningIdentity[],
+function selectMobileSigning(profiles: MobileProvisioningProfile[], identities: MobileSigningIdentity[],
     now = Date.now(), paths: Record<string, string | undefined> = {}) {
     const bundleIDs = [mobileBundleID, ...mobileExtensions.map(extension => `${mobileBundleID}.${extension.suffix}`)];
     const sets = identities.flatMap(identity => [...new Set(profiles.map(profile => profile.team))].flatMap(team => {
@@ -136,7 +136,7 @@ async function installedProfiles(): Promise<MobileProvisioningProfile[]> {
     return profiles;
 }
 
-export function mobileProfilePaths() {
+function mobileProfilePaths() {
     return {
         [mobileBundleID]: process.env.MOBILE_PROVISIONING_PROFILE,
         [`${mobileBundleID}.widget`]: process.env.MOBILE_WIDGET_PROVISIONING_PROFILE,

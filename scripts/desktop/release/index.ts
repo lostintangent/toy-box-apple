@@ -4,11 +4,10 @@ import { command, main, plist, releaseTag, repositoryURL, required, root, tempor
 import { buildApp } from "../bundle/index.ts";
 import { checkVersion } from "./appcast.ts";
 import { signApp } from "../bundle/sign.ts";
-import { validateShareExtension } from "../bundle/share-extension.ts";
-import { validateWidgetExtension } from "../bundle/widget-extension.ts";
+import { validateExtensions } from "../bundle/extensions.ts";
 import { releaseChangelog } from "../../shared/release-notes.ts";
 
-export function parseNotaryResponse(response: string, status: number) {
+function parseNotaryResponse(response: string, status: number) {
     let parsed: unknown;
     try { parsed = JSON.parse(response); }
     catch { throw new Error(`Notarization failed without a valid submission response (exit ${status}).`); }
@@ -19,7 +18,7 @@ export function parseNotaryResponse(response: string, status: number) {
     return { status: parsed.status, id };
 }
 
-export async function configureReleaseMetadata(app: string, version: string, build: string, publicKey: string) {
+async function configureReleaseMetadata(app: string, version: string, build: string, publicKey: string) {
     await plist(join(app, "Contents/Info.plist"), [
         `Set :CFBundleShortVersionString ${version}`, `Set :CFBundleVersion ${build}`,
         `Add :SUFeedURL string ${repositoryURL}/releases/latest/download/appcast.xml`,
@@ -68,8 +67,7 @@ if (import.meta.main) await main(async () => {
     }
     console.log("Signing with the pinned identity. If a keychain prompt appears, allow codesign to use that key.");
     await signApp(app, signArgs);
-    await validateShareExtension(app);
-    await validateWidgetExtension(app);
+    await validateExtensions(app);
     await command(["codesign", "--verify", "--strict", "--verbose=2", app]);
     const display = await command(["codesign", "--display", "--verbose=4", app], { quiet: true });
     if (!/flags=.*runtime/.test(display.stdout.toString() + display.stderr.toString())) {
