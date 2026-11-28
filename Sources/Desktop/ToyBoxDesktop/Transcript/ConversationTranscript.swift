@@ -194,7 +194,7 @@ struct ConversationTranscript: View {
                 }
                 .task(id: pagingRestoreTarget) { await settlePagingRestore(using: proxy) }
                 // Owned here rather than by the card, which the lazy stack drops when it scrolls away.
-                .task(id: catchUp?.session.generation) { await catchUp?.session.run(using: intelligence) }
+                .task(id: catchUp?.session.generation) { await catchUp?.session.run() }
         }
     }
 
@@ -615,8 +615,7 @@ struct ConversationTranscript: View {
         guard let state = store.state, !snapshot.isActive else { return nil }
         return TranscriptCatchUp.make(
             server: store.api.baseURL, state: state, unreadAfter: unreadAfter, filter: interaction.messageView,
-            availability: intelligence.availability,
-            isOn: IntelligenceSettings.isOn(IntelligenceSettings.summarizesNewMessages))
+            isOn: IntelligenceSettings.isOn(IntelligenceSettings.summarizesNewMessages), using: intelligence)
     }
 
     func reveal(sequence: Int) async {

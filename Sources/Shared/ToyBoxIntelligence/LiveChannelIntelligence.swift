@@ -26,6 +26,10 @@ public final class LiveChannelIntelligence: ChannelIntelligenceService {
         await catchUpOutcome(request).result
     }
 
+    public func cachedCatchUp(_ request: CatchUpRequest) -> CatchUp?? {
+        catchUps.withLock { $0.value(for: request.key) }
+    }
+
     public func altText(_ request: AltTextRequest) async -> String? {
         await altTextOutcome(request)?.text
     }
@@ -33,7 +37,7 @@ public final class LiveChannelIntelligence: ChannelIntelligenceService {
     /// The catch-up with its trace, for evaluation.
     func catchUpOutcome(_ request: CatchUpRequest) async -> CatchUpOutcome {
         guard availability.isAvailable else { return CatchUpOutcome(result: nil, cacheable: false) }
-        if let cached = catchUps.withLock({ $0.value(for: request.key) }) {
+        if let cached = cachedCatchUp(request) {
             return CatchUpOutcome(result: cached, cacheable: true)
         }
         let generation = CatchUpGeneration(model: model)

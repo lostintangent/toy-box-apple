@@ -2503,12 +2503,12 @@ private func transcriptSettled<Value: Equatable>(in view: NSView, reading: () th
 @MainActor
 @Suite("Catch-up summary")
 struct TranscriptCatchUpTests {
-    /// Each test uses its own server, so the session's memo and dismissals never cross tests.
+    /// Each test uses its own server, so the session's dismissals never cross tests.
     let server = URL(string: "https://catch-up-\(UUID().uuidString.lowercased()).invalid")!
 
     func make(unreadAfter: Int = 10, availability: IntelligenceAvailability = .available) -> TranscriptCatchUp? {
         TranscriptCatchUp.make(server: server, state: catchUpTestState(), unreadAfter: unreadAfter, filter: .all,
-                               availability: availability, isOn: true)
+                               isOn: true, using: StubChannelIntelligence(availability: availability))
     }
 
     /// The shared session's own suite covers eligibility, results and updates. The Mac adds the hold.

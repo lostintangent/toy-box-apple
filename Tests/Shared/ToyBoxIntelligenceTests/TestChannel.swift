@@ -51,12 +51,13 @@ enum TestChannel {
         """
 }
 
-/// Answers catch-ups in turn, then keeps the last result (declining when there are none), and answers
-/// alt text with `text`. `count` tallies every model call. A `holding` service suspends each call until
+/// Answers catch-ups in turn, then keeps the last result (declining when there are none), answers
+/// `cachedCatchUp(_:)` from `cached`, and answers alt text with `text`. `count` tallies every model call. A `holding` service suspends each call until
 /// the test answers it, so tests can interleave cancellation, timeouts and late answers. Like the live
 /// queue, a cancelled catch-up declines at once, while alt text waits for its answer.
 actor ScriptedIntelligence: ChannelIntelligenceService {
     nonisolated let availability: IntelligenceAvailability
+    nonisolated let cached: [CatchUpRequest.Key: CatchUp?]
     private var results: [CatchUp?]
     private let text: String?
     private let holding: Bool
@@ -65,9 +66,10 @@ actor ScriptedIntelligence: ChannelIntelligenceService {
     private var waiters: [(calls: Int, continuation: CheckedContinuation<Void, Never>)] = []
     private(set) var count = 0
 
-    init(availability: IntelligenceAvailability = .available, results: [CatchUp?] = [], text: String? = nil,
-         holding: Bool = false) {
+    init(availability: IntelligenceAvailability = .available, results: [CatchUp?] = [],
+         cached: [CatchUpRequest.Key: CatchUp?] = [:], text: String? = nil, holding: Bool = false) {
         self.availability = availability
+        self.cached = cached
         self.results = results
         self.text = text
         self.holding = holding
@@ -86,6 +88,8 @@ actor ScriptedIntelligence: ChannelIntelligenceService {
             Task { await self.answer(index, with: nil) }
         }
     }
+
+    nonisolated func cachedCatchUp(_ request: CatchUpRequest) -> CatchUp?? { cached[request.key] }
 
     func altText(_ request: AltTextRequest) async -> String? {
         count += 1
