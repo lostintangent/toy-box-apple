@@ -41,7 +41,7 @@ struct ManagementSheet: View {
                         .padding()
                     }
                 } else {
-                    unavailable(app.configurationError ?? "Set a server URL in Settings before managing channels.")
+                    unavailable("This server is no longer connected.")
                 }
             }
             .listSectionSpacing(24)

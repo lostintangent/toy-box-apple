@@ -22,10 +22,6 @@ extension ChannelNotification {
             self.init(body: Self.requestText(request))
         }
 
-        public static func subtitle(requester: String) -> String {
-            "\(requester) needs your reply"
-        }
-
         private static func requestText(_ request: ChannelRequestMessage) -> String {
             let message = request.message
             let stripped = AgentMentions.removingLeadingMentions(from: message.text, agents: request.agents)

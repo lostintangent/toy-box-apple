@@ -7,7 +7,7 @@ enum DockMenu {
     static let titleLimit = 60
 
     static func make(status: MenuBarStatus, hasCatalog: Bool, quickSendEnabled: Bool, canCreateChannel: Bool,
-                     open: @escaping (MenuBarStatus.Item) -> Void,
+                     open: @escaping (ChannelWaitingRequest) -> Void,
                      quickSend: @escaping () -> Void, newChannel: @escaping () -> Void) -> NSMenu {
         let menu = NSMenu(title: "Toy Box")
         menu.autoenablesItems = false
@@ -19,10 +19,10 @@ enum DockMenu {
                 menu.addItem(disabled(status.unreachableHost == nil ? "Nothing needs you" : "Connect to Toy Box"))
             }
             for request in status.waiting {
-                let fullTitle = [request.name, request.request?.question ?? ChannelNotification.Content.needsReply]
+                let fullTitle = [request.channel.name, request.question]
                     .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }.joined(separator: ": ")
                 let item = item(fullTitle.clipped(to: titleLimit)) { open(request) }
-                item.toolTip = request.agent.map { "\(fullTitle)\n\($0.name) needs your reply" } ?? fullTitle
+                item.toolTip = request.requester.map { "\(fullTitle)\n\($0.name) needs your reply" } ?? fullTitle
                 menu.addItem(item)
             }
         }
@@ -83,10 +83,10 @@ final class DockAttention {
         guard allowed else { return }
         baselined.formIntersection(usable)
         var hasNewRequest = false
-        for item in status.waiting where usable.contains(item.target.serverURL) {
-            guard let sequence = item.request?.sequence, sequence > (seen[item.target] ?? 0) else { continue }
-            seen[item.target] = sequence
-            if baselined.contains(item.target.serverURL) { hasNewRequest = true }
+        for request in status.waiting where usable.contains(request.target.serverURL) {
+            guard request.sequence > (seen[request.target] ?? 0) else { continue }
+            seen[request.target] = request.sequence
+            if baselined.contains(request.target.serverURL) { hasNewRequest = true }
         }
         baselined.formUnion(usable)
         if hasNewRequest, enabled(), !active() { request(.informationalRequest) }
@@ -97,8 +97,8 @@ extension AppModel {
     func makeDockMenu() -> NSMenu {
         DockMenu.make(status: menuBarStatus, hasCatalog: catalogs.contains(where: \.isLoaded),
                       quickSendEnabled: quickSend.isEnabled,
-                      canCreateChannel: api != nil, open: { [weak self] item in
-            self?.activate(item.target, sequence: item.request?.sequence)
+                      canCreateChannel: api != nil, open: { [weak self] request in
+            self?.activate(request.target, sequence: request.sequence)
         }, quickSend: { [weak self] in
             self?.quickSend.present()
         }, newChannel: { [weak self] in

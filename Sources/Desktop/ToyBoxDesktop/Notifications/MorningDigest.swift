@@ -177,7 +177,7 @@ final class MorningDigest {
     static func canTest(bundleID: String?, options: LaunchOptions?, server: String) -> Bool {
         guard bundleID == "dev.toybox.desktop.test",
               options?.isAutomated != true,
-              let url = URL(string: server), ["127.0.0.1", "localhost", "::1"].contains(url.host),
+              let url = URL(string: server), ChannelAPI.isLoopback(host: url.host ?? ""),
               url.port != 3100 else { return false }
         return true
     }

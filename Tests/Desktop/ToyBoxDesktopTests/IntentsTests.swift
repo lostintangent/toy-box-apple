@@ -88,90 +88,84 @@ struct IntentsTests {
     }
 
     @Test func spotlightKeepsAnEarlierLaunchsChannelsUntilTheCatalogsReplaceThem() {
-        typealias Spotlight = ChannelSpotlight
-        let loading = Spotlight.plan(from: nil, to: .init(channels: nil))
+        let loading = ChannelSpotlight.plan(from: nil, to: nil)
         #expect(loading.plan.isEmpty && loading.indexed == nil)
 
         let a = entry("a", "Studio demo"), b = entry("b", "Docs")
-        let loaded = Spotlight.plan(from: nil, to: .init(channels: [a, b, a]))
+        let loaded = ChannelSpotlight.plan(from: nil, to: [a, b, a])
         #expect(loaded.plan == .init(removesAll: true, indexes: [a, b]))
-        #expect(loaded.indexed == .init(entries: [a.id: a, b.id: b]))
+        #expect(loaded.indexed == [a.id: a, b.id: b])
 
-        let noServer = Spotlight.plan(from: nil, to: .init(channels: []))
-        #expect(noServer.plan == .init(removesAll: true) && noServer.indexed == .init(entries: [:]))
-        #expect(Spotlight.plan(from: noServer.indexed, to: .init(channels: [])).plan.isEmpty)
+        let noServer = ChannelSpotlight.plan(from: nil, to: [])
+        #expect(noServer.plan == .init(removesAll: true) && noServer.indexed == [:])
+        #expect(ChannelSpotlight.plan(from: noServer.indexed, to: []).plan.isEmpty)
     }
 
     @Test func spotlightKeepsTheLastLaunchsIndexWhileTheOnlyServerFails() async throws {
         let catalog = ChannelCatalogStore(api: try ChannelAPI(serverURL: "http://127.0.0.1:1"))
         await catalog.refresh()
         try #require(catalog.phase.failure != nil && !catalog.isLoaded)
-        let index = FakeSpotlightIndex()
-        let spotlight = ChannelSpotlight(index: index.index, icon: { _ in nil })
-        spotlight.update(.init([catalog]))
+        let index = FakeSpotlightIndex<ChannelEntity>()
+        let spotlight = ChannelSpotlight(index: index.index(), icon: { _ in nil })
+        spotlight.update(ChannelSpotlight.entries(in: [catalog]))
         await spotlight.settle()
         #expect(index.operations.isEmpty)
-        #expect(ChannelIntents.Listed.spotlight(in: [catalog]) == nil)
 
-        spotlight.update(.init([]))
+        spotlight.update(ChannelSpotlight.entries(in: []))
         await spotlight.settle()
-        #expect(index.operations == ["remove all"], "Removing the last server empties Spotlight")
+        #expect(index.operations == [.removeAll], "Removing the last server empties Spotlight")
     }
 
     @Test func spotlightFollowsRenamesAndDeletions() {
-        typealias Spotlight = ChannelSpotlight
         let a = entry("a", "Studio demo"), b = entry("b", "Docs"), c = entry("c", "Ops")
-        let indexed = Spotlight.Indexed(entries: [a.id: a, b.id: b, c.id: c])
+        let indexed = [a.id: a, b.id: b, c.id: c]
         let renamed = entry("b", "Handbook"), purpose = entry("a", "Studio demo", purpose: "Ship")
         let d = entry("d", "Design")
-        let next = Spotlight.plan(from: indexed, to: .init(channels: [purpose, renamed, d]))
+        let next = ChannelSpotlight.plan(from: indexed, to: [purpose, renamed, d])
         #expect(next.plan == .init(removes: [c.id], indexes: [purpose, renamed, d]))
-        #expect(Spotlight.plan(from: next.indexed, to: .init(channels: [purpose, renamed, d])).plan.isEmpty)
+        #expect(ChannelSpotlight.plan(from: next.indexed, to: [purpose, renamed, d]).plan.isEmpty)
         let pictured = entry("a", "Studio demo", purpose: "Ship", avatar: .image("/api/serve/studio.png"))
-        #expect(Spotlight.plan(from: next.indexed, to: .init(channels: [pictured, renamed, d])).plan
-            == .init(indexes: [pictured]))
+        #expect(ChannelSpotlight.plan(from: next.indexed, to: [pictured, renamed, d]).plan == .init(indexes: [pictured]))
         // What's there stays while a server you add loads.
-        let loading = Spotlight.plan(from: indexed, to: .init(channels: nil))
+        let loading = ChannelSpotlight.plan(from: indexed, to: nil)
         #expect(loading.plan.isEmpty && loading.indexed == indexed)
     }
 
     @Test func eachServersChannelsComeAndGoWithIt() {
-        typealias Spotlight = ChannelSpotlight
         let a = entry("a", "Studio demo"), elsewhere = entry("a", "Roadmap", on: "https://other.test")
-        let added = Spotlight.plan(from: .init(entries: [a.id: a]), to: .init(channels: [a, elsewhere]))
-        #expect(added.plan == .init(indexes: [elsewhere]) && added.indexed?.entries.count == 2)
-        let removed = Spotlight.plan(from: added.indexed, to: .init(channels: [elsewhere]))
+        let added = ChannelSpotlight.plan(from: [a.id: a], to: [a, elsewhere])
+        #expect(added.plan == .init(indexes: [elsewhere]) && added.indexed?.count == 2)
+        let removed = ChannelSpotlight.plan(from: added.indexed, to: [elsewhere])
         #expect(removed.plan == .init(removes: [a.id]))
-        let gone = Spotlight.plan(from: removed.indexed, to: .init(channels: []))
-        #expect(gone.plan == .init(removes: [elsewhere.id]) && gone.indexed == .init(entries: [:]))
+        let gone = ChannelSpotlight.plan(from: removed.indexed, to: [])
+        #expect(gone.plan == .init(removes: [elsewhere.id]) && gone.indexed == [:])
     }
 
     @Test func spotlightAppliesChangesInOrderAndStartsOverAfterAFailure() async {
-        let index = FakeSpotlightIndex()
-        let spotlight = ChannelSpotlight(index: index.index, icon: { Data($0.target.channelID.utf8) })
+        let index = FakeSpotlightIndex<ChannelEntity>()
+        let spotlight = ChannelSpotlight(index: index.index(), icon: { Data($0.target.channelID.utf8) })
         let a = entry("a", "Studio demo", purpose: "Ship")
         let b = entry("b", "Docs")
-        spotlight.update(.init(channels: nil))
-        spotlight.update(.init(channels: [a, b]))
-        spotlight.update(.init(channels: [a]))
+        spotlight.update(nil)
+        spotlight.update([a, b])
+        spotlight.update([a])
         await spotlight.settle()
-        #expect(index.operations == ["remove all", "add a b", "remove b"])
+        #expect(index.operations == [.removeAll, .add([a.id, b.id]), .remove([b.id])])
         #expect(index.added.allSatisfy { $0.thumbnail == Data($0.target.channelID.utf8) }, "Each gets its own avatar")
         #expect(index.added.first?.purpose == "Ship")
 
         await spotlight.reindex([a.id, b.id])
-        #expect(index.operations.suffix(2) == ["remove b", "add a"])
+        #expect(index.operations.suffix(2) == [.remove([b.id]), .add([a.id])])
         await spotlight.reindex()
-        #expect(index.operations.suffix(2) == ["remove all", "add a"])
+        #expect(index.operations.suffix(2) == [.removeAll, .add([a.id])])
 
-        index.fails = true
-        spotlight.update(.init(channels: [a, b]))
+        index.failNext = true
+        spotlight.update([a, b])
         await spotlight.settle()
         #expect(spotlight.indexed == nil)
-        index.fails = false
-        spotlight.update(.init(channels: [a, b]))
+        spotlight.update([a, b])
         await spotlight.settle()
-        #expect(index.operations.suffix(2) == ["remove all", "add a b"])
+        #expect(index.operations.suffix(2) == [.removeAll, .add([a.id, b.id])])
     }
 
     @Test func spotlightDrawsAnImageAvatarOnceItLoadsAndTheHashWhenItCant() async throws {
@@ -386,7 +380,7 @@ struct IntentsTests {
         #expect(card.channel == nil && card.title == "Updates in 7 channels" && card.reply == nil)
         #expect(card.rows.first?.channel == target("ask"))
         #expect(card.rows.map(\.name) == ["Studio demo", "Docs", "Design", "Ops", "Notes"])
-        #expect(card.rows.map(\.attention) == ["waiting", "finished", "unread", "unread", "unread"])
+        #expect(card.rows.map(\.attention) == [.waiting, .finished, .unread, .unread, .unread])
         #expect(card.rows.map(\.detail) == ["Waiting for your reply", "Finished all its tasks", "3 new messages",
                                              "New activity", "New messages"])
         #expect(card.footnote == "Plus 2 more channels")
@@ -698,26 +692,22 @@ extension IntentsTests {
 
 // MARK: Fixtures
 
-/// Records what the app asks Spotlight to do, and fails on request.
+/// Records what the app asks Spotlight to do, and fails once on request.
 @MainActor
-private final class FakeSpotlightIndex {
-    private(set) var operations: [String] = []
-    private(set) var added: [ChannelEntity] = []
-    var fails = false
+final class FakeSpotlightIndex<Entity: IndexedEntity> where Entity.ID == String {
+    enum Operation: Equatable { case removeAll, add([String]), remove([String]) }
+    private(set) var operations: [Operation] = []
+    private(set) var added: [Entity] = []
+    var failNext = false
 
-    var index: ChannelSpotlight.Index {
-        .init(add: { entities in
-                  try await self.record("add " + entities.map(\.target.channelID).joined(separator: " "), entities)
-              },
-              remove: { ids in
-                  try await self.record("remove " + ids.map { ChannelTarget(identifier: $0)?.channelID ?? $0 }
-                      .joined(separator: " "))
-              },
-              removeAll: { try await self.record("remove all") })
+    func index<Entry>() -> Spotlight<Entry, Entity>.Index {
+        .init(add: { try await self.record(.add($0.map(\.id)), $0) },
+              remove: { try await self.record(.remove($0)) },
+              removeAll: { try await self.record(.removeAll) })
     }
 
-    private func record(_ operation: String, _ entities: [ChannelEntity] = []) throws {
-        if fails { throw CancellationError() }
+    private func record(_ operation: Operation, _ entities: [Entity] = []) throws {
+        if failNext { failNext = false; throw CancellationError() }
         operations.append(operation)
         added += entities
     }
@@ -870,7 +860,7 @@ private func listed(_ channel: Channel, on server: String = testServer) -> Chann
 }
 
 private func entry(_ id: String, _ name: String, purpose: String? = nil, avatar: ChannelAvatar? = nil,
-                   on server: String = testServer) -> ChannelSpotlight.Entry {
+                   on server: String = testServer) -> ChannelEntry {
     .init(target(id, on: server), name: name, purpose: purpose, avatar: avatar)
 }
 

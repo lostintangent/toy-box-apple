@@ -27,37 +27,37 @@ enum MenuBarVisibility: String, CaseIterable, Identifiable {
 struct MenuBarStatus: Equatable {
     enum State: Equatable { case waiting, working, idle, disconnected }
 
-    struct Item: Equatable, Identifiable {
-        var target: ChannelTarget
-        var name: String
-        var subtitle: String
-        /// The requester for a waiting channel, the first working agent for a working one.
-        var agent: ChannelAgent?
-        /// What a waiting item asks.
-        var request: ChannelWaitingRequest? = nil
-        var agents: [ChannelAgent] = []
-        var avatar: ChannelAvatar? = nil
-
-        var id: ChannelTarget { target }
-    }
-
     struct Section: Equatable {
-        var items: [Item]
+        var items: [Input]
         var overflow: Int
     }
 
     /// One channel as the sidebar sees it.
-    struct Input {
+    struct Input: Equatable, Identifiable {
         var target: ChannelTarget
         var channel: Channel
         /// Lead first, as the sidebar row's avatar stack orders them.
         var working: [ChannelAgent]
+
+        var id: ChannelTarget { target }
+
+        /// Who's working, by name.
+        var subtitle: String {
+            let names = working.map(\.name)
+            switch names.count {
+            case 0: return ""
+            case 1: return "\(names[0]) is working"
+            case 2: return "\(names[0]) and \(names[1]) are working"
+            case 3: return "\(names[0]), \(names[1]) and \(names[2]) are working"
+            default: return "\(names[0]), \(names[1]) and \(names.count - 2) others are working"
+            }
+        }
     }
 
     static let workingLimit = 3
 
-    var waiting: [Item] = []
-    var working: [Item] = []
+    var waiting: [ChannelWaitingRequest] = []
+    var working: [Input] = []
     var workingAgents = 0
     /// The servers that can't be reached, by name.
     var unreachableHost: String?
@@ -95,16 +95,6 @@ struct MenuBarStatus: Equatable {
         Section(items: Array(working.prefix(Self.workingLimit)), overflow: max(working.count - Self.workingLimit, 0))
     }
 
-    static func workingSubtitle(_ names: [String]) -> String {
-        switch names.count {
-        case 0: return ""
-        case 1: return "\(names[0]) is working"
-        case 2: return "\(names[0]) and \(names[1]) are working"
-        case 3: return "\(names[0]), \(names[1]) and \(names[2]) are working"
-        default: return "\(names[0]), \(names[1]) and \(names.count - 2) others are working"
-        }
-    }
-
     private static func count(_ value: Int, _ noun: String) -> String {
         "\(value) \(noun)\(value == 1 ? "" : "s")"
     }
@@ -116,20 +106,11 @@ extension MenuBarStatus {
     init(requests: [ChannelWaitingRequest] = [], _ inputs: [Input], unreachableHost: String?) {
         self.unreachableHost = unreachableHost
         workingAgents = inputs.reduce(0) { $0 + $1.working.count }
-        waiting = requests.map { entry in
-            let requester = entry.requester
-            return Item(target: entry.target, name: entry.channel.name,
-                        subtitle: requester.map { ChannelNotification.Content.subtitle(requester: $0.name) } ?? ChannelNotification.Content.needsReply,
-                        agent: requester, request: entry, avatar: entry.channel.avatar)
-        }
-        let waitingTargets = Set(waiting.map(\.target))
+        waiting = requests
+        let waitingTargets = Set(requests.map(\.target))
         working = inputs.filter { !waitingTargets.contains($0.target) && !$0.working.isEmpty }
             .map { input in (input, (try? Date(input.channel.updatedAt, strategy: .iso8601)) ?? .distantPast) }
             .sorted { $0.1 > $1.1 }
-            .map { input, _ in
-                Item(target: input.target, name: input.channel.name,
-                     subtitle: Self.workingSubtitle(input.working.map(\.name)), agent: input.working.first,
-                     agents: input.working, avatar: input.channel.avatar)
-            }
+            .map(\.0)
     }
 }

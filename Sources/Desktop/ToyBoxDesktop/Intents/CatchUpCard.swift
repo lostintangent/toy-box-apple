@@ -27,7 +27,7 @@ struct CatchUpCard: Codable, Equatable, Sendable {
     struct Row: Codable, Equatable, Sendable {
         var channel: ChannelTarget
         var name: String
-        var attention: String?
+        var attention: Channel.Attention?
         var detail: String
     }
 
@@ -201,9 +201,9 @@ private struct CatchUpCardLine: View {
     @ViewBuilder private var slot: some View {
         switch line.slot {
         case .request:
-            Image(systemName: isReplied ? "checkmark" : "questionmark.bubble.fill")
+            Image(systemName: isReplied ? "checkmark" : Channel.Attention.waiting.symbol)
                 .font(.system(size: 13, weight: isReplied ? .semibold : .regular))
-                .foregroundStyle(isReplied ? Color.secondary : Color.orange)
+                .foregroundStyle(isReplied ? Color.secondary : Channel.Attention.waiting.color(in: colorScheme))
         case .agent(let agent):
             AgentAvatarView(agent: agent, size: 16)
         case .event(let type):
@@ -224,7 +224,7 @@ private struct CatchUpCardRow: View {
 
     var body: some View {
         Button(intent: OpenChannelIntent(target: ChannelEntity(row.channel, name: row.name,
-                                                               attention: attention))) {
+                                                               attention: row.attention))) {
             HStack(spacing: 8) {
                 indicator.frame(width: 16, height: 16)
                 Text(row.name)
@@ -247,19 +247,15 @@ private struct CatchUpCardRow: View {
         .accessibilityHint("Opens the channel")
     }
 
-    private var attention: Channel.Attention? { row.attention.flatMap(Channel.Attention.init(rawValue:)) }
-
     /// The sidebar's indicator.
     @ViewBuilder private var indicator: some View {
-        switch attention {
-        case .waiting:
-            Image(systemName: "questionmark.bubble.fill").font(.system(size: 13))
-                .foregroundStyle(Color.orange)
-        case .finished:
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(ChannelTaskColors.changes(in: colorScheme).added)
+        switch row.attention {
         case .unread:
-            Circle().fill(.blue).frame(width: 7, height: 7)
+            Circle().fill(Channel.Attention.unread.color(in: colorScheme)).frame(width: 7, height: 7)
+        case let attention?:
+            Image(systemName: attention.symbol)
+                .font(.system(size: 13, weight: attention == .finished ? .semibold : .regular))
+                .foregroundStyle(attention.color(in: colorScheme))
         case nil:
             EmptyView()
         }

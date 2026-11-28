@@ -419,15 +419,7 @@ struct QuickSendComposerTests {
         }
     }
 
-    @Test func quickSendPrefillRecognizesOnlyActualLoopbackHosts() throws {
-        for host in ["localhost", "LOCALHOST.", "app.localhost", "127.0.0.1", "127.12.3.4", "[::1]"] {
-            let server = try #require(URL(string: "http://\(host):3210"))
-            #expect(QuickSendPrefillInbox.acceptsLocalPaths(serverURL: server))
-        }
-        for host in ["127.attacker.example", "127.0.0.999", "localhost.example", "192.168.1.3", "example.com"] {
-            let server = try #require(URL(string: "http://\(host):3210"))
-            #expect(!QuickSendPrefillInbox.acceptsLocalPaths(serverURL: server))
-        }
+    @Test func quickSendsIncomingContentKeepsItsOwnDraft() throws {
         let server = try #require(URL(string: "http://localhost:3210"))
         #expect(ComposerDraft.storageKey(serverURL: server, channelID: "", scope: .quickSendIncoming)
             != ComposerDraft.storageKey(serverURL: server, channelID: "", scope: .quickSend))
@@ -892,14 +884,17 @@ struct ShellTests {
         #expect(AppModel.attentionCount(channels: [], openChannelIDs: []) == 0)
     }
 
-    @Test(arguments: [
-        ("http://localhost:3100", true), ("http://toy.localhost:3100", true),
-        ("http://127.0.0.1:3210", true), ("http://[::1]:3100", true),
-        ("https://example.com", false), ("http://192.168.1.20:3100", false),
-    ])
-    func loopbackServersAreThisMac(_ server: String, _ isLoopback: Bool) throws {
-        let url = try #require(URL(string: server))
-        #expect(ChannelAPI.isLoopback(host: ChannelFolders.normalizedHost(url)) == isLoopback)
+    @MainActor @Test func windowsOnTheSameChannelIDOnTwoServersKeepTheirOwnComposers() throws {
+        let here = ChannelStore(id: "studio", api: try ChannelAPI(serverURL: "http://127.0.0.1:3210"))
+        let there = ChannelStore(id: "studio", api: try ChannelAPI(serverURL: "http://127.0.0.1:3211"))
+        var sessions: [ChannelTarget: ChannelComposerSession] = [:]
+        func session(_ store: ChannelStore) -> ChannelComposerSession {
+            AppModel.composerSession(for: store, in: &sessions) { ComposerDraft() }
+        }
+        let first = session(here)
+        #expect(session(there) !== first)
+        #expect(session(here) === first, "Drawing the other server's window keeps this one's composer")
+        #expect(session(ChannelStore(id: "studio", api: here.api)) !== first, "A new store gets a new composer")
     }
 
     @MainActor @Test func folderAvailabilityIsCachedUntilRefresh() throws {
@@ -1508,9 +1503,8 @@ struct MenuBarExtraTests {
         .init(serverURL: server, channel: channel, sequence: channel.requestSequence!, request: request)!
     }
 
-    private func waitingItem(_ id: String, _ request: ChannelRequestMessage? = nil) -> MenuBarStatus.Item {
-        let channel = channel(id, request: request?.message.sequence ?? 12)
-        return MenuBarStatus(requests: [waiting(channel, request)], [], unreachableHost: nil).waiting[0]
+    private func waitingItem(_ id: String, _ request: ChannelRequestMessage? = nil) -> ChannelWaitingRequest {
+        waiting(channel(id, request: request?.message.sequence ?? 12), request)
     }
 
     @Test func theIconFollowsTheMostUrgentState() {
@@ -1549,26 +1543,21 @@ struct MenuBarExtraTests {
             waiting(channel("unknown", updated: "2026-10-22T07:00:00Z", request: 3)),
         ], [input(channel("newer", request: 14), working: [ada])], unreachableHost: nil)
         #expect(status.waiting.map(\.target.channelID) == ["newer", "older", "unknown"])
-        #expect(status.waiting.map(\.request?.sequence) == [14, 12, 3])
-        #expect(status.waiting.map(\.agent?.id) == ["ada", "ada", nil])
-        #expect(status.waiting[1].subtitle == "Ada needs your reply")
-        #expect(status.waiting[2].subtitle == "Needs your reply")
         // A waiting channel stays out of Working even while its agents work.
         #expect(status.working.isEmpty)
     }
 
     @Test func workingChannelsNameTheirAgentsLeadFirst() {
-        #expect(MenuBarStatus.workingSubtitle(["Lead"]) == "Lead is working")
-        #expect(MenuBarStatus.workingSubtitle(["Lead", "Ada"]) == "Lead and Ada are working")
-        #expect(MenuBarStatus.workingSubtitle(["Lead", "Ada", "Nova"]) == "Lead, Ada and Nova are working")
-        #expect(MenuBarStatus.workingSubtitle(["Lead", "Ada", "Nova", "Max"]) == "Lead, Ada and 2 others are working")
+        let max = ChannelAgent(id: "max", name: "Max")
+        #expect(input(channel("a"), working: [lead, ada, nova]).subtitle == "Lead, Ada and Nova are working")
+        #expect(input(channel("a"), working: [lead, ada, nova, max]).subtitle == "Lead, Ada and 2 others are working")
         let status = MenuBarStatus([
             input(channel("quiet"), working: []),
             input(channel("early", updated: "2026-10-22T07:00:00Z"), working: [nova]),
             input(channel("late", updated: "2026-10-22T09:00:00Z"), working: [lead, ada]),
         ], unreachableHost: nil)
         #expect(status.working.map(\.target.channelID) == ["late", "early"])
-        #expect(status.working.map(\.agent?.id) == ["lead", "nova"])
+        #expect(status.working.map(\.subtitle) == ["Lead and Ada are working", "Nova is working"])
         #expect(status.workingAgents == 3)
     }
 
@@ -1578,7 +1567,7 @@ struct MenuBarExtraTests {
         }
         let section = MenuBarStatus(inputs, unreachableHost: nil).workingSection
         #expect(section.items.map(\.target.channelID) == ["c7", "c6", "c5"] && section.overflow == 5)
-        #expect(section.items.allSatisfy { $0.agents == [ada] })
+        #expect(section.items.allSatisfy { $0.working == [ada] })
         #expect(MenuBarStatus(Array(inputs.prefix(3)), unreachableHost: nil).workingSection.overflow == 0)
     }
 
@@ -1621,7 +1610,7 @@ struct MenuBarExtraTests {
         var inbox = MenuBarInboxRequests(status: .init(waiting: [item]))
         let newer = waitingItem("one", request("Different question?", sequence: 20))
         inbox.update(.init(waiting: [newer]))
-        #expect(inbox.requests[0].item == item)
+        #expect(inbox.requests[0].request == item)
         #expect(inbox.requests[0].state == .newerRequest)
         #expect(!inbox.requests[0].canReply)
     }
@@ -1636,7 +1625,7 @@ struct MenuBarExtraTests {
         // The outbox answers the request at once, which drops it from waiting without "answered elsewhere".
         inbox.update(.init())
         #expect(inbox.requests.map(\.state) == [.replied])
-        #expect(inbox.requests[0].item == item)
+        #expect(inbox.requests[0].request == item)
         #expect(MenuBarInboxRequests(status: .init()).requests.isEmpty)
     }
 

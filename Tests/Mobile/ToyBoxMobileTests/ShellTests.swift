@@ -1369,7 +1369,6 @@ struct ShellTests {
             defaults.set("ftp://not-a-server", forKey: "serverURL")
             let model = AppModel(arguments: [], environment: [:], defaults: defaults)
             #expect(model.catalog == nil)
-            #expect(model.configurationError == nil)
             #expect(model.serverURL.isEmpty)
         }
     }
@@ -1396,13 +1395,11 @@ struct ShellTests {
             for arguments in [["--server"], ["--server", ""], ["--server", "ftp://not-a-server"]] {
                 let model = AppModel(arguments: arguments, environment: [:], defaults: defaults)
                 #expect(model.catalog == nil)
-                #expect(model.configurationError != nil)
                 #expect(defaults.string(forKey: "serverURL") == "https://saved.example")
             }
             let emptyEnvironment = AppModel(arguments: [], environment: ["TOY_BOX_SERVER_URL": ""],
                                             defaults: defaults)
             #expect(emptyEnvironment.catalog == nil)
-            #expect(emptyEnvironment.configurationError != nil)
         }
     }
 
@@ -1411,7 +1408,6 @@ struct ShellTests {
             let model = AppModel(arguments: [], environment: [:], defaults: defaults, session: fixtureSession())
             #expect(model.serverURL.isEmpty)
             #expect(model.catalog == nil)
-            #expect(model.configurationError == nil)
             #expect(defaults.string(forKey: "serverURL") == nil)
             let first = try #require(ChannelTarget(serverURL: "https://fixture.example", channelID: "first"))
             #expect(model.channelURL(first) == nil)

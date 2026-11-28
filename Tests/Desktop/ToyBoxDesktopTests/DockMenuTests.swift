@@ -11,16 +11,15 @@ struct DockMenuTests {
     private static let other = "http://other.test"
 
     private func waiting(_ id: String = "core", sequence: Int = 10, quote: String? = "Should I tag v0.1.4?",
-                         on server: String = server) -> MenuBarStatus.Item {
+                         agents: [ChannelAgent] = [], on server: String = server) -> ChannelWaitingRequest {
         let channel = Channel(id: id, name: id == "core" ? "Core" : id, model: .init(provider: "test", name: "test"),
                               requestSequence: sequence, updatedAt: "2026-11-14T08:00:00Z")
         let request = quote.map {
             ChannelRequestMessage(message: .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-11-14T08:00:00Z",
                                                  sender: .init(type: "agent", agentId: "lead"), content: .text($0),
-                                                 request: true), agents: [])
+                                                 request: true), agents: agents)
         }
-        let entry = ChannelWaitingRequest(serverURL: server, channel: channel, sequence: sequence, request: request)!
-        return MenuBarStatus(requests: [entry], [], unreachableHost: nil).waiting[0]
+        return ChannelWaitingRequest(serverURL: server, channel: channel, sequence: sequence, request: request)!
     }
 
     /// Servers whose catalogs are loaded and reachable, as the app normalizes them.
@@ -30,7 +29,7 @@ struct DockMenuTests {
 
     @Test func theMenuUsesTheSharedOrderAndRetainsActionsForItsLifetime() throws {
         let requests = [waiting("newest", sequence: 40), waiting("core"), waiting("oldest", sequence: 2)]
-        var opened: [MenuBarStatus.Item] = []
+        var opened: [ChannelWaitingRequest] = []
         var sent = 0
         var created = 0
         let menu = DockMenu.make(status: .init(waiting: requests), hasCatalog: true,
@@ -165,8 +164,7 @@ struct DockMenuTests {
     }
 
     @Test func offlineMenusLabelCachedRequestsAndNeverClaimAnUnverifiedEmptyInbox() {
-        var request = waiting()
-        request.agent = .lead(id: "lead")
+        let request = waiting(agents: [.lead(id: "lead")])
         let cached = DockMenu.make(status: .init(waiting: [request], unreachableHost: "server"), hasCatalog: true,
                                   quickSendEnabled: true, canCreateChannel: true,
                                   open: { _ in }, quickSend: {}, newChannel: {})

@@ -98,7 +98,7 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
 }
 
 extension Channel {
-    public enum Attention: String, Sendable {
+    public enum Attention: String, Codable, Sendable {
         case waiting, finished, unread
 
         /// What the sidebar row's help and VoiceOver say for it.

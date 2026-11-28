@@ -289,7 +289,7 @@ struct ChannelDetailView: View {
     }
 
     /// The catalog of this channel's server.
-    private var catalog: ChannelCatalogStore? { model.catalogs.first(at: store.api.baseURL.absoluteString) }
+    private var catalog: ChannelCatalogStore? { model.catalogs.first { $0.api.baseURL == store.api.baseURL } }
 }
 
 /// Floats over a cached transcript whose stream dropped, like the phone's, so the rows, their

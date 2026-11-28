@@ -283,7 +283,7 @@ struct ChannelSidebar: View {
 
     private func folderAvailability(_ channel: Channel, api: ChannelAPI) -> ChannelFolderAvailability? {
         guard let path = channel.directory, !path.isEmpty else { return nil }
-        return model.folderAvailability(path: path, server: api.baseURL)
+        return model.folders.availability(path: path, server: api.baseURL)
     }
 
     @ViewBuilder

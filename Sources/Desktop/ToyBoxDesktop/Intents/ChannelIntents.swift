@@ -191,9 +191,12 @@ final class ChannelIntents {
     }
 
     func waitingRequests() async throws -> [WaitingRequestEntity] {
-        try await requests().map { entry in
-            requestSpotlight?.entity(entry) ?? WaitingRequestEntity(entry, thumbnail: RequestSpotlight.renderAvatar(entry.agent))
+        var entities: [WaitingRequestEntity] = []
+        for entry in try await requests() {
+            entities.append(await requestSpotlight?.entity(entry)
+                ?? WaitingRequestEntity(entry, thumbnail: RequestSpotlight.renderAvatar(entry.agent)))
         }
+        return entities
     }
 
     /// The requests waiting for you once the catalogs have loaded, or none if they haven't by the deadline.
@@ -365,10 +368,10 @@ extension ChannelIntents {
             open: { model.activate($0) },
             requests: {
                 guard try channels() != nil else { return nil }
-                return model.menuBarStatus.waiting.compactMap { $0.request.flatMap(WaitingRequestEntry.init) }
+                return model.menuBarStatus.waiting.compactMap(WaitingRequestEntry.init)
             },
             isWaiting: { channel, request in
-                model.menuBarStatus.waiting.contains { $0.target == channel && $0.request?.sequence == request }
+                model.menuBarStatus.waiting.contains { $0.target == channel && $0.sequence == request }
             },
             revealRequest: { model.activate($0, sequence: $1) },
             onScreen: { model.onScreen }

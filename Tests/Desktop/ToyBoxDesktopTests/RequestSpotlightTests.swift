@@ -41,65 +41,65 @@ struct RequestSpotlightTests {
     }
 
     @Test func answeredReplacedAndRemovedServersRequestsLeaveTheIndex() async throws {
-        let fake = FakeRequestIndex()
-        let spotlight = RequestSpotlight(index: fake.index, icon: { _ in Data([1]) })
+        let fake = FakeSpotlightIndex<WaitingRequestEntity>()
+        let spotlight = RequestSpotlight(index: fake.index(), icon: { _ in Data([1]) })
         let first = try entry(), second = try entry(sequence: 9), elsewhere = try entry(server: "https://other.test")
-        spotlight.update(.init(entries: nil))
+        spotlight.update(nil)
         await spotlight.settle()
         #expect(fake.operations.isEmpty)
-        spotlight.update(.init(entries: [first, first]))
+        spotlight.update([first, first])
         await spotlight.settle()
-        #expect(fake.operations == [.clear, .add([first.id])])
-        spotlight.update(.init(entries: [second, elsewhere]))
+        #expect(fake.operations == [.removeAll, .add([first.id])])
+        spotlight.update([second, elsewhere])
         await spotlight.settle()
         #expect(fake.operations.suffix(2) == [.remove([first.id]), .add([second.id, elsewhere.id])])
         // What's indexed stays while a server you add loads.
         let count = fake.operations.count
-        spotlight.update(.init(entries: nil))
+        spotlight.update(nil)
         await spotlight.settle()
         #expect(fake.operations.count == count)
-        spotlight.update(.init(entries: [elsewhere]))
+        spotlight.update([elsewhere])
         await spotlight.settle()
         #expect(fake.operations.last == .remove([second.id]))
-        spotlight.update(.init(entries: []))
+        spotlight.update([])
         await spotlight.settle()
         #expect(fake.operations.last == .remove([elsewhere.id]))
     }
 
     @Test func queuedChangesReconcileAgainstTheLastSuccessfulWriteAndReindexRemovesUnknownIDs() async throws {
-        let fake = FakeRequestIndex()
-        let spotlight = RequestSpotlight(index: fake.index, icon: { _ in Data([1]) })
+        let fake = FakeSpotlightIndex<WaitingRequestEntity>()
+        let spotlight = RequestSpotlight(index: fake.index(), icon: { _ in Data([1]) })
         let entry = try entry()
         fake.failNext = true
-        spotlight.update(.init(entries: [entry]))
-        spotlight.update(.init(entries: []))
+        spotlight.update([entry])
+        spotlight.update([])
         await spotlight.settle()
-        #expect(fake.operations == [.clear])
-        spotlight.update(.init(entries: [entry]))
+        #expect(fake.operations == [.removeAll])
+        spotlight.update([entry])
         await spotlight.settle()
         await spotlight.reindex([entry.id, "gone"])
         #expect(fake.operations.suffix(2) == [.remove(["gone"]), .add([entry.id])])
         await spotlight.reindex(nil)
-        #expect(fake.operations.suffix(2) == [.clear, .add([entry.id])])
+        #expect(fake.operations.suffix(2) == [.removeAll, .add([entry.id])])
         #expect(fake.added.allSatisfy { $0.thumbnail == Data([1]) })
     }
 
     @Test func renamedChannelsAndChangedAvatarsReindexWithoutReaddingUnchangedRequests() async throws {
-        let fake = FakeRequestIndex()
+        let fake = FakeSpotlightIndex<WaitingRequestEntity>()
         var renders = 0
-        let spotlight = RequestSpotlight(index: fake.index, icon: { _ in renders += 1; return Data([1]) })
+        let spotlight = RequestSpotlight(index: fake.index(), icon: { _ in renders += 1; return Data([1]) })
         let entry = try entry()
-        spotlight.update(.init(entries: [entry]))
+        spotlight.update([entry])
         await spotlight.settle()
-        spotlight.update(.init(entries: [entry]))
+        spotlight.update([entry])
         await spotlight.settle()
         #expect(fake.operations.count == 2 && renders == 1)
         let nameChange = try #require(WaitingRequestEntry(request(channelName: "Workshop")))
-        spotlight.update(.init(entries: [nameChange]))
+        spotlight.update([nameChange])
         await spotlight.settle()
         #expect(fake.operations.last == .add([entry.id]) && renders == 1)
         let avatarChange = try #require(WaitingRequestEntry(request(channelName: "Workshop", color: "#008800")))
-        spotlight.update(.init(entries: [avatarChange]))
+        spotlight.update([avatarChange])
         await spotlight.settle()
         #expect(fake.operations.last == .add([entry.id]) && renders == 2)
     }
@@ -195,25 +195,6 @@ struct RequestSpotlightTests {
     private func entry(server: String = "https://server.test", sequence: Int = 8,
                        agentName: String = "Lead") throws -> WaitingRequestEntry {
         try #require(WaitingRequestEntry(request(server: server, sequence: sequence, agentName: agentName)))
-    }
-}
-
-@MainActor
-private final class FakeRequestIndex {
-    enum Operation: Equatable { case clear, add([String]), remove([String]) }
-    var operations: [Operation] = []
-    var added: [WaitingRequestEntity] = []
-    var failNext = false
-    var index: RequestSpotlight.Index {
-        .init(add: { try await self.record(.add($0.map(\.id)), entities: $0) },
-              remove: { try await self.record(.remove($0)) },
-              removeAll: { try await self.record(.clear) })
-    }
-
-    private func record(_ operation: Operation, entities: [WaitingRequestEntity] = []) throws {
-        if failNext { failNext = false; throw ChannelAPIError.invalidResponse }
-        operations.append(operation)
-        added += entities
     }
 }
 

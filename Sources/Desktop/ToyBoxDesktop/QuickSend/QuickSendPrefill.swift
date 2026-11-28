@@ -27,16 +27,7 @@ final class QuickSendPrefillInbox {
     init(serverURL: URL, draft: ComposerDraft? = nil) {
         self.serverURL = serverURL
         self.draft = draft ?? .shared(serverURL: serverURL, channelID: "", scope: .quickSendIncoming)
-        allowsLocalPaths = Self.acceptsLocalPaths(serverURL: serverURL)
-    }
-
-    nonisolated static func acceptsLocalPaths(serverURL: URL) -> Bool {
-        let host = ChannelFolders.normalizedHost(serverURL)
-        if host == "localhost" || host.hasSuffix(".localhost") || host == "::1" { return true }
-        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        return parts.count == 4 && parts.first == "127" && parts.allSatisfy {
-            !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } && UInt8($0) != nil
-        }
+        allowsLocalPaths = ChannelAPI.isLoopback(host: serverURL.host ?? "")
     }
 
     var hasPendingContent: Bool { draft.hasContent || draft.isLoadingImages || draft.error != nil }

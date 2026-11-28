@@ -140,7 +140,7 @@ enum CatchUpAnswer {
         guard !needing.isEmpty else { return Answer(spoken: spoken) }
         let rows = needing.prefix(overviewRowLimit).map { listed in
             CatchUpCard.Row(channel: listed.target, name: listed.channel.name,
-                            attention: listed.channel.attention?.rawValue,
+                            attention: listed.channel.attention,
                             detail: detail(listed.channel, newMessages: newMessages[listed.target]))
         }
         let more = needing.count - rows.count
