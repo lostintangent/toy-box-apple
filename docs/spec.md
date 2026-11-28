@@ -55,7 +55,7 @@ Signing, notarization, in-place updates and TestFlight are in the [release skill
   launches a signed-ad-hoc `.app` bundle, stamping the binary with the installed SDK version so
   macOS draws it with Liquid Glass rather than in compatibility mode.
 - **Targets:** `ToyBoxKit` is the pure domain: Codable wire types, the reducer, transcript rows,
-  audience, tasks, presence and the SVG avatar path parser. `ToyBoxClient` handles transport:
+  audience, tasks and presence. `ToyBoxClient` handles transport:
   HTTP, SSE, the observer and the catalog. `ToyBoxDesktop` is the app. Tests live in
   `ToyBoxKitTests` and `ToyBoxClientTests`.
 - **State:** each open channel has one `@Observable` store, which owns its `ChannelState`, connection
@@ -77,11 +77,11 @@ Signing, notarization, in-place updates and TestFlight are in the [release skill
   recently released stores linger, and moving or removing a server disconnects its stores at once. A lingering store
   has no transcript, so it never marks read, and notifications come from the catalog, so it posts
   none.
-  Views read the store's observed slices (`details`, `roster`, `agentStatuses`, `presence`,
+  Views read the store's observed slices (`details`, `roster`, `statusReactions`, `presence`,
   `messages`, `request`, `requestSequence`, `tasks`, `artifacts`, `artifactShares`, `routines`,
   `bookmarks`, `bookmarkList`)
   rather than `state`, which changes on every event. An event then re-renders only the views that
-  show what it changed. `roster` leaves out each agent's status, which `agentStatuses` carries, so
+  show what it changed. `roster` leaves out each agent's status, which `statusReactions` carries, so
   status updates don't re-render identity. A catalog that changes nothing announces only
   `lastRefreshedAt`, and a failure that repeats the current one isn't announced again. Views that
   only ask whether the catalog has loaded read `isLoaded`.
@@ -143,8 +143,8 @@ Retry are delivery, not connection, and a handed-off channel that couldn't be op
   stream open: 35 seconds of silence fails it through the stream request's own timeout.
 - **Catalog:** a quick reconnect never changes its phase, so it's `connecting` only before its
   first outcome and coming back never turns the footer dot gray. `isLoaded` means a catalog has
-  arrived, the same word `ChannelStore` uses. `startPolling()` opens the catalog's stream in one
-  task, which reconnects with the channel stream's backoff until `stopPolling()` cancels it. Each
+  arrived, the same word `ChannelStore` uses. `connect()` opens the catalog's stream in one
+  task, which reconnects with the channel stream's backoff until `disconnect()` cancels it. Each
   attempt opens with the whole catalog, since the stream has no cursor, and later changes apply
   only on top of it. Each catalog and change moves `lastRefreshedAt`. Keepalives move it at most
   every 15 seconds, the old idle poll's cadence, so its observers wake no more often on a quiet
@@ -1168,7 +1168,7 @@ navigation keeps list focus until explicitly moving into the conversation.
 | Disconnected without any state | `wifi.exclamationmark`, "Can't connect to Toy Box", server host, readable failure, Retry and Settings |
 | Catalog refresh fails | Keep existing rows, mark them stale and turn the connection footer's dot orange, with the readable failure in its help (see Sidebar), after the catalog's stream has failed for about three seconds or at once for a refresh the user asked for. Never replace them with "No channels". When it recovers, every channel waiting out a backoff retries at once |
 | Failed send | The message stays on its row in the transcript as Not sent, with its text and attachments, Retry and Delete, after the outbox's own retries (see [Sending](#sending)) |
-| Channel deleted | Stop observation, dismiss its inspector, show "This channel was deleted". Back to Channels and Copy Draft if nonempty. Never silently discard a draft or redirect to another channel |
+| Channel deleted | Stop observation, dismiss its inspector, show "This channel was deleted". Back to Channels and Copy Draft if nonempty, which copies the draft's text and images. Never silently discard a draft or redirect to another channel |
 | Invalid URL or authorization failure | Show the actual category and server, Settings/Retry as appropriate. No fabricated successful connection |
 | Failed image/artifact/history | Localized error at that surface with Retry. Keep the rest of the channel usable |
 | Unsupported future event | Neutral system row, no stream-wide crash and no raw JSON wall |
@@ -2001,7 +2001,7 @@ row rather than from the start. Give each row only the values it renders and com
 message, status or reaction re-renders only the rows it changed. Only a message that can collapse
 measures its own height, so a new message lays out once rather than again when its height arrives.
 Compile Markdown and mention patterns once, not once per row. The transcript reads only the
-`messages`, `roster`, `agentStatuses`, `presence` and `request` slices, so task, artifact, routine
+`messages`, `roster`, `statusReactions`, `presence` and `request` slices, so task, artifact, routine
 and detail events don't re-render it.
 
 Message View shows all messages, or only the user's own, agent messages that never collapse and
@@ -2991,7 +2991,8 @@ separate task-artifact link.
 **Routines.** Rows share the artifact geometry: a 28-point icon cell with a 15-point secondary
 `calendar.badge.clock`, the title in 13 regular, and the schedule in words in 11 secondary:
 "Weekdays at 9:00 AM", "Every day at 9:00 AM", "Mondays at 9:00 AM" or "Every hour". Anything
-else shows the literal cron expression. Core provides this summary next to its cron parser. The
+else shows the literal cron expression. `RoutineSchedule` matches only these forms, since the
+server checks a routine's cron when it's saved, and the apps never parse cron in general. The
 disclosure trails the title inline, as for task parents: one wrapping `Text` with the title, a
 non-breaking space and the 9-point bold secondary `chevron.right` or `chevron.down` text image,
 so "Daily review ›" never orphans its chevron. Nothing hangs in the leading inset, and the whole
@@ -3183,7 +3184,8 @@ New Channel, Edit Channel, Add Agent and Edit Agent share one sheet language:
 - **Validation.** Never show a message for an empty required field. The default button stays
   disabled and the prompt already says Required. A real violation, such as a length limit, a
   taken name or an emptied existing role, replaces its section's footer with a red
-  `exclamationmark.circle.fill` and a secondary sentence. It's also the field's accessibility
+  `exclamationmark.circle.fill` and a sentence, secondary on the Mac and primary on the phone so
+  it stays readable on the grouped form. It's also the field's accessibility
   hint. Connection, server and recovery notices sit above the buttons.
 - **Models.** While loading, the model row's value is a small spinner. When the catalog fails, the
   value is secondary "Couldn't Load" with a small Retry button, and the section footer gives the
@@ -3610,7 +3612,7 @@ count. Both numbers are parameters.
 | State | Behavior |
 | --- | --- |
 | Loading | The card shows only its header, reading "Summarizing 42 new messages", with a mini spinner 6 points before Dismiss after 300 ms. About 40 points high. There are no placeholder lines or shimmer. The result runs from 1 to 4 lines of 1 to 3 text lines each, so any reserved height would be a guess, would push the real messages down while you wait, and would leave a larger hole to close when a summary fails |
-| Ready | The card takes its full height in one layout pass, and the lines fade in over 0.2 seconds. A cached result is ready on the first frame |
+| Ready | The card takes its full height in one layout pass, and the lines fade in over 0.2 seconds. A cached result is ready on the first frame, and a cached decline shows no card at all |
 | Nothing new, declined, unavailable, or no result after 15 seconds | The card fades over 0.15 seconds, then leaves in one layout pass. Failures stay silent, because the messages are right below |
 | Stale | When at least 4 messages from others arrive after the result's `through`, the footer reads "Summarized on this Mac · 6 newer messages", with a borderless 11-point medium accent "Update". Update dims the lines to 50%, shows the header spinner, and crossfades in the new result. Nothing regenerates on its own |
 | Dismissed | Fades and leaves as above, and focus moves to the New divider. It doesn't return for this channel and boundary during this app session |
