@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import ToyBoxKit
 
 /// On-device catch-up summaries and image alt text. Every result is optional: when the model is
 /// unavailable, unsure or refuses, callers render nothing.
@@ -8,10 +9,15 @@ public protocol ChannelIntelligenceService: Sendable {
     var availability: IntelligenceAvailability { get }
     /// Nil when the model is unavailable, unsure, refuses, or nothing grounded survived.
     func catchUp(_ request: CatchUpRequest) async -> CatchUp?
+    /// What `catchUp(_:)` already answered for this request, read synchronously so a surface can show
+    /// it on its first frame. Nil when it hasn't answered, and `.some(nil)` for a decline.
+    func cachedCatchUp(_ request: CatchUpRequest) -> CatchUp??
     func altText(_ request: AltTextRequest) async -> String?
 }
 
 extension ChannelIntelligenceService {
+    public func cachedCatchUp(_ request: CatchUpRequest) -> CatchUp?? { nil }
+
     /// The catch-up, or nil when the model is unsure, unavailable or still working after `timeout`.
     public func catchUp(_ request: CatchUpRequest, within timeout: Duration) async -> CatchUp? {
         await withTaskGroup(of: CatchUp?.self) { group in
@@ -84,22 +90,13 @@ public struct AltTextRequest: Sendable, Hashable {
     public let priority: Priority
 
     public init(server: URL, digest: String, fileURL: URL, priority: Priority = .visible) {
-        self.server = server.intelligenceKey
+        self.server = ChannelTarget.normalizedServer(server)
         self.digest = digest
         self.fileURL = fileURL
         self.priority = priority
     }
 
     var key: String { server + "\n" + digest }
-}
-
-extension URL {
-    /// The server's identity in intelligence cache keys: lowercased, without trailing slashes.
-    var intelligenceKey: String {
-        var value = absoluteString.lowercased()
-        while value.hasSuffix("/") { value.removeLast() }
-        return value
-    }
 }
 
 private struct ChannelIntelligenceEnvironmentKey: EnvironmentKey {

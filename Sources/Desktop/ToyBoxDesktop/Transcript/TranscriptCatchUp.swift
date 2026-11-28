@@ -13,12 +13,12 @@ final class TranscriptCatchUp {
     var isPinned = true
 
     /// Nil unless the landing is eligible: the model is available, the setting is on, All Messages is
-    /// showing, this boundary's summary wasn't dismissed, and enough unread text came from others.
+    /// showing, this boundary's summary wasn't dismissed or declined, and enough unread text came from others.
     static func make(server: URL, state: ChannelState, unreadAfter: Int?, filter: TranscriptFilter,
-                     availability: IntelligenceAvailability, isOn: Bool) -> TranscriptCatchUp? {
+                     isOn: Bool, using intelligence: any ChannelIntelligenceService) -> TranscriptCatchUp? {
         guard let session = TranscriptCatchUpSession.make(
             server: server, state: state, unreadAfter: unreadAfter, filter: filter, boundaryIsLoaded: true,
-            availability: availability, isOn: isOn) else { return nil }
+            isOn: isOn, using: intelligence) else { return nil }
         return TranscriptCatchUp(session: session)
     }
 

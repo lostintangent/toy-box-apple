@@ -37,32 +37,36 @@ public final class TranscriptCatchUpSession {
     /// generation or a dismissal cancels the run in flight.
     public private(set) var generation: UUID?
 
+    @ObservationIgnored private let service: any ChannelIntelligenceService
     @ObservationIgnored private let timeout: Duration
     @ObservationIgnored private var updatingFrom: CatchUpRequest?
 
     private static var dismissed: Set<Boundary> = []
-    private static var results = LRUCache<CatchUpRequest.Key, Summary>(limit: 32)
 
-    /// A missing loaded boundary never triggers history loading just to make a summary.
+    /// A missing loaded boundary never triggers history loading just to make a summary, and a cached
+    /// decline shows no card.
     public static func make(server: URL, state: ChannelState, unreadAfter: Int?, filter: TranscriptFilter,
-                            boundaryIsLoaded: Bool, availability: IntelligenceAvailability, isOn: Bool,
+                            boundaryIsLoaded: Bool, isOn: Bool, using service: any ChannelIntelligenceService,
                             timeout: Duration = .seconds(15)) -> TranscriptCatchUpSession? {
-        guard boundaryIsLoaded, availability.isAvailable, isOn, filter == .all,
+        guard boundaryIsLoaded, service.availability.isAvailable, isOn, filter == .all,
               let request = CatchUpRequest(server: server, state: state, unreadAfter: unreadAfter) else { return nil }
-        let boundary = Boundary(server: request.key.server, channelId: request.key.channelId,
-                                unreadAfter: request.key.unreadAfter)
-        guard !dismissed.contains(boundary) else { return nil }
-        return TranscriptCatchUpSession(request: request, timeout: timeout)
+        let session = TranscriptCatchUpSession(request: request, service: service, timeout: timeout)
+        guard !dismissed.contains(session.boundary), session.phase != .collapsed else { return nil }
+        return session
     }
 
-    public init(request: CatchUpRequest, timeout: Duration = .seconds(15)) {
+    private init(request: CatchUpRequest, service: any ChannelIntelligenceService, timeout: Duration) {
         boundary = Boundary(server: request.key.server, channelId: request.key.channelId,
                             unreadAfter: request.key.unreadAfter)
         self.request = request
+        self.service = service
         self.timeout = timeout
-        if let summary = Self.results.value(for: request.key) {
-            phase = .ready(summary)
-        } else {
+        switch service.cachedCatchUp(request) {
+        case .some(let catchUp?):
+            phase = .ready(Summary(catchUp: catchUp, count: request.unreadFromOthers))
+        case .some(nil):
+            phase = .collapsed
+        case nil:
             phase = .loading
             generation = UUID()
         }
@@ -87,7 +91,7 @@ public final class TranscriptCatchUpSession {
         return "Summary of \(summary?.count ?? request.unreadFromOthers) new messages"
     }
 
-    public func run(using service: any ChannelIntelligenceService) async {
+    public func run() async {
         guard !Task.isCancelled, let generation, isGenerating, !isFading,
               !Self.dismissed.contains(boundary) else { return }
         let request = request
@@ -95,9 +99,7 @@ public final class TranscriptCatchUpSession {
         guard !Task.isCancelled, generation == self.generation, request == self.request,
               !isFading, !Self.dismissed.contains(boundary) else { return }
         if let catchUp {
-            let summary = Summary(catchUp: catchUp, count: request.unreadFromOthers)
-            Self.results.set(summary, for: request.key)
-            phase = .ready(summary)
+            phase = .ready(Summary(catchUp: catchUp, count: request.unreadFromOthers))
         } else if case .updating(let previous) = phase {
             if let updatingFrom { self.request = updatingFrom }
             updatingFrom = nil
@@ -107,22 +109,26 @@ public final class TranscriptCatchUpSession {
         }
     }
 
-    /// Explicitly replaces coverage, never in response to arrivals alone.
+    /// Explicitly replaces coverage, never in response to arrivals alone. A cached decline keeps the
+    /// current summary.
     public func update(from state: ChannelState, server: URL) {
         guard case .ready(let current) = phase, !isFading, !Self.dismissed.contains(boundary),
-              server.intelligenceKey == boundary.server, state.channel.id == boundary.channelId,
+              ChannelTarget.normalizedServer(server) == boundary.server, state.channel.id == boundary.channelId,
               current.newerMessageCount(in: state.messages) != nil,
               let request = CatchUpRequest(server: server, state: state, unreadAfter: boundary.unreadAfter),
               request.key.through > self.request.key.through else { return }
-        updatingFrom = self.request
-        self.request = request
-        if let summary = Self.results.value(for: request.key) {
-            updatingFrom = nil
-            phase = .ready(summary)
+        switch service.cachedCatchUp(request) {
+        case .some(let catchUp?):
+            self.request = request
+            phase = .ready(Summary(catchUp: catchUp, count: request.unreadFromOthers))
+        case .some(nil):
             return
+        case nil:
+            updatingFrom = self.request
+            self.request = request
+            phase = .updating(current)
+            generation = UUID()
         }
-        phase = .updating(current)
-        generation = UUID()
     }
 
     public func dismiss() {

@@ -1,5 +1,17 @@
 # Changelog
 
+## iPhone 0.1.54
+
+### Bugs/Polish
+
+- Reopening a channel no longer briefly shows "Summarizing" when there's no catch-up summary to show.
+
+## Mac 0.1.57
+
+### Bugs/Polish
+
+- Reopening a channel no longer briefly shows "Summarizing" when there's no catch-up summary to show.
+
 ## iPhone 0.1.53
 
 ### Features

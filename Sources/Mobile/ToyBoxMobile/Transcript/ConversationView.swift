@@ -132,7 +132,7 @@ struct ConversationView: View {
         .transcriptBookmarkAlert(store)
         .scrollPosition($position)
         // The conversation owns the generation, so a card that leaves the lazy stack never cancels it.
-        .task(id: catchUp?.generation) { await catchUp?.run(using: intelligence) }
+        .task(id: catchUp?.generation) { await catchUp?.run() }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .onScrollGeometryChange(for: TranscriptScroll.Metrics.self) { geometry in
             // The container size excludes the content insets, but the model's viewport spans them.
@@ -291,8 +291,8 @@ struct ConversationView: View {
         if divider != nil, catchUp == nil, let state = store.state {
             catchUp = TranscriptCatchUpSession.make(
                 server: store.api.baseURL, state: state, unreadAfter: visit.unreadAfter(in: store), filter: interaction.messageView,
-                boundaryIsLoaded: true, availability: intelligence.availability,
-                isOn: IntelligenceSettings.isOn(IntelligenceSettings.summarizesNewMessages))
+                boundaryIsLoaded: true, isOn: IntelligenceSettings.isOn(IntelligenceSettings.summarizesNewMessages),
+                using: intelligence)
         }
         guard interaction.revealRequest == nil else {
             landsOnReveal = true

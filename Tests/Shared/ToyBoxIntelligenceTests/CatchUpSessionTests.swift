@@ -9,12 +9,15 @@ struct CatchUpSessionTests {
     let server = URL(string: "https://summary-\(UUID().uuidString.lowercased()).invalid/prefix")!
 
     private func make(_ state: ChannelState = summarySessionState(), unreadAfter: Int? = 10,
-                      filter: TranscriptFilter = .all, boundaryIsLoaded: Bool = true,
-                      availability: IntelligenceAvailability = .available, isOn: Bool = true,
+                      filter: TranscriptFilter = .all, boundaryIsLoaded: Bool = true, isOn: Bool = true,
+                      using service: any ChannelIntelligenceService = ScriptedIntelligence(),
                       timeout: Duration = .seconds(15)) -> TranscriptCatchUpSession? {
         TranscriptCatchUpSession.make(server: server, state: state, unreadAfter: unreadAfter, filter: filter,
-                                     boundaryIsLoaded: boundaryIsLoaded, availability: availability,
-                                     isOn: isOn, timeout: timeout)
+                                     boundaryIsLoaded: boundaryIsLoaded, isOn: isOn, using: service, timeout: timeout)
+    }
+
+    private func key(through: Int = 30) throws -> CatchUpRequest.Key {
+        try #require(CatchUpRequest(server: server, state: summarySessionState(through: through), unreadAfter: 10)).key
     }
 
     @Test func eligibilityRequiresTheLoadedBoundaryAvailableModelSettingAndAllFilter() throws {
@@ -27,47 +30,44 @@ struct CatchUpSessionTests {
         #expect(make(boundaryIsLoaded: false) == nil)
         #expect(make(isOn: false) == nil)
         #expect(make(filter: .yours) == nil)
-        #expect(make(availability: .unavailable(.modelNotReady)) == nil)
+        #expect(make(using: ScriptedIntelligence(availability: .unavailable(.modelNotReady))) == nil)
     }
 
-    @Test func cachedResultsAreReadyOnTheFirstFrameAndDoNotGenerateAgain() async throws {
-        let service = ScriptedIntelligence(results: [summarySessionResult()])
-        let first = try #require(make())
-        await first.run(using: service)
-        let expected = TranscriptCatchUpSession.Summary(catchUp: summarySessionResult(), count: 20)
-        #expect(first.phase == .ready(expected))
-        #expect(first.title == "Summary of 20 new messages")
-        let second = try #require(make())
-        #expect(second.phase == first.phase)
-        #expect(second.generation == nil)
-        await second.run(using: service)
-        #expect(await service.count == 1)
+    @Test func cachedResultsAreReadyOnTheFirstFrameAndCachedDeclinesShowNoCard() async throws {
+        let service = ScriptedIntelligence(cached: [try key(): summarySessionResult()])
+        let session = try #require(make(using: service))
+        #expect(session.phase == .ready(.init(catchUp: summarySessionResult(), count: 20)))
+        #expect(session.title == "Summary of 20 new messages")
+        #expect(session.generation == nil)
+        await session.run()
+        #expect(await service.count == 0)
+        #expect(make(using: ScriptedIntelligence(cached: [try key(): nil])) == nil)
     }
 
-    @Test func aCachedUpdateIsReadySynchronouslyWithoutAnotherGeneration() async throws {
-        let service = ScriptedIntelligence(results: [
-            summarySessionResult(), summarySessionResult(through: 36),
+    @Test func aCachedUpdateIsReadySynchronouslyAndACachedDeclineKeepsTheSummary() async throws {
+        let service = ScriptedIntelligence(cached: [
+            try key(): summarySessionResult(), try key(through: 36): summarySessionResult(through: 36),
         ])
-        let session = try #require(make())
-        await session.run(using: service)
-        let newer = summarySessionState(through: 36)
-        let anotherLanding = try #require(make(newer))
-        await anotherLanding.run(using: service)
-        let generation = session.generation
-
-        session.update(from: newer, server: server)
-
-        #expect(session.phase == anotherLanding.phase)
+        let session = try #require(make(using: service))
+        session.update(from: summarySessionState(through: 36), server: server)
+        #expect(session.phase == .ready(.init(catchUp: summarySessionResult(through: 36), count: 26)))
         #expect(session.request.through == 36)
-        #expect(session.summary?.count == 26)
-        #expect(!session.isGenerating)
-        #expect(session.generation == generation)
-        await session.run(using: service)
-        #expect(await service.count == 2)
+        #expect(session.generation == nil)
+        await session.run()
+        #expect(await service.count == 0)
+
+        let declined = try #require(make(using: ScriptedIntelligence(cached: [
+            try key(): summarySessionResult(), try key(through: 36): nil,
+        ])))
+        let first = declined.phase
+        declined.update(from: summarySessionState(through: 36), server: server)
+        #expect(declined.phase == first)
+        #expect(declined.request.through == 30)
+        #expect(declined.generation == nil)
     }
 
     @Test func dismissalsAreScopedToServerChannelAndUnreadBoundary() async throws {
-        let session = try #require(make())
+        let session = try #require(make(using: ScriptedIntelligence(results: [summarySessionResult()])))
         session.dismiss()
         #expect(session.generation == nil)
         #expect(make() == nil)
@@ -76,14 +76,14 @@ struct CatchUpSessionTests {
         let otherServer = URL(string: server.absoluteString + "/another")!
         #expect(TranscriptCatchUpSession.make(
             server: otherServer, state: summarySessionState(), unreadAfter: 10, filter: .all,
-            boundaryIsLoaded: true, availability: .available, isOn: true) != nil)
-        await session.run(using: ScriptedIntelligence(results: [summarySessionResult()]))
+            boundaryIsLoaded: true, isOn: true, using: ScriptedIntelligence()) != nil)
+        await session.run()
         #expect(session.summary == nil)
     }
 
     @Test func aDismissedReadySummaryCannotStartAnotherUpdateBeforeItsFade() async throws {
-        let session = try #require(make())
-        await session.run(using: ScriptedIntelligence(results: [summarySessionResult()]))
+        let session = try #require(make(using: ScriptedIntelligence(results: [summarySessionResult()])))
+        await session.run()
         session.dismiss()
         session.update(from: summarySessionState(through: 36), server: server)
         #expect(session.generation == nil)
@@ -91,17 +91,16 @@ struct CatchUpSessionTests {
         #expect(make() == nil)
     }
 
-    @Test func anInitialNonresultFadesAndCollapsesWithoutCaching() async throws {
-        let session = try #require(make())
-        await session.run(using: ScriptedIntelligence(results: [nil]))
+    @Test func anInitialNonresultFadesAndCollapses() async throws {
+        let session = try #require(make(using: ScriptedIntelligence(results: [nil])))
+        await session.run()
         #expect(session.phase == .collapsed)
         #expect(session.isFading)
-        #expect(make()?.phase == .loading)
     }
 
     @Test func updateRequiresFourNewAgentMessagesAndPreservesItsOriginalScope() async throws {
-        let session = try #require(make())
-        await session.run(using: ScriptedIntelligence(results: [summarySessionResult()]))
+        let session = try #require(make(using: ScriptedIntelligence(results: [summarySessionResult()])))
+        await session.run()
         let first = session.phase
         let summary = try #require(session.summary)
         #expect(summary.newerMessageCount(in: summarySessionState(through: 33).messages) == nil)
@@ -122,49 +121,46 @@ struct CatchUpSessionTests {
         let service = ScriptedIntelligence(results: [
             summarySessionResult(), nil, summarySessionResult(through: 36),
         ])
-        let session = try #require(make())
-        await session.run(using: service)
+        let session = try #require(make(using: service))
+        await session.run()
         let first = try #require(session.summary)
         let oldGeneration = session.generation
         session.update(from: summarySessionState(through: 36), server: server)
         #expect(session.phase == .updating(first))
         #expect(session.title == "Summarizing 26 new messages")
         #expect(session.generation != oldGeneration)
-        await session.run(using: service)
+        await session.run()
         #expect(session.phase == .ready(first))
         #expect(session.request.through == 30)
         #expect(session.title == "Summary of 20 new messages")
         session.update(from: summarySessionState(through: 36), server: server)
-        await session.run(using: service)
+        await session.run()
         #expect(session.summary?.catchUp.through == 36)
         #expect(session.summary?.count == 26)
         #expect(await service.count == 3)
     }
 
-    @Test func dismissingAnInFlightGenerationNeverPublishesOrCachesItsLateResult() async throws {
+    @Test func dismissingAnInFlightGenerationNeverPublishesItsLateResult() async throws {
         let service = ScriptedIntelligence(holding: true)
-        let session = try #require(make())
-        let run = Task { await session.run(using: service) }
+        let session = try #require(make(using: service))
+        let run = Task { await session.run() }
         await service.waitForCalls(1)
         session.dismiss()
         await service.answer(0, with: summarySessionResult())
         await run.value
         #expect(session.summary == nil)
         #expect(session.generation == nil)
-        let request = try #require(CatchUpRequest(server: server, state: summarySessionState(), unreadAfter: 10))
-        #expect(TranscriptCatchUpSession(request: request).phase == .loading)
     }
 
     @Test func aCancelledRunLeavesTheCardLoadingForTheNextRun() async throws {
         let service = ScriptedIntelligence(holding: true)
-        let session = try #require(make())
-        let first = Task { await session.run(using: service) }
+        let session = try #require(make(using: service))
+        let first = Task { await session.run() }
         await service.waitForCalls(1)
         first.cancel()
         await first.value
         #expect(session.phase == .loading)
-        #expect(make()?.phase == .loading)
-        let second = Task { await session.run(using: service) }
+        let second = Task { await session.run() }
         await service.waitForCalls(2)
         await service.answer(0, with: summarySessionResult(through: 99))
         #expect(session.phase == .loading)
@@ -174,43 +170,38 @@ struct CatchUpSessionTests {
         #expect(session.summary?.catchUp.through == 30)
     }
 
-    @Test func aTimedOutSummaryCollapsesAndNeverCachesALateAnswer() async throws {
+    @Test func aTimedOutSummaryCollapsesAndIgnoresALateAnswer() async throws {
         let service = ScriptedIntelligence(holding: true)
-        let session = try #require(make(timeout: .zero))
-        await session.run(using: service)
+        let session = try #require(make(using: service, timeout: .zero))
+        await session.run()
         #expect(session.phase == .collapsed)
         #expect(session.isFading)
-        #expect(make()?.phase == .loading)
         await service.answerAll(with: summarySessionResult())
         #expect(session.summary == nil)
     }
 
     @Test func aTimedOutUpdateKeepsItsOldResultAndCoverageDespiteALateAnswer() async throws {
-        let first = try #require(make())
-        await first.run(using: ScriptedIntelligence(results: [summarySessionResult()]))
-        let session = try #require(make(timeout: .zero))
+        let service = ScriptedIntelligence(cached: [try key(): summarySessionResult()], holding: true)
+        let session = try #require(make(using: service, timeout: .zero))
         let previous = try #require(session.summary)
         session.update(from: summarySessionState(through: 36), server: server)
-        let service = ScriptedIntelligence(holding: true)
-        await session.run(using: service)
+        await session.run()
         #expect(session.phase == .ready(previous))
         #expect(session.request.through == 30)
         await service.answerAll(with: summarySessionResult(through: 36))
         #expect(session.phase == .ready(previous))
-        #expect(make(summarySessionState(through: 36))?.phase == .loading)
     }
 
-    @Test func successfulCoverageAndCacheKeysKeepServerChannelBoundaryAndSequenceDistinct() async throws {
-        let service = ScriptedIntelligence(results: [summarySessionResult()])
-        let session = try #require(make())
-        await session.run(using: service)
-        #expect(make(summarySessionState(channel: "another"))?.phase == .loading)
-        #expect(make(unreadAfter: 9)?.phase == .loading)
-        #expect(make(summarySessionState(through: 31))?.phase == .loading)
+    @Test func cachedSummariesKeepServerChannelBoundaryAndSequenceDistinct() throws {
+        let service = ScriptedIntelligence(cached: [try key(): summarySessionResult()])
+        #expect(make(using: service)?.summary != nil)
+        #expect(make(summarySessionState(channel: "another"), using: service)?.phase == .loading)
+        #expect(make(unreadAfter: 9, using: service)?.phase == .loading)
+        #expect(make(summarySessionState(through: 31), using: service)?.phase == .loading)
         let otherServer = URL(string: server.absoluteString + "/another")!
         let other = TranscriptCatchUpSession.make(
             server: otherServer, state: summarySessionState(), unreadAfter: 10, filter: .all,
-            boundaryIsLoaded: true, availability: .available, isOn: true)
+            boundaryIsLoaded: true, isOn: true, using: service)
         #expect(other?.phase == .loading)
     }
 
