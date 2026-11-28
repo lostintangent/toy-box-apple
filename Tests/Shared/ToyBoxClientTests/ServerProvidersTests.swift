@@ -175,7 +175,7 @@ struct ServerProvidersTests {
     private func connect(_ server: Server) async throws -> (ChannelCatalogStore, MockTransport) {
         let mock = server.transport()
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 0.01, grace: 60))
-        catalog.startPolling()
+        catalog.connect()
         try await eventually { catalog.phase == .connected && !catalog.update.isAwaitingServer }
         try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels") == 1 }
         await catalog.providers.appear()
@@ -213,7 +213,7 @@ struct ServerProvidersTests {
         #expect(!waiting.providers.offersUpdateCheck, "The catalog hasn't connected")
 
         let (catalog, _) = try await connect(server)
-        defer { catalog.stopPolling() }
+        defer { catalog.disconnect() }
         #expect(catalog.providers.offersUpdateCheck)
 
         server.set { $0.providers = $0.providers.filter { $0.id == "ollama" || $0.id == "chatgpt" } }
@@ -231,7 +231,7 @@ struct ServerProvidersTests {
             ]
         }
         let (catalog, mock) = try await connect(server)
-        defer { catalog.stopPolling() }
+        defer { catalog.disconnect() }
         let providers = catalog.providers
 
         let check = Task { await providers.checkForUpdates() }
@@ -269,7 +269,7 @@ struct ServerProvidersTests {
             ]
         }
         let (catalog, mock) = try await connect(server)
-        defer { catalog.stopPolling() }
+        defer { catalog.disconnect() }
         let providers = catalog.providers
 
         let check = Task { await providers.checkForUpdates() }
@@ -297,7 +297,7 @@ struct ServerProvidersTests {
             ]
         }
         let (catalog, mock) = try await connect(server)
-        defer { catalog.stopPolling() }
+        defer { catalog.disconnect() }
         let providers = catalog.providers
         await providers.checkForUpdates()
         #expect(providers.newVersions == 1)

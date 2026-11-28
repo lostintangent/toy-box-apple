@@ -43,23 +43,16 @@ public final class ChannelStore {
     // changed. A new message moves `messages` and nothing else.
     public private(set) var details: ChannelDetails?
     /// The lead, then members, as identities. `status` is always nil here, so a status event doesn't
-    /// invalidate views that only draw names and avatars. Reported statuses are in `agentStatuses`.
+    /// invalidate views that only draw names and avatars. What statuses show is in `presence` and
+    /// `statusReactions`.
     public private(set) var roster: [ChannelAgent] = []
-    /// Each agent's reported status by agent ID, as `ChannelState`'s agents carry it.
-    public private(set) var agentStatuses: [String: ChannelAgent.Status] = [:]
     /// How each agent appears by agent ID, from its status and whether the catalog lists it as
     /// working. The channel's stream doesn't carry presence.
-    public private(set) var presence: [String: ChannelAgentPresence] = [:]
+    public private(set) var presence: [String: ChannelAgent.Status] = [:]
     /// The looking and working reactions working agents put on messages, by sequence. None while
     /// the channel is unavailable, so a stale status never shows.
-    public var statusReactions: [Int: [ChannelReaction]] {
-        guard !phase.isUnavailable else { return [:] }
-        return roster.map { agent in
-            var agent = agent
-            agent.status = agentStatuses[agent.id]
-            return agent
-        }.statusReactions(presence: presence)
-    }
+    public var statusReactions: [Int: [ChannelReaction]] { phase.isUnavailable ? [:] : reportedStatusReactions }
+    private var reportedStatusReactions: [Int: [ChannelReaction]] = [:]
     /// The IDs of the agents running now, which the catalog store keeps current. It's empty while
     /// the catalog is unavailable, so nobody shows as working on a stale list.
     @ObservationIgnored var working: Set<String> = [] {
@@ -495,9 +488,6 @@ public final class ChannelStore {
             identity.status = nil
             return identity
         }
-        var statuses: [String: ChannelAgent.Status] = [:]
-        for agent in state.agents { statuses[agent.id] = agent.status }
-        agentStatuses = statuses
         syncPresence(state)
         if messages != state.messages {
             messages = state.messages
@@ -512,9 +502,10 @@ public final class ChannelStore {
     }
 
     private func syncPresence(_ state: ChannelState) {
-        var presence: [String: ChannelAgentPresence] = [:]
+        var presence: [String: ChannelAgent.Status] = [:]
         for agent in state.agents { presence[agent.id] = agent.presence(isRunning: working.contains(agent.id)) }
         self.presence = presence
+        reportedStatusReactions = state.agents.statusReactions(presence: presence)
     }
 
     /// Which change failed, so an alert can say whether it was adding or removing the bookmark.

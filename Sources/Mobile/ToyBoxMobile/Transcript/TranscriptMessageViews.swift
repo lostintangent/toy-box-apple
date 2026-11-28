@@ -68,7 +68,7 @@ struct TranscriptItemView: View, @MainActor Equatable {
             TranscriptUserMessage(message: message, channel: channel,
                                   statusReactions: statusReactions[message.sequence] ?? [],
                                   findHighlight: findHighlight, bookmark: bookmark)
-        case .agent(let agentId, let entry, _):
+        case .agent(let agentId, let entry):
             TranscriptAgentMessage(entry: entry, agent: ChannelAgent(id: agentId, in: channel.agents),
                                    channel: channel,
                                    statusReactions: statusReactions[entry.message.sequence] ?? [],

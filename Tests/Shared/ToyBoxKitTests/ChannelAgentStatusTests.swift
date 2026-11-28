@@ -44,7 +44,7 @@ struct ChannelAgentStatusTests {
         PresenceCase("idle", "Old message", text: "Idle", cue: .none),
     ])
     private func statusLinesNeverInventIdleAndSpeakTheirStateExactlyOnce(_ expected: PresenceCase) {
-        let presence = expected.state.map { ChannelAgentPresence(state: $0, text: expected.message) }
+        let presence = expected.state.map { ChannelAgent.Status(state: $0, text: expected.message) }
         let status = ChannelAgent.StatusLine(presence: presence, isAvailable: expected.isAvailable)
         #expect(status.text == expected.text)
         #expect(status.spoken == expected.spoken)
@@ -85,7 +85,7 @@ struct ChannelAgentStatusTests {
         let raw = "2026-10-26T23:00:00Z"
         let date = try #require(try? Date(raw, strategy: .iso8601))
         #expect(ChannelAgent.Countdown.wake(for: .init(state: "waiting", wakeAt: raw), isAvailable: true) == date)
-        for presence: ChannelAgentPresence? in [
+        for presence: ChannelAgent.Status? in [
             nil, .init(state: "waiting"), .init(state: "waiting", wakeAt: "invalid"),
             .init(state: "working", wakeAt: raw), .init(state: "idle", wakeAt: raw)
         ] {

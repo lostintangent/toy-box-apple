@@ -5,13 +5,13 @@ public struct TranscriptWorkingNowAgents: Equatable, Sendable {
     public let waiting: [ChannelAgent]
 
     /// `presence` is empty while the channel isn't live, which leaves both lists empty.
-    public init(roster: [ChannelAgent], presence: [String: ChannelAgentPresence]) {
+    public init(roster: [ChannelAgent], presence: [String: ChannelAgent.Status]) {
         working = roster.filter { presence[$0.id]?.state == "working" }
         waiting = roster.filter { presence[$0.id]?.state == "waiting" }
     }
 
     /// A row's status line, worded as Overview's team rows word it.
-    public static func status(_ presence: ChannelAgentPresence?) -> String {
+    public static func status(_ presence: ChannelAgent.Status?) -> String {
         ChannelAgent.StatusLine(presence: presence, isAvailable: true).text
     }
 }

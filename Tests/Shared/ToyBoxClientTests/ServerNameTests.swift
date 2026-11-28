@@ -133,8 +133,8 @@ struct ServerNameTests {
     @Test func connectingComingForwardAndRefreshingReadTheServer() async throws {
         let server = Server()
         let (catalog, mock) = try catalog(server)
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
 
         try await eventually { catalog.name == "Studio" }
         try await eventually(observing: mock) { reads(mock) == 1 }
@@ -155,8 +155,8 @@ struct ServerNameTests {
         let server = Server()
         server.set { $0.name = "Mac mini" }
         let (catalog, _) = try catalog(server)
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually { catalog.phase == .connected && catalog.name == "Mac mini" }
         let field = ServerNameField(catalog)
         #expect(field.text == "Mac mini" && field.isEditable)
@@ -181,8 +181,8 @@ struct ServerNameTests {
             $0.rename = try? .json(["error": "That name is taken."], status: 422)
         }
         let (catalog, _) = try catalog(server)
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually { catalog.phase == .connected && catalog.name == "Mac mini" }
         let field = ServerNameField(catalog)
 

@@ -22,7 +22,7 @@ public final class TerminalShells {
         let server = ChannelTarget.normalizedServer(api.baseURL)
         if let shell = shells[server] { return shell }
         // Every socket asks for the same client ID, which is what lets a reconnect resume the shell.
-        let clientID = api.terminalClientID(in: defaults)
+        let clientID = Self.clientID(on: api, in: defaults)
         let shell = TerminalSession { size in
             api.terminalSocket(clientID: clientID, columns: size.columns, rows: size.rows)
         }
@@ -41,5 +41,15 @@ public final class TerminalShells {
     /// 30 seconds pass.
     public func forget(_ server: String) {
         shells[ChannelTarget.normalizedServer(server) ?? server] = nil
+    }
+
+    /// The ID that names this device's shell on a server, made and saved the first time, so
+    /// opening the terminal again resumes the same shell while the server keeps it.
+    static func clientID(on api: ChannelAPI, in defaults: UserDefaults) -> String {
+        let key = "terminalClientID \(api.baseURL.absoluteString)"
+        if let id = defaults.string(forKey: key) { return id }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: key)
+        return id
     }
 }

@@ -14,7 +14,7 @@ public struct ChannelListing {
     /// Reads live details and the request independently of status and transcript events.
     /// Activity times remain the catalog's so live state does not reorder the list.
     public func channel(_ channel: Channel) -> Channel {
-        guard openChannelIDs.contains(channel.id), let store = catalog?.channel(id: channel.id),
+        guard openChannelIDs.contains(channel.id), let store = catalog?.existingChannel(id: channel.id),
               let details = store.details else { return channel }
         var live = details.applying(to: channel, requestSequence: store.requestSequence)
         // The channel's own stream can deliver a request before the channel list does.
@@ -27,7 +27,7 @@ public struct ChannelListing {
     }
 
     public func agents(_ channel: Channel) -> [ChannelAgent] {
-        if openChannelIDs.contains(channel.id), let store = catalog?.channel(id: channel.id), store.isLoaded {
+        if openChannelIDs.contains(channel.id), let store = catalog?.existingChannel(id: channel.id), store.isLoaded {
             return store.roster
         }
         return catalogAgents(channelID: channel.id)
@@ -37,7 +37,9 @@ public struct ChannelListing {
     /// unavailable clears it, as its transcript and Overview do.
     public func working(_ channel: Channel, agents: [ChannelAgent]) -> [ChannelAgent] {
         guard let catalog else { return [] }
-        if openChannelIDs.contains(channel.id), catalog.channel(id: channel.id).phase.isUnavailable { return [] }
+        if openChannelIDs.contains(channel.id), catalog.existingChannel(id: channel.id)?.phase.isUnavailable == true {
+            return []
+        }
         return agents.filter { catalog.working.contains($0.id) }
     }
 

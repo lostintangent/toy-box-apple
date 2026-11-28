@@ -22,7 +22,7 @@ struct StoreSliceTests {
             ("state", { _ = store.state }),
             ("details", { _ = store.details }),
             ("roster", { _ = store.roster }),
-            ("agentStatuses", { _ = store.agentStatuses }),
+            ("statusReactions", { _ = store.statusReactions }),
             ("presence", { _ = store.presence }),
             ("messages", { _ = store.messages }),
             ("request", { _ = store.request }),
@@ -67,8 +67,8 @@ struct StoreSliceTests {
 
         let status = ChannelAgent.Status(state: "working", text: "Reading", lookingAt: 3)
         #expect(try changes(in: store, applying: .init(type: "status", revision: 4, agentId: "ana", status: status))
-                == ["state", "agentStatuses", "presence"])
-        #expect(store.agentStatuses["ana"] == status)
+                == ["state", "statusReactions", "presence"])
+        #expect(store.statusReactions == [3: [.init(agentId: "ana", reaction: "looking")]])
         #expect(store.presence["ana"] == .init(state: "working", text: "Reading"))
         #expect(store.roster.allSatisfy { $0.status == nil })
 
@@ -113,7 +113,6 @@ struct StoreSliceTests {
         _ = try store.apply(.init(type: "snapshot", state: state))
         #expect(store.details == ChannelDetails(state.channel))
         #expect(store.roster == [ChannelAgent.lead(id: "test", profile: testLeadProfile)])
-        #expect(store.agentStatuses == ["test": .init(state: "waiting", text: "Review")])
         #expect(store.presence == ["test": .init(state: "waiting", text: "Review")])
         #expect(store.messages == state.messages)
         #expect(store.routines == state.routines)

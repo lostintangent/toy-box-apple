@@ -10,7 +10,7 @@ extension ChannelAgent {
 
         /// `isAvailable` is false only while the channel's phase `isUnavailable`. Through a reconnect the
         /// last reported presence stays, so statuses don't blink.
-        package init(presence: ChannelAgentPresence?, isAvailable: Bool) {
+        package init(presence: ChannelAgent.Status?, isAvailable: Bool) {
             guard isAvailable else {
                 text = "Status unavailable while disconnected"
                 spoken = text

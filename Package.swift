@@ -58,7 +58,9 @@ let package = Package(
             .product(name: "Thrush", package: "thrush"),
         ], path: "Sources/Mobile/ToyBoxMobile", linkerSettings: simulatedEntitlements("dev.toybox.mobile")),
         .executableTarget(
-            name: "ToyBoxMobileWidget", dependencies: ["ToyBoxKit", "ToyBoxMobileIntegrations", "ToyBoxWidgetViews"],
+            name: "ToyBoxMobileWidget", dependencies: [
+                "ToyBoxKit", "ToyBoxMobileIntegrations", "ToyBoxUI", "ToyBoxWidgetViews",
+            ],
             path: "Sources/Mobile/Extensions/ToyBoxMobileWidget",
             swiftSettings: [.unsafeFlags(["-application-extension"])],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])]

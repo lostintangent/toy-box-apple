@@ -28,12 +28,12 @@ struct ChannelNotificationTests {
 
     @Test func longRequestsCutAtAWordBoundary() {
         let text = String(repeating: "entrance ", count: 60)
-        let body = ChannelNotification.Content.truncated(text)
-        #expect(body.count <= ChannelNotification.Content.bodyLimit)
+        let limit = ChannelNotification.Content.bodyLimit
+        let body = text.clipped(to: limit)
+        #expect(body.count <= limit)
         #expect(body.hasSuffix("entrance\u{2026}"))
-        #expect(ChannelNotification.Content.truncated("Short and sweet.") == "Short and sweet.")
-        #expect(ChannelNotification.Content.truncated(String(repeating: "a", count: 500)).count
-            == ChannelNotification.Content.bodyLimit)
+        #expect("Short and sweet.".clipped(to: limit) == "Short and sweet.")
+        #expect(String(repeating: "a", count: 500).clipped(to: limit).count == limit)
     }
 
     @Test func repliesAreAddressedLikeTheInAppReply() {

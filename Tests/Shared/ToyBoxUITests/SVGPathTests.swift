@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 import Testing
-@testable import ToyBoxKit
+import ToyBoxKit
+@testable import ToyBoxUI
 
 struct SVGPathTests {
     @Test func allCommandsAndRepeatedCoordinates() throws {
@@ -50,5 +51,15 @@ struct SVGPathTests {
     @Test(arguments: ["L1 2", "M0", "M0 0C1 2", "M0 0A2 2 0 2 0 3 4", "M0 0R1 2", "M1e 2", "M1e999 2"])
     func invalidPathsFailExplicitly(_ data: String) {
         #expect(throws: SVGPathError.self) { try SVGPath.parse(data) }
+    }
+
+    @Test func everyAvatarMarkInTheServersSnapshotParses() throws {
+        let fixture = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "ToyBoxKitTests/Fixtures/channel-snapshot.json")
+        let state = try JSONDecoder().decode(ChannelState.self, from: Data(contentsOf: fixture))
+        #expect(state.agents.contains { $0.avatar != nil })
+        for agent in state.agents {
+            if let avatar = agent.avatar { #expect(throws: Never.self) { try SVGPath.parse(avatar.mark) } }
+        }
     }
 }

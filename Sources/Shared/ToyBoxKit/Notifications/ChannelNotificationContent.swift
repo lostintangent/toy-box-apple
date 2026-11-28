@@ -26,19 +26,12 @@ extension ChannelNotification {
             "\(requester) needs your reply"
         }
 
-        public static func truncated(_ text: String, limit: Int = Content.bodyLimit) -> String {
-            guard text.count > limit else { return text }
-            let prefix = text.prefix(limit - 1)
-            let cut = prefix.lastIndex(where: \.isWhitespace).map { prefix[..<$0] } ?? prefix
-            return cut.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;:.-"))) + "\u{2026}"
-        }
-
         private static func requestText(_ request: ChannelRequestMessage) -> String {
             let message = request.message
             let stripped = AgentMentions.removingLeadingMentions(from: message.text, agents: request.agents)
             let onlyMentions = stripped.wholeMatch(of: /(\s*@[a-zA-Z0-9][a-zA-Z0-9-]*[\s,:]*)+/) != nil
             let text = onlyMentions ? "" : MarkdownBlock.plainText(stripped)
-            if !text.isEmpty { return truncated(text) }
+            if !text.isEmpty { return text.clipped(to: bodyLimit) }
             let attachments = message.attachments ?? []
             guard !attachments.isEmpty else { return waitingBody }
             let images = attachments.allSatisfy(\.isImage)

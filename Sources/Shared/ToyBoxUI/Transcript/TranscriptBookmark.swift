@@ -1,5 +1,6 @@
-import ToyBoxClient
 import SwiftUI
+import ToyBoxClient
+import ToyBoxKit
 
 /// A message's bookmark and how to change it. Two compare equal when what they show does, since a
 /// change only calls back into the store, so a row redraws only when its own bookmark changes.

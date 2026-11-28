@@ -50,7 +50,7 @@ struct OverviewAgentRow: View {
     let agent: ChannelAgent
     /// Names the agent for this visit to the channel. See `OverviewSlots`.
     let key: String
-    let presence: ChannelAgentPresence?
+    let presence: ChannelAgent.Status?
     let isLead: Bool
     let model: ModelConfiguration?
     let target: ChannelTarget?
@@ -152,10 +152,10 @@ struct OverviewAgentStatusLine: View {
     @Environment(\.channelTextScale) private var textScale
     @Environment(\.colorScheme) private var colorScheme
     let agent: ChannelAgent
-    let status: ChannelAgentPresence?
+    let status: ChannelAgent.Status?
     let isAvailable: Bool
 
-    static func spoken(_ status: ChannelAgentPresence?, isAvailable: Bool) -> String {
+    static func spoken(_ status: ChannelAgent.Status?, isAvailable: Bool) -> String {
         ChannelAgent.StatusLine(presence: status, isAvailable: isAvailable).spoken
     }
 
@@ -190,7 +190,7 @@ struct OverviewAgentAbout: View {
     let agent: ChannelAgent
     let isLead: Bool
     let model: ModelConfiguration?
-    let status: ChannelAgentPresence?
+    let status: ChannelAgent.Status?
     let isAvailable: Bool
 
     var body: some View {

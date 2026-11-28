@@ -138,8 +138,8 @@ struct ServerUpdateTests {
         servers[1].set { $0.installed = Self.new }
         let mocks = servers.map { $0.transport() }
         let catalogs = try mocks.map { ChannelCatalogStore(api: try $0.api()) }
-        for catalog in catalogs.dropLast() { catalog.startPolling() }
-        defer { for catalog in catalogs { catalog.stopPolling() } }
+        for catalog in catalogs.dropLast() { catalog.connect() }
+        defer { for catalog in catalogs { catalog.disconnect() } }
         try await eventually { catalogs.dropLast().allSatisfy { $0.phase == .connected } }
         await catalogs.refreshServers()
         try await eventually { !catalogs.contains { $0.update.isReconnecting } }
@@ -172,8 +172,8 @@ struct ServerUpdateTests {
         let server = Server(installed: Self.new)
         let mock = server.transport()
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 0.01, grace: 60))
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         let update = catalog.update
         try await eventually { catalog.phase == .connected && update.phase == .restartPending }
         let phases = Phases(update)
@@ -203,8 +203,8 @@ struct ServerUpdateTests {
         let servers = [Server(), Server(installed: nil)]
         let mocks = servers.map { $0.transport() }
         let catalogs = try mocks.map { ChannelCatalogStore(api: try $0.api()) }
-        for catalog in catalogs { catalog.startPolling() }
-        defer { for catalog in catalogs { catalog.stopPolling() } }
+        for catalog in catalogs { catalog.connect() }
+        defer { for catalog in catalogs { catalog.disconnect() } }
         try await eventually { catalogs.allSatisfy { $0.phase == .connected && !$0.update.isReconnecting } }
         #expect(catalogs.map(\.update.phase) == [.idle, nil])
         #expect(catalogs.map(\.update.canRestart) == [true, false])
@@ -223,8 +223,8 @@ struct ServerUpdateTests {
         let catalogs = try mocks.map {
             ChannelCatalogStore(api: try $0.api(), reconnectPolicy: .init(initialDelay: 0.01, grace: 60))
         }
-        for catalog in catalogs { catalog.startPolling() }
-        defer { for catalog in catalogs { catalog.stopPolling() } }
+        for catalog in catalogs { catalog.connect() }
+        defer { for catalog in catalogs { catalog.disconnect() } }
         try await eventually { catalogs.allSatisfy { $0.phase == .connected && !$0.update.isReconnecting } }
         #expect(catalogs.map(\.update.phase) == [.restartPending, .restartPending, .restartPending, .idle, nil])
         #expect(catalogs.isRestartPending)
@@ -274,8 +274,8 @@ struct ServerUpdateTests {
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 0.01, maximumDelay: 0.05, grace: 10),
                                           now: { clock.withLock { $0 } })
         let update = catalog.update
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         #expect(update.phase == .reconnecting, "Connecting at first is reconnecting too")
         try await eventually { catalog.phase == .connected }
         try await eventually { update.phase == .idle }

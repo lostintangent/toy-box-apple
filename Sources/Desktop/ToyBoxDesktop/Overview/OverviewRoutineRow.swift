@@ -33,7 +33,7 @@ struct OverviewRoutineRow: View {
     private var runRequestedAt: Date? { item[key].runRequestedAt }
     private var canRun: Bool { !isRunning && store.phase.isConnected }
     private var showsMenu: Bool { isHovering || focus != nil || voiceOver }
-    private var scheduleSummary: String { RoutineScheduleSummary.text(for: routine.schedule) }
+    private var scheduleSummary: String { RoutineSchedule(routine.schedule).summary() }
     private var scheduleLine: String {
         ChannelRoutine.runLabel(schedule: scheduleSummary, pending: isRunning, requestedAt: runRequestedAt)
     }

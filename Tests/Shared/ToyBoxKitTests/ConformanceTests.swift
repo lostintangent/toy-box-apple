@@ -38,21 +38,18 @@ struct ConformanceTests {
         #expect(state.routines.count == 1)
         #expect(state.channel.preview == .init(kind: "url", url: "/demo-preview"))
         #expect(state.bookmarks == [])
-        for agent in state.agents {
-            if let avatar = agent.avatar { #expect(throws: Never.self) { try SVGPath.parse(avatar.mark) } }
-        }
     }
 
     /// The snapshot's `presence` is what Toy Box derived from each agent's status and whether it was
     /// running, so the rule rebuilds it from the agents it lists as working.
     @Test func presenceMatchesTheServersFromTheRunningAgents() throws {
-        struct Served: Decodable { var presence: [String: ChannelAgentPresence] }
+        struct Served: Decodable { var presence: [String: ChannelAgent.Status] }
         let data = try fixture("channel-snapshot")
         let state = try JSONDecoder().decode(ChannelState.self, from: data)
         let served = try JSONDecoder().decode(Served.self, from: data).presence
         let running = Set(served.filter { $0.value.state == "working" }.keys)
         #expect(running == ["ada-engineer", "iris-systems", "moss-reviewer", "pixel-designer"])
-        var derived: [String: ChannelAgentPresence] = [:]
+        var derived: [String: ChannelAgent.Status] = [:]
         for agent in state.agents { derived[agent.id] = agent.presence(isRunning: running.contains(agent.id)) }
         #expect(derived == served)
     }

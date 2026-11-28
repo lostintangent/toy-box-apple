@@ -72,11 +72,6 @@ public enum ReplyCategories {
     }
 }
 
-/// Notification Center hands these categories over once from its callback, and they are never mutated after that.
-private struct CategorySnapshot: @unchecked Sendable {
-    let categories: Set<UNNotificationCategory>
-}
-
 /// Publishes this process's reply categories. Publishes run one after another, and each writes only when
 /// the merged set differs from what's registered.
 @MainActor
@@ -133,16 +128,8 @@ public final class ReplyCategoryPublisher {
 
     private static func read(_ center: UNUserNotificationCenter) async
         -> (categories: Set<UNNotificationCategory>, delivered: Set<String>) {
-        let categories = await withCheckedContinuation {
-            (continuation: CheckedContinuation<CategorySnapshot, Never>) in
-            center.getNotificationCategories { continuation.resume(returning: CategorySnapshot(categories: $0)) }
-        }
-        let delivered = await withCheckedContinuation {
-            (continuation: CheckedContinuation<Set<String>, Never>) in
-            center.getDeliveredNotifications { notifications in
-                continuation.resume(returning: Set(notifications.map { $0.request.content.categoryIdentifier }))
-            }
-        }
-        return (categories.categories, delivered)
+        let categories = await center.notificationCategories()
+        let delivered = await center.deliveredNotifications()
+        return (categories, Set(delivered.map(\.request.content.categoryIdentifier)))
     }
 }

@@ -773,7 +773,7 @@ struct OverviewTests {
         }
 
         let schedule = ChannelRoutine.runLabel(
-            schedule: try RoutineSchedule("0 9 * * 1-5").summary(), pending: false, requestedAt: nil)
+            schedule: RoutineSchedule("0 9 * * 1-5").summary(), pending: false, requestedAt: nil)
         #expect(schedule.hasPrefix("Weekdays at 9:00"))
         var collapsed = try row()
         #expect(collapsed.label == "Daily review")

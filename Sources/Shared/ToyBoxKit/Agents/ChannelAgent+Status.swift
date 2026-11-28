@@ -20,15 +20,11 @@ extension ChannelAgent {
             self.workingOn = workingOn
         }
     }
-}
 
-public typealias ChannelAgentPresence = ChannelAgent.Status
-
-extension ChannelAgent {
     /// How this agent appears to the rest of the channel, the same as Toy Box's
     /// `channelAgentPresence`. A running agent is working, keeping its status text only while that
     /// says working too, and an agent that isn't running can still be waiting on someone.
-    public func presence(isRunning: Bool) -> ChannelAgentPresence {
+    public func presence(isRunning: Bool) -> Status {
         if isRunning {
             return status?.state == "working" ? Status(state: "working", text: status?.text) : Status(state: "working")
         }

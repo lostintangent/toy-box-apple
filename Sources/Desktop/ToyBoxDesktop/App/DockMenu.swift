@@ -21,7 +21,7 @@ enum DockMenu {
             for request in status.waiting {
                 let fullTitle = [request.name, request.request?.question ?? ChannelNotification.Content.needsReply]
                     .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }.joined(separator: ": ")
-                let item = item(ChannelNotification.Content.truncated(fullTitle, limit: titleLimit)) { open(request) }
+                let item = item(fullTitle.clipped(to: titleLimit)) { open(request) }
                 item.toolTip = request.agent.map { "\(fullTitle)\n\($0.name) needs your reply" } ?? fullTitle
                 menu.addItem(item)
             }

@@ -338,12 +338,12 @@ struct ChannelOutboxTests {
         let outbox = outbox(folder, clock: clock)
         let catalog = ChannelCatalogStore(api: try mock.api())
         if isLive {
-            catalog.startPolling()
+            catalog.connect()
             try await eventually { catalog.isLoaded }
         } else {
             await catalog.refresh()
         }
-        defer { catalog.stopPolling() }
+        defer { catalog.disconnect() }
         catalog.outbox = outbox
 
         let id = await outbox.send("Hello", to: "test", on: catalog.api.baseURL)

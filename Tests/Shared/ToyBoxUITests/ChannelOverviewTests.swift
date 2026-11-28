@@ -32,7 +32,7 @@ struct ChannelOverviewTests {
 
     @Test func workingFilterKeepsExactlyTheAgentsWhoseRowShowsTheWorkingCue() {
         #expect(ChannelOverviewFilter.keepsWorkingAgent(presence: .init(state: "working"), isAvailable: true))
-        for presence: ChannelAgentPresence? in [nil, .init(state: "waiting"), .init(state: "idle")] {
+        for presence: ChannelAgent.Status? in [nil, .init(state: "waiting"), .init(state: "idle")] {
             #expect(!ChannelOverviewFilter.keepsWorkingAgent(presence: presence, isAvailable: true))
         }
         let disconnected = ChannelOverviewFilter.keepsWorkingAgent(presence: .init(state: "working"), isAvailable: false)
@@ -95,7 +95,7 @@ struct ChannelOverviewTests {
     @Test func onlyLiveWorkingStatusUsesTheStrongerForegroundInk() {
         let working = ChannelAgent.StatusLine(presence: .init(state: "working"), isAvailable: true)
         #expect(working.textColor == Color.primary.opacity(0.85))
-        for presence: ChannelAgentPresence? in [nil, .init(state: "waiting"), .init(state: "idle")] {
+        for presence: ChannelAgent.Status? in [nil, .init(state: "waiting"), .init(state: "idle")] {
             #expect(ChannelAgent.StatusLine(presence: presence, isAvailable: true).textColor == ChannelInk.secondary)
         }
         #expect(ChannelAgent.StatusLine(presence: .init(state: "working"), isAvailable: false).textColor == ChannelInk.secondary)

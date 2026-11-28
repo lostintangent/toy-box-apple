@@ -12,7 +12,7 @@ public struct ChannelReaction: Codable, Equatable, Sendable {
 
 extension Array where Element == ChannelAgent {
     /// The looking and working reactions that working agents' statuses put on messages, by sequence.
-    public func statusReactions(presence: [String: ChannelAgentPresence]) -> [Int: [ChannelReaction]] {
+    public func statusReactions(presence: [String: ChannelAgent.Status]) -> [Int: [ChannelReaction]] {
         var reactions: [Int: [ChannelReaction]] = [:]
         for agent in self {
             guard presence[agent.id]?.state == "working", agent.status?.state == "working" else { continue }
