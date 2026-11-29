@@ -129,7 +129,13 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
         dataSource = .init(collectionView: collectionView) { collectionView, indexPath, id in
             collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: id)
         }
-        collectionView.willLayout = { [weak self] in self?.layout.stack.resolveIntent() ?? false }
+        // A cold open resolves against the rows and size this pass lays out, before `prepare()` runs.
+        collectionView.willLayout = { [weak self] in
+            guard let layout = self?.layout else { return false }
+            layout.applyPendingRows()
+            layout.updateVisibleSize()
+            return layout.stack.resolveIntent()
+        }
         collectionView.didLayout = { [weak self] resolved in self?.didLayout(resolved: resolved) }
         setContentScrollView(collectionView, for: .all)
         if TranscriptListTrace.isOn {
@@ -151,6 +157,7 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     func update(_ list: TranscriptList<Row>, environment: EnvironmentValues) {
         let previous = self.list
         self.list = list
+        let textSizeChanged = environment.dynamicTypeSize != self.environment.dynamicTypeSize
         self.environment = environment
         version += 1
         // Find pauses following, and closing it catches up unless the reader moved meanwhile.
@@ -165,9 +172,16 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
             collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(top: list.insets.top, left: 0,
                                                                          bottom: list.insets.bottom, right: 0)
         }
-        layout.margins = NSDirectionalEdgeInsets(top: 0, leading: list.insets.leading, bottom: 0,
-                                                 trailing: list.insets.trailing)
-        if rowsChanged || insetsChanged {
+        let margins = NSDirectionalEdgeInsets(top: 0, leading: list.insets.leading, bottom: 0,
+                                              trailing: list.insets.trailing)
+        let marginsChanged = layout.margins != margins
+        layout.margins = margins
+        if textSizeChanged, previous != nil {
+            // Every row measures again at the new size, and each keeps the reader's passage as it does.
+            layout.stack.invalidateHeights()
+            layout.invalidateLayout()
+        }
+        if rowsChanged || insetsChanged || marginsChanged {
             layout.updateVisibleSize()
             layout.keepPlace()
         }
@@ -222,6 +236,7 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
         guard !layout.stack.rows.isEmpty, layout.stack.visibleSize.height > 0 else { return }
         let y = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
         layout.stack.didScroll(to: CGPoint(x: 0, y: y), isScrolling: isScrolling)
+        link.report()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -297,8 +312,9 @@ final class TranscriptCollectionView: UICollectionView {
         if resolved, let layout = collectionViewLayout as? TranscriptStackLayout<String> {
             // Before the first pass, the target is where the pass builds its cells.
             TranscriptListTrace.log("write \(layout.stack.place) \(layout.targetContentOffset.y) from \(contentOffset.y)")
+            // Not `contentOffset =`, which leaves a flick coasting.
             isWriting = true
-            contentOffset = layout.targetContentOffset
+            setContentOffset(layout.targetContentOffset, animated: false)
             isWriting = false
         }
         super.layoutSubviews()

@@ -225,6 +225,21 @@ struct TranscriptStackTests {
         #expect(stack.place == .row(20, offset: -10), "Space above the row keeps its size")
     }
 
+    @Test func aDifferentViewAtTheEndStaysAtTheEnd() {
+        var stack = Self.landed()
+        stack.applyUsingReloadData(Self.rows([3, 11, 14, 30, 35]))
+        #expect(stack.place == .end && stack.contentOffset.y == 0)
+
+        stack = Self.landed(count: 40)
+        stack.applyUsingReloadData(Self.rows((0..<40).filter { $0.isMultiple(of: 2) } + [40]))
+        #expect(stack.place == .end && stack.contentOffset.y == 1300, "Even when a row in the band stays")
+
+        stack = Self.landed()
+        stack.followsOnAppend = false
+        stack.applyUsingReloadData(Self.rows((0..<40).filter { $0.isMultiple(of: 2) } + [40]))
+        #expect(stack.place == .paused(40, offset: 1300 - 2000), "Find pauses at the new view's end")
+    }
+
     @Test func aDifferentViewKeepsTheFirstRowItStillShows() {
         var stack = Self.reading(at: 1000)
         stack.applyUsingReloadData(Self.rows([3, 11, 14, 30]))
@@ -272,6 +287,15 @@ struct TranscriptStackTests {
         #expect(stack.contentOffset.y == 1200, "Arrivals hold still while paused")
     }
 
+    @Test func showMoreHoldsATopAboveTheBand() {
+        var stack = Self.landed()
+        stack.updateHeight(2000, forRow: 20)
+        stack.didScroll(to: CGPoint(x: 0, y: 3000), isScrolling: false)
+        stack.setExpanded(true, forRow: 20)
+        stack.updateHeight(3000, forRow: 20)
+        #expect(stack.place == .row(20, offset: 1000) && stack.contentOffset.y == 3000)
+    }
+
     @Test func showLessBringsATopAboveTheBandBackIntoView() {
         var stack = Self.landed()
         stack.updateHeight(2000, forRow: 20)
@@ -285,6 +309,17 @@ struct TranscriptStackTests {
         var stack = Self.landed()
         stack.bottomPadding = 16
         #expect(stack.contentSize.height == 4016 && stack.contentOffset.y == 3216)
+    }
+
+    @Test func anEmptyViewLandsAndPagesForEarlierRows() {
+        var stack = Stack()
+        stack.visibleSize = CGSize(width: 390, height: 800)
+        stack.apply([Stack.Row(id: -1, estimatedHeight: 44, holdsPlace: false)])
+        stack.open(at: nil)
+        let landed = stack.resolveIntent()
+
+        #expect(landed && stack.place == .end)
+        #expect(stack.wantsEarlierRows)
     }
 
     @Test func earlierRowsAreWantedNearTheTopOnceLanded() {

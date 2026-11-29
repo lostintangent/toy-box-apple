@@ -150,7 +150,8 @@ struct ConversationView: View {
             }
         }
         .onChange(of: items.map(\.id), initial: true) { land(items) }
-        .onChange(of: store.phase.isConnected) { land(items) }
+        // An empty channel or Message View lands too, on its empty row, so it can page for earlier rows.
+        .onChange(of: store.isLoaded && store.phase.isConnected) { land(items) }
         .onChange(of: store.sending.map(\.id)) { old, _ in
             if ChannelOutbox.Message.startsPost(in: store.sending, after: old) { jumpToLatest() }
         }
@@ -239,7 +240,7 @@ struct ConversationView: View {
     private func land(_ items: [TranscriptItem]) {
         // Lands once connected, like the Mac. A reopened store's cached messages predate its new
         // unread boundary, which the next snapshot or resume captures.
-        guard !list.hasLanded, store.isLoaded, store.phase.isConnected, !items.isEmpty else { return }
+        guard !list.hasLanded, store.isLoaded, store.phase.isConnected else { return }
         visit.capture(store.unreadAfter)
         let opening = TranscriptLanding.opening(unreadAfter: visit.unreadAfter(in: store), rows: rows)
         let divider = opening.flatMap { opening in items.first { $0.id == opening.rowID } }

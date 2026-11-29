@@ -17,8 +17,10 @@ public struct TranscriptStack<ID: Hashable>: Equatable {
         public let holdsPlace: Bool
         /// A row owns the gap below it, so it only ever changes at its bottom.
         public internal(set) var frame: CGRect
-        /// False until the row measures, and again after `invalidateHeights()` or a new width.
-        public internal(set) var isMeasured = false
+        public internal(set) var measurement = Measurement.estimated
+
+        /// False until the row measures, and again after Show More, `invalidateHeights()` or a new width.
+        public var isMeasured: Bool { measurement == .measured }
 
         public init(id: ID, estimatedHeight: CGFloat, holdsPlace: Bool = true) {
             self.id = id
@@ -26,6 +28,17 @@ public struct TranscriptStack<ID: Hashable>: Equatable {
             self.holdsPlace = holdsPlace
             frame = CGRect(x: 0, y: 0, width: 0, height: estimatedHeight)
         }
+    }
+
+    /// What a row's height is, which decides how its next measure moves the reader.
+    public enum Measurement: Hashable, Sendable {
+        /// Never measured. Its first measure scales the reader's passage inside it.
+        case estimated
+        case measured
+        /// Measured at an old width or text size, so it reflows like an estimate.
+        case stale
+        /// Show More or Show Less, which holds the row's top wherever it is.
+        case toggled
     }
 
     /// Where the reader is. Never a scroll offset, so pages and new widths can't stale it.
@@ -140,7 +153,7 @@ public struct TranscriptStack<ID: Hashable>: Equatable {
         let offset = contentOffset.y - rows[index].frame.minY
         intent = nil
         place = .row(id, offset: isExpanded ? offset : min(offset, 0))
-        rows[index].isMeasured = false
+        rows[index].measurement = .toggled
     }
 
     // MARK: Rows and heights
@@ -170,21 +183,24 @@ public struct TranscriptStack<ID: Hashable>: Equatable {
         self.place = place
     }
 
-    /// A different set of rows, like another Message View. The first row in the band that's still
-    /// here keeps its spot on screen, and otherwise the reader goes to the end.
+    /// A different set of rows, like another Message View. A reader at the end stays at the end.
+    /// Otherwise the first row in the band that's still here keeps its spot on screen, or else the
+    /// reader goes to the end.
     public mutating func applyUsingReloadData(_ rows: [Row]) {
         let y = contentOffset.y
         let incoming = Set(rows.map(\.id))
         let kept = bandAnchors(at: y).first { incoming.contains($0.id) }
-        let wasPaused = if case .paused = place { true } else { false }
+        // Following, or following paused for Find.
+        let wasAtTheEnd = switch place { case .end, .paused: true; default: false }
         replaceRows(with: rows)
-        if let kept {
-            let offset = y - kept.minY
-            place = wasPaused ? .paused(kept.id, offset: offset) : .row(kept.id, offset: offset)
+        if wasAtTheEnd {
+            place = followsOnAppend ? .end : (pausedAtEnd() ?? .end)
+        } else if let kept {
+            place = .row(kept.id, offset: y - kept.minY)
         } else if followsOnAppend || lastHoldingIndex == nil {
             place = .end
-        } else if let paused = pausedAtEnd(), case let .paused(id, offset) = paused {
-            place = wasPaused ? paused : .row(id, offset: offset)
+        } else if case let .paused(id, offset)? = pausedAtEnd() {
+            place = .row(id, offset: offset)
         }
     }
 
@@ -193,19 +209,20 @@ public struct TranscriptStack<ID: Hashable>: Equatable {
     public mutating func updateHeight(_ height: CGFloat, forRow id: ID) {
         guard let index = indexes[id] else { return }
         let old = rows[index].frame.height
-        let wasMeasured = rows[index].isMeasured
-        guard !wasMeasured || height != old else { return }
+        let measurement = rows[index].measurement
+        guard measurement != .measured || height != old else { return }
+        let reflows = measurement == .estimated || measurement == .stale
         let wasAtEnd = isAtEnd
         rows[index].frame.size.height = height
-        rows[index].isMeasured = true
+        rows[index].measurement = .measured
         restack(from: index + 1)
         switch place {
-        case let .row(placeID, offset) where placeID == id && !wasMeasured && offset > 0 && old > 0:
+        case let .row(placeID, offset) where placeID == id && reflows && offset > 0 && old > 0:
             // A reflowed row keeps the passage the reader was on.
             place = .row(id, offset: offset * height / old)
-        case let .paused(placeID, offset) where placeID == id && !wasMeasured && offset > 0 && old > 0:
+        case let .paused(placeID, offset) where placeID == id && reflows && offset > 0 && old > 0:
             place = .paused(id, offset: offset * height / old)
-        case .row where wasAtEnd && wasMeasured && height > old && followsOnAppend && !isScrolling
+        case .row where wasAtEnd && measurement == .measured && height > old && followsOnAppend && !isScrolling
             && index == lastHoldingIndex:
             place = .end
         default:
@@ -216,7 +233,7 @@ public struct TranscriptStack<ID: Hashable>: Equatable {
     /// Marks every height stale, like after a text size change. Each keeps its old height as its
     /// estimate until it measures again.
     public mutating func invalidateHeights() {
-        for index in rows.indices { rows[index].isMeasured = false }
+        for index in rows.indices where rows[index].measurement == .measured { rows[index].measurement = .stale }
     }
 
     // MARK: Derived
@@ -253,7 +270,7 @@ public struct TranscriptStack<ID: Hashable>: Equatable {
         if visibleSize.width != old.width {
             for index in rows.indices {
                 rows[index].frame.size.width = visibleSize.width
-                if old.width > 0 { rows[index].isMeasured = false }
+                if old.width > 0, rows[index].measurement == .measured { rows[index].measurement = .stale }
             }
         }
         if case .row = place, visibleSize.height < old.height, old.height > 0, isAtEnd(height: old.height),
@@ -350,7 +367,7 @@ public struct TranscriptStack<ID: Hashable>: Equatable {
             next[index].frame.size.width = visibleSize.width
             guard let old = indexes[next[index].id] else { continue }
             next[index].frame.size.height = rows[old].frame.height
-            next[index].isMeasured = rows[old].isMeasured
+            next[index].measurement = rows[old].measurement
         }
         rows = next
         indexes = Dictionary(next.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
