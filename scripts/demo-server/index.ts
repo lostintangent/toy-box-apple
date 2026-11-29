@@ -8,6 +8,7 @@ import { writeHistoryPage } from "./channels/history-channel.ts";
 import { createDemoScreens } from "./channels/screens.ts";
 import { createDemoTerminal } from "./channels/terminal.ts";
 import { createDemoProviderRoutes } from "./channels/provider-routes.ts";
+import { createDemoModelRoutes } from "./channels/model-routes.ts";
 import { createDemoServerRoutes } from "./channels/server-routes.ts";
 
 function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" | "onChange">, port: number) {
@@ -16,6 +17,7 @@ function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" |
     const terminal = createDemoTerminal();
     const release = createDemoServerRoutes(demo.server, { id: `studio-demo-${port}`, computer: "Studio Demo" });
     const providers = createDemoProviderRoutes();
+    const models = createDemoModelRoutes(() => demo.snapshot() as Snapshot);
     demo.server.on("upgrade", (request, socket, head) => {
         if (!terminal.upgrade(request, socket, head)) screens.upgrade(request, socket, head);
     });
@@ -54,15 +56,7 @@ function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" |
             catalog.serve(request, response);
             return;
         }
-        if (request.method === "GET" && url.pathname === "/api/v1/models") {
-            const model = snapshot.channel.model;
-            response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-            response.end(JSON.stringify({
-                provider: model.provider, defaultModel: model,
-                models: [{ id: model.name, name: model.name, provider: model.provider }],
-            }));
-            return;
-        }
+        if (models.handle(request, response, url)) return;
         if (providers.handle(request, response, url)) return;
         originalHandler(request, response);
     });
@@ -100,7 +94,7 @@ if (import.meta.main) {
     demo.server.on("error", error => { console.error(error); process.exitCode = 1; });
     demo.server.listen(port, "127.0.0.1", () => {
         console.log(`Toy Box fixture: http://127.0.0.1:${port} · channel ${demo.snapshot().channel.id}`);
-        console.log("The catalog serves the fixture's lead profile and configured model. No agents or models run.");
+        console.log("The catalog serves the fixture's lead profile and each agent's model. No agents or models run.");
     });
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
         process.once(signal, () => {

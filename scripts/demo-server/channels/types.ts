@@ -2,9 +2,10 @@ import type fixture from "../../../Tests/Shared/ToyBoxKitTests/Fixtures/channel-
 import type { ServerResponse } from "node:http";
 
 export type Status = { state: string; text?: string; wakeAt?: string; workingOn?: number };
+export type ModelConfiguration = { provider: string; name: string; reasoningEffort?: string; contextTier?: string };
 export type Agent = {
     id: string; name: string; role: string; avatar: { mark: string; color: string };
-    channelId?: string; status?: Status;
+    channelId?: string; status?: Status; model?: ModelConfiguration;
 };
 export type Message = {
     id: string; sequence: number; timestamp: string;

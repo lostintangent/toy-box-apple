@@ -119,6 +119,12 @@
       "id": "ada-engineer",
       "name": "Ada",
       "role": "Build the client connection and message flow.",
+      "model": {
+        "provider": "copilot",
+        "name": "claude-opus-5.5",
+        "reasoningEffort": "high",
+        "contextTier": "long_context"
+      },
       "avatar": {
         "mark": "M5 5h14v14H5z M9 9h6v6H9z",
         "color": "#de765f"
@@ -134,6 +140,11 @@
       "id": "finch-researcher",
       "name": "Finch",
       "role": "Collect examples and investigate open questions.",
+      "model": {
+        "provider": "codex",
+        "name": "gpt-5.5",
+        "reasoningEffort": "xhigh"
+      },
       "avatar": {
         "mark": "M4 17L12 4l8 13z M8 17v4 M16 17v4",
         "color": "#d5a44e"
@@ -148,6 +159,10 @@
       "id": "iris-systems",
       "name": "Iris",
       "role": "Check reconnect behavior and public state boundaries.",
+      "model": {
+        "provider": "claude",
+        "name": "claude-sonnet-5.5"
+      },
       "avatar": {
         "mark": "M12 3C3 3 3 21 12 21s9-18 0-18z M3 12h18",
         "color": "#6fbaaa"
@@ -158,6 +173,10 @@
       "id": "juniper-integrator",
       "name": "Juniper",
       "role": "Connect the pieces into one coherent result.",
+      "model": {
+        "provider": "codex",
+        "name": "gpt-5.5-mini"
+      },
       "avatar": {
         "mark": "M3 8h8v8H3z M13 8h8v8h-8z M11 12h2",
         "color": "#69885c"
@@ -168,6 +187,11 @@
       "id": "kit-writer",
       "name": "Kit",
       "role": "Make the handoffs and reference documents useful.",
+      "model": {
+        "provider": "copilot",
+        "name": "gpt-5.5",
+        "reasoningEffort": "medium"
+      },
       "avatar": {
         "mark": "M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5",
         "color": "#b891cc"
@@ -178,6 +202,11 @@
       "id": "moss-reviewer",
       "name": "Moss",
       "role": "Review outcomes and verify the finished experience.",
+      "model": {
+        "provider": "claude",
+        "name": "claude-opus-5.5",
+        "reasoningEffort": "high"
+      },
       "avatar": {
         "mark": "M4 12l5 5L20 5",
         "color": "#78a06b"
@@ -193,6 +222,10 @@
       "id": "nova-accessibility",
       "name": "Nova",
       "role": "Keep text and interaction clear for everyone.",
+      "model": {
+        "provider": "copilot",
+        "name": "claude-sonnet-5.5"
+      },
       "avatar": {
         "mark": "M12 3v18 M3 12h18 M5 5l14 14 M19 5L5 19",
         "color": "#d0896c"
@@ -203,6 +236,11 @@
       "id": "pixel-designer",
       "name": "Pixel",
       "role": "Shape the workshop and its shared surfaces.",
+      "model": {
+        "provider": "copilot",
+        "name": "claude-opus-5.5",
+        "reasoningEffort": "xhigh"
+      },
       "avatar": {
         "mark": "M12 3l9 9-9 9-9-9z",
         "color": "#9d85bf"
