@@ -19,7 +19,7 @@ struct ManagementWriteTests {
             case .createMember:
                 _ = try await api.createMember(channelId: "test", input: .init(name: "Ada"))
             case .editMember:
-                _ = try await api.editMember(channelId: "test", agentId: "member", changes: .init(model: .clear))
+                _ = try await api.editMember(channelId: "test", agentId: "member", changes: .init(name: "Ida"))
             case .removeMember: try await api.removeMember(channelId: "test", agentId: "member")
             case .runRoutine: try await api.runRoutine(channelId: "test", routineId: "daily")
             case .deleteRoutine: try await api.deleteRoutine(channelId: "test", routineId: "daily")
@@ -27,28 +27,6 @@ struct ManagementWriteTests {
                 try await api.removeArtifact(channelId: "test", artifactId: "machine:/demo/Plan.md")
             }
         }
-    }
-
-    @Test func clearOverrideSendsNullAndReceiptAndEventRemoveTheModel() async throws {
-        let memberData = Data(#"{"id":"member","name":"Ada","channelId":"test"}"#.utf8)
-        let mock = MockTransport { _, _ in
-            MockResponse(body: Data(#"{"id":"member","name":"Ada","channelId":"test"}"#.utf8))
-        }
-        let api = try mock.api()
-        let receipt = try await api.editMember(channelId: "test", agentId: "member", changes: .init(model: .clear))
-        let request = try #require(mock.requests.first)
-        #expect(request.httpMethod == "PATCH")
-        #expect(request.url?.path == "/api/v1/channels/test/members/member")
-        let body = try JSONDecoder().decode(JSONValue.self, from: requestBody(request))
-        #expect(body == .object(["model": .null]))
-        #expect(receipt.model == nil)
-        var state = testState()
-        state.members = [ChannelAgent(id: "member", name: "Ada", channelId: "test",
-                                      model: .init(provider: "copilot", name: "explicit"))]
-        let cleared = try JSONDecoder().decode(ChannelAgent.self, from: memberData)
-        let reduced = state.applying(.change(.member(cleared), revision: 1))
-        #expect(reduced.members.first?.model == nil)
-        #expect(reduced.members.first?.id == "member")
     }
 
     @Test(arguments: [500, 422])

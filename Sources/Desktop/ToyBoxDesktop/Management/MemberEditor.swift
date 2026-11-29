@@ -49,8 +49,8 @@ struct MemberEditor: View {
                 ManagementFooter(help: [form.identityHelp], violation: nameViolation ?? form.roleViolation)
             }
             ModelSelectionFields(
-                model: $presenter.memberForm.model, openingModel: member?.model, api: catalog.api, provider: member?.model?.provider, allowsInheritance: true,
-                memberScope: member.map { (channel.id, $0.id) },
+                model: $presenter.memberForm.model, openingModel: member?.model, api: catalog.api,
+                provider: member?.model?.provider, memberScope: member.map { (channel.id, $0.id) },
                 help: member.map { ["Model changes apply the next time \($0.name) works. Its history is kept."] } ?? [])
         } notices: {
             ManagementConnectionNotice(store: store)

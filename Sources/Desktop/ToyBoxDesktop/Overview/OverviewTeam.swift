@@ -28,7 +28,7 @@ struct OverviewTeamList: View {
                 let isLead = agent.id == roster.first?.id
                 OverviewAgentRow(agent: agent, key: entry.key, presence: presence[agent.id], isLead: isLead,
                                  model: isLead ? agent.model ?? store.details?.model : agent.model,
-                                 target: store.target, isConnected: isConnected, isAvailable: isAvailable)
+                                 store: store, isConnected: isConnected, isAvailable: isAvailable)
             }
             if showsOnlyWorking, !roster.isEmpty, shown.isEmpty {
                 OverviewEmptyText(ChannelOverviewFilter.noWorkingAgentsText(isAvailable: isAvailable))
@@ -53,7 +53,8 @@ struct OverviewAgentRow: View {
     let presence: ChannelAgent.Status?
     let isLead: Bool
     let model: ModelConfiguration?
-    let target: ChannelTarget?
+    /// The channel, whose catalogs name the model in About.
+    let store: ChannelStore
     /// Enables member management.
     let isConnected: Bool
     /// Shows the last reported presence, which stays through a reconnect.
@@ -64,6 +65,7 @@ struct OverviewAgentRow: View {
     @ViewState private var wakeAnnouncement: String?
     @FocusState private var focus: Focus?
 
+    private var target: ChannelTarget? { store.target }
     private var wake: Date? { ChannelAgent.Countdown.wake(for: presence, isAvailable: isAvailable) }
     private var wakeCommand: String? { isAvailable ? presence?.wakeCommand : nil }
     private var showsMenu: Bool { isHovering || focus != nil || voiceOver }
@@ -83,7 +85,8 @@ struct OverviewAgentRow: View {
                 HStack(spacing: 10) {
                     AgentAvatarView(agent: agent, size: 24)
                         .popover(isPresented: showingAbout, arrowEdge: .leading) {
-                            OverviewAgentAbout(agent: agent, isLead: isLead, model: model, status: presence, isAvailable: isAvailable)
+                            OverviewAgentAbout(agent: agent, isLead: isLead, model: model, status: presence,
+                                               isAvailable: isAvailable, api: store.api, channelId: store.id)
                         }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(agent.name)
@@ -192,6 +195,11 @@ struct OverviewAgentAbout: View {
     let model: ModelConfiguration?
     let status: ChannelAgent.Status?
     let isAvailable: Bool
+    let api: ChannelAPI
+    let channelId: String
+    /// The catalog Edit Agent's picker reads, which names the model. Nil while it loads or if it fails.
+    @ViewState private var models: ModelCatalog?
+    @ViewState private var isLoadingModels = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -237,27 +245,33 @@ struct OverviewAgentAbout: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                GridRow {
-                    Text("Model").foregroundStyle(.secondary)
-                    Group {
-                        if let model {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(model.name) · \(model.provider)").textSelection(.enabled)
-                                if let reasoning = model.reasoningLabel {
-                                    Text("\(reasoning) reasoning").foregroundStyle(.secondary)
-                                }
+                // An older server can send an agent without a model.
+                if let model {
+                    GridRow {
+                        Text("Model").foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if isLoadingModels {
+                                ProgressView().controlSize(.small).accessibilityLabel("Loading model")
+                            } else {
+                                Text(model.label(in: models)).textSelection(.enabled)
                             }
-                        } else {
-                            Text("Workspace default")
+                            if let reasoning = model.reasoningLabel {
+                                Text("\(reasoning) reasoning").foregroundStyle(.secondary)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .font(.callout)
         }
         .padding(16)
         .frame(width: 300, alignment: .leading)
+        .task {
+            guard model != nil else { return }
+            models = try? await api.models(for: isLead ? nil : (channelId, agent.id))
+            isLoadingModels = false
+        }
     }
 }
 

@@ -72,7 +72,7 @@ struct TransportTests {
         _ = try await api.createChannel(.init(name: "Test", model: channel.model))
         _ = try await api.editChannel(id: "test", changes: .init(purpose: .clear))
         _ = try await api.createMember(channelId: "test", input: .init(name: "Ada"))
-        _ = try await api.editMember(channelId: "test", agentId: "member", changes: .init(model: .clear))
+        _ = try await api.editMember(channelId: "test", agentId: "member", changes: .init(model: channel.model))
         try await api.runRoutine(channelId: "test", routineId: "daily")
         try await api.deleteRoutine(channelId: "test", routineId: "daily")
         try await api.removeMember(channelId: "test", agentId: "member")

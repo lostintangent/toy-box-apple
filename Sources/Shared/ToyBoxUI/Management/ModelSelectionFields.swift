@@ -3,12 +3,12 @@ import ToyBoxKit
 import SwiftUI
 
 /// The model section of a management sheet: the model, its Reasoning and Context options when the
-/// chosen model offers them, any rows the sheet adds, and a footer that explains the catalog.
+/// chosen model offers them, any rows the sheet adds, and a footer that explains the catalog. A lead
+/// and an agent choose the same way, since every agent carries its own model.
 public struct ModelSelectionFields<ExtraRows: View>: View {
     @Binding var model: ModelConfiguration?
     let api: ChannelAPI
     let provider: String?
-    let allowsInheritance: Bool
     let title: String
     let memberScope: (channelId: String, agentId: String)?
     let help: [String]
@@ -17,19 +17,18 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
     @ViewState private var isLoading = true
     @ViewState private var error: (any Error)?
     @ViewState private var hasRequestedCatalog = false
-    /// The model the sheet opened with, so a cleared override can be restored without a catalog.
+    /// The model being edited, or nil for a new channel or agent.
     @ViewState private var initialModel: ModelConfiguration?
 
-    /// Retains the original override across reconstruction, including an explicitly inherited nil.
+    /// `memberScope` names the agent being edited, whose picker is limited to its provider.
     public init(model: Binding<ModelConfiguration?>, openingModel: ModelConfiguration?,
-         api: ChannelAPI, provider: String?, allowsInheritance: Bool,
+         api: ChannelAPI, provider: String?,
          title: String = "Model", memberScope: (channelId: String, agentId: String)? = nil,
          help: [String] = [], @ViewBuilder extraRows: () -> ExtraRows) {
         _model = model
         _initialModel = ViewState(initialValue: openingModel)
         self.api = api
         self.provider = provider
-        self.allowsInheritance = allowsInheritance
         self.title = title
         self.memberScope = memberScope
         self.help = help
@@ -37,8 +36,7 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
     }
 
     private var selectionPolicy: ChannelModelSelection {
-        ChannelModelSelection(model: model, openingModel: initialModel, catalog: catalog,
-                              provider: provider, scope: allowsInheritance ? .member : .channel)
+        ChannelModelSelection(model: model, catalog: catalog, provider: provider)
     }
     var selection: Binding<String> {
         Binding {
@@ -48,20 +46,12 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
             if model != selected { model = selected }
         }
     }
-    private var workspaceDefaultTitle: String {
-        guard let inherited = catalog?.defaultModel else { return "Workspace Default" }
-        let name = catalog?.models.first { $0.provider == inherited.provider && $0.id == inherited.name }?.name
-        return "Workspace Default (\(name ?? inherited.name))"
-    }
     private var footerHelp: [String] {
         var lines: [String] = []
         if let error {
             lines.append(Self.catalogErrorPresentation(error, memberScoped: memberScope != nil).message)
         } else if catalog != nil, selectionPolicy.choices.isEmpty {
             lines.append("No models are available for this provider.")
-        }
-        if allowsInheritance, memberScope != nil, catalog != nil, catalog?.defaultModel == nil {
-            lines.append("No compatible workspace default is available. Clearing the override keeps this agent's existing provider and model.")
         }
         return lines + help
     }
@@ -76,7 +66,7 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
                 let failure = Self.catalogErrorPresentation(error, memberScoped: memberScope != nil)
                 LabeledContent(title) {
                     HStack(spacing: 8) {
-                        // A member's override stays clearable without a catalog, as the spec requires.
+                        // The current model stays shown without a catalog.
                         if selectionPolicy.retainedModel != nil {
                             picker.labelsHidden().fixedSize()
                         }
@@ -134,18 +124,14 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
 
     private var picker: some View {
         Picker(title, selection: selection) {
-            if allowsInheritance {
-                Text(workspaceDefaultTitle).tag("")
-            }
             if let retainedModel = selectionPolicy.retainedModel {
                 Text(error == nil ? "\(retainedModel.name) (current, unavailable)" : "\(retainedModel.name) (current)")
                     .tag("\(retainedModel.provider)/\(retainedModel.name)")
-            } else if model == nil, !allowsInheritance {
+            } else if selectionPolicy.shown == nil {
                 Text("Choose a Model").tag("")
             }
             ForEach(selectionPolicy.choices, id: \.selfKey) { choice in
-                Text("\(choice.name) · \(choice.providerName ?? choice.provider)")
-                    .tag(choice.selfKey)
+                Text(choice.label).tag(choice.selfKey)
             }
         }
     }
@@ -157,7 +143,7 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
             return resolvedValue ?? ""
         }
         return Binding(get: displayedValue, set: { value in
-            if value != displayedValue() { model?.options[key] = .string(value) }
+            if value != displayedValue(), let next = selectionPolicy.setting(option: key, to: value) { model = next }
         })
     }
 
@@ -177,22 +163,17 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
         defer { isLoading = false }
         // A new channel's model, chosen on another server, waits for this server's models, and
         // stays only if they offer it.
-        let carried = allowsInheritance || initialModel != nil ? nil : model
+        let carried = initialModel != nil ? nil : model
         if carried != nil { model = nil }
         do {
-            let result: ModelCatalog
-            if let memberScope {
-                result = try await api.memberModels(channelId: memberScope.channelId,
-                                                    agentId: memberScope.agentId)
-            } else {
-                result = try await api.models()
-            }
+            let result = try await api.models(for: memberScope)
             catalog = result
-            if let carried, ChannelModelSelection(model: carried, catalog: result, provider: provider,
-                                                  scope: .channel).selected != nil {
+            if let carried, ChannelModelSelection(model: carried, catalog: result, provider: provider).selected != nil {
                 model = carried
             }
-            if let defaultModel = selectionPolicy.defaultModel {
+            // A new channel or agent opens on the default and sends it. An agent an older server
+            // saved without a model only shows its default, so Save sends a model once you pick one.
+            if memberScope == nil, let defaultModel = selectionPolicy.defaultModel {
                 model = defaultModel
             }
         } catch {
@@ -214,12 +195,11 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
 
 extension ModelSelectionFields where ExtraRows == EmptyView {
     public init(model: Binding<ModelConfiguration?>, openingModel: ModelConfiguration?,
-         api: ChannelAPI, provider: String?, allowsInheritance: Bool,
+         api: ChannelAPI, provider: String?,
          title: String = "Model", memberScope: (channelId: String, agentId: String)? = nil,
          help: [String] = []) {
         self.init(model: model, openingModel: openingModel, api: api, provider: provider,
-                  allowsInheritance: allowsInheritance, title: title, memberScope: memberScope,
-                  help: help) { EmptyView() }
+                  title: title, memberScope: memberScope, help: help) { EmptyView() }
     }
 }
 

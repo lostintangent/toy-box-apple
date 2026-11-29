@@ -43,10 +43,11 @@ struct ManagementTests {
     }
 
     @Test func aboutValuesUseThePopoversWidthBeforeWrapping() throws {
-        // The rightmost ink, in points. The header and "Workspace default" end well before 200.
+        // The rightmost ink, in points. The header ends well before 200.
         func inkExtent(status: String) throws -> Int {
             let about = OverviewAgentAbout(agent: .init(id: "pixel", name: "Pixel"), isLead: false, model: nil,
-                                           status: .init(state: "waiting", text: status), isAvailable: true)
+                                           status: .init(state: "waiting", text: status), isAvailable: true,
+                                           api: try ChannelAPI(serverURL: "https://fixture.example"), channelId: "test")
                 .background(Color.white)
                 .environment(\.colorScheme, .light)
             let renderer = ImageRenderer(content: about)

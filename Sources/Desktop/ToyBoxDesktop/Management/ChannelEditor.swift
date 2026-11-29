@@ -57,7 +57,7 @@ struct ChannelEditor: View {
             }
             ModelSelectionFields(
                 model: $presenter.channelForm.model, openingModel: channel?.model, api: catalog.api,
-                provider: channel?.model.provider, allowsInheritance: false,
+                provider: channel?.model.provider,
                 title: "Lead model",
                 help: channel == nil ? [] : [
                     "Only the lead can change the directory. Model changes apply the next time the lead works."

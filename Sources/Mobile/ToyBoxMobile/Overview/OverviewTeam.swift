@@ -184,6 +184,9 @@ struct OverviewAgentAbout: View {
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric(relativeTo: .body) private var roleHeight = 210
     @ViewState private var fittedHeight: CGFloat = 0
+    /// The catalog Edit Agent's picker reads, which names the model. Nil while it loads or if it fails.
+    @ViewState private var models: ModelCatalog?
+    @ViewState private var isLoadingModels = true
 
     private var agent: ChannelAgent { ChannelAgent(id: agentID, in: store.roster) }
     private var isLead: Bool { agentID == store.roster.first?.id }
@@ -203,10 +206,9 @@ struct OverviewAgentAbout: View {
             ]))
         }
         if let model {
-            facts.append(Fact(key: "Model", lines: ["\(model.name) · \(model.provider)"]
-                + (model.reasoningLabel.map { ["\($0) reasoning"] } ?? []), selectable: true))
-        } else {
-            facts.append(Fact(key: "Model", lines: ["Workspace default"]))
+            facts.append(Fact(key: "Model", lines: [isLoadingModels ? "Loading" : model.label(in: models)]
+                + (model.reasoningLabel.map { ["\($0) reasoning"] } ?? []),
+                selectable: true, isLoading: isLoadingModels))
         }
         return facts
     }
@@ -245,6 +247,11 @@ struct OverviewAgentAbout: View {
             }
         }
         .presentationCompactAdaptation(.sheet)
+        .task {
+            guard model != nil else { return }
+            models = try? await store.api.models(for: isLead ? nil : (store.id, agentID))
+            isLoadingModels = false
+        }
     }
 
     /// The popover bounds a long role and keeps UIKit's popover width. The sheet and accessibility
@@ -325,7 +332,9 @@ struct OverviewAgentAbout: View {
     private func value(_ fact: Fact) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(fact.lines.enumerated()), id: \.offset) { index, line in
-                if index == 0, fact.selectable {
+                if index == 0, fact.isLoading {
+                    ProgressView().controlSize(.small)
+                } else if index == 0, fact.selectable {
                     Text(line).textSelection(.enabled)
                 } else {
                     Text(line).foregroundStyle(index == 0 ? AnyShapeStyle(.primary) : AnyShapeStyle(ChannelInk.secondary))
@@ -339,6 +348,8 @@ struct OverviewAgentAbout: View {
         let key: String
         let lines: [String]
         var selectable = false
+        /// A spinner stands in for the first line.
+        var isLoading = false
         var id: String { key }
         var spoken: String { ([key] + lines).joined(separator: ", ") }
     }

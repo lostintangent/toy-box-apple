@@ -59,52 +59,67 @@ struct ModelSelectionTests {
         #expect(model.resolvedContextTier(requested: "default") == nil)
     }
 
-    @Test func clearingMemberModelDoesNotRequireCatalogChoicesOrACompatibleDefault() {
+    @Test func aModelWithoutACatalogStaysAndNothingClearsIt() {
         let model = ModelConfiguration(provider: "copilot", name: "existing-model",
                                        options: ["reasoningEffort": .string("high")])
-        let member = ChannelModelSelection(model: model, openingModel: model, provider: "copilot", scope: .member)
-        #expect(member.isEnabled)
-        #expect(member.key == "copilot/existing-model")
-        #expect(member.selecting("") == nil)
-        let cleared = ChannelModelSelection(model: member.selecting(""), openingModel: model,
-                                             provider: "copilot", scope: .member)
-        #expect(cleared.key == "")
-        #expect(cleared.retainedModel == model)
-        #expect(cleared.selecting("copilot/existing-model") == model)
-        #expect(!ChannelModelSelection(model: nil, scope: .channel).isEnabled)
-        #expect(ChannelModelSelection(model: nil, scope: .member).isEnabled)
+        let selection = ChannelModelSelection(model: model, provider: "copilot")
+        #expect(!selection.isEnabled)
+        #expect(selection.key == "copilot/existing-model")
+        #expect(selection.retainedModel == model)
+        #expect(selection.selecting("") == model)
+        #expect(selection.selecting("copilot/existing-model") == model)
     }
 
     @Test func choosingTheSameAvailableModelKeepsEveryOption() {
         let model = ModelConfiguration(provider: "copilot", name: "first",
                                        options: ["contextTier": .string("long")])
-        let selection = ChannelModelSelection(model: model, catalog: catalog(), scope: .member)
+        let selection = ChannelModelSelection(model: model, catalog: catalog())
         #expect(selection.selected?.id == "first")
         #expect(selection.retainedModel == nil)
         #expect(selection.selecting("copilot/first") == model)
         #expect(selection.selecting("copilot/second") == .init(provider: "copilot", name: "second"))
         #expect(selection.selecting("unknown/model") == model)
-        #expect(ChannelModelSelection(model: model, catalog: catalog(), scope: .channel).selecting("") == model)
+        #expect(selection.selecting("") == model)
     }
 
     @Test func catalogProviderTakesPrecedenceWithoutChangingDefaultEligibility() {
         var catalog = catalog()
         catalog.provider = "other"
-        let selection = ChannelModelSelection(model: nil, catalog: catalog, provider: "copilot", scope: .channel)
+        let selection = ChannelModelSelection(model: nil, catalog: catalog, provider: "copilot")
         #expect(selection.choices.map(\.provider) == ["other"])
         #expect(selection.defaultModel == catalog.defaultModel)
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, provider: "incompatible", scope: .channel).defaultModel == nil)
+        #expect(ChannelModelSelection(model: nil, catalog: catalog, provider: "incompatible").defaultModel == nil)
         catalog.defaultModel = .init(provider: "copilot", name: "missing")
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, scope: .channel).defaultModel == nil)
+        #expect(ChannelModelSelection(model: nil, catalog: catalog).defaultModel == nil)
     }
 
-    @Test func membersNeverReceiveAnAutomaticOverrideAndExistingChannelModelsAreNotReplaced() {
+    @Test func thePickerShowsTheDefaultUntilAModelIsChosenAndNeverReplacesOne() {
         let catalog = catalog()
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, scope: .member).defaultModel == nil)
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, scope: .member).selecting("") == nil)
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, scope: .channel).defaultModel == catalog.defaultModel)
-        #expect(ChannelModelSelection(model: .init(provider: "copilot", name: "unavailable"),
-                                      catalog: catalog, scope: .channel).defaultModel == nil)
+        let opening = ChannelModelSelection(model: nil, catalog: catalog)
+        #expect(opening.shown == catalog.defaultModel)
+        #expect(opening.key == "copilot/first")
+        #expect(opening.selected?.id == "first")
+        #expect(opening.setting(option: "reasoningEffort", to: "high")
+                == .init(provider: "copilot", name: "first", options: ["reasoningEffort": .string("high")]))
+        let none = ChannelModelSelection(model: nil, catalog: catalog, provider: "incompatible")
+        #expect(none.shown == nil && none.key == "" && none.setting(option: "reasoningEffort", to: "high") == nil)
+        let unavailable = ModelConfiguration(provider: "copilot", name: "unavailable")
+        let existing = ChannelModelSelection(model: unavailable, catalog: catalog)
+        #expect(existing.defaultModel == nil && existing.shown == unavailable && existing.retainedModel == unavailable)
+    }
+
+    @Test func aModelIsNamedAsThePickerNamesItOrByItsIDs() {
+        let catalog = ModelCatalog(models: [
+            .init(id: "claude-opus-5.5", name: "Claude Opus 5.5", provider: "copilot", providerName: "GitHub Copilot"),
+            .init(id: "gpt-5.5", name: "GPT-5.5", provider: "codex"),
+        ])
+        #expect(ModelConfiguration(provider: "copilot", name: "claude-opus-5.5").label(in: catalog)
+                == "Claude Opus 5.5 · GitHub Copilot")
+        #expect(catalog.models[0].label == "Claude Opus 5.5 · GitHub Copilot")
+        #expect(ModelConfiguration(provider: "codex", name: "gpt-5.5").label(in: catalog) == "GPT-5.5 · codex")
+        #expect(ModelConfiguration(provider: "codex", name: "retired").label(in: catalog) == "retired · codex")
+        #expect(ModelConfiguration(provider: "copilot", name: "claude-opus-5.5").label(in: nil)
+                == "claude-opus-5.5 · copilot")
     }
 
     private func catalog() -> ModelCatalog {

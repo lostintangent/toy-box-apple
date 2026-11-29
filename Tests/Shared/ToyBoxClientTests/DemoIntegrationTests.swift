@@ -12,7 +12,7 @@ struct DemoIntegrationTests {
         let models = try await api.models()
         let catalog = try await api.catalog()
         let channel = try #require(catalog.channels.first)
-        let selection = ChannelModelSelection(model: channel.model, catalog: models, scope: .channel)
+        let selection = ChannelModelSelection(model: channel.model, catalog: models)
         #expect(selection.isEnabled)
         #expect(selection.selected?.id == channel.model.name)
         #expect(selection.selected?.provider == channel.model.provider)

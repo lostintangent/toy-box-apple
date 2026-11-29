@@ -31,6 +31,12 @@ public struct ModelConfiguration: Codable, Equatable, Sendable {
 }
 
 extension ModelConfiguration {
+    /// The model and provider as Edit Agent's picker names them from `catalog`, such as "Claude Opus
+    /// 5.5 · GitHub Copilot", or the raw IDs when the catalog is missing or doesn't offer the model.
+    public func label(in catalog: ModelCatalog?) -> String {
+        catalog?.models.first { $0.provider == provider && $0.id == name }?.label ?? "\(name) · \(provider)"
+    }
+
     /// The requested reasoning effort in Edit Agent's words, such as "Extra High", or nil when unset.
     public var reasoningLabel: String? {
         guard let effort = options["reasoningEffort"]?.string, !effort.isEmpty else { return nil }

@@ -83,13 +83,13 @@ public struct CreateMemberInput: Encodable, Sendable {
     }
 }
 
+/// Every member carries a model, so an edit can change it but never clear it.
 public struct EditMemberInput: Encodable, Sendable {
     public var name: String?
     public var role: String?
-    public var model: FieldChange<ModelConfiguration>?
+    public var model: ModelConfiguration?
 
-    public init(name: String? = nil, role: String? = nil,
-                model: FieldChange<ModelConfiguration>? = nil) {
+    public init(name: String? = nil, role: String? = nil, model: ModelConfiguration? = nil) {
         self.name = name
         self.role = role
         self.model = model
@@ -271,6 +271,13 @@ public struct ChannelAPI: Sendable {
 
     public func memberModels(channelId: String, agentId: String) async throws -> ModelCatalog {
         try await get(channelPath(channelId) + ["members", agentId, "models"])
+    }
+
+    /// The catalog a model picker reads: an existing agent's own, limited to its provider, or the
+    /// global one for a lead or a new agent.
+    public func models(for member: (channelId: String, agentId: String)?) async throws -> ModelCatalog {
+        guard let member else { return try await models() }
+        return try await memberModels(channelId: member.channelId, agentId: member.agentId)
     }
 
     public func history(channelId: String, before: Int) async throws -> ChannelHistoryPage {

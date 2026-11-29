@@ -52,7 +52,7 @@ struct ModelSelectionFieldsTests {
         var writes = 0
         let fields = ModelSelectionFields(
             model: Binding(get: { model }, set: { model = $0; writes += 1 }),
-            openingModel: opening, api: api, provider: nil, allowsInheritance: false)
+            openingModel: opening, api: api, provider: nil)
         let reasoning = fields.optionSelection(
             key: "reasoningEffort",
             resolvedValue: catalogModel.resolvedReasoningEffort(requested: options["reasoningEffort"]?.string))
@@ -85,7 +85,7 @@ struct ModelSelectionFieldsTests {
         var writes = 0
         let fields = ModelSelectionFields(
             model: Binding(get: { model }, set: { model = $0; writes += 1 }),
-            openingModel: opening, api: api, provider: nil, allowsInheritance: false)
+            openingModel: opening, api: api, provider: nil)
         let reasoning = fields.optionSelection(key: "reasoningEffort", resolvedValue: "medium")
         let context = fields.optionSelection(key: "contextTier", resolvedValue: "default")
         #expect(reasoning.wrappedValue == "medium")
@@ -116,18 +116,12 @@ struct ModelSelectionFieldsTests {
         var writes = 0
         let fields = ModelSelectionFields(
             model: Binding(get: { model }, set: { model = $0; writes += 1 }),
-            openingModel: opening, api: api, provider: "copilot", allowsInheritance: true)
+            openingModel: opening, api: api, provider: "copilot")
         fields.selection.wrappedValue = "copilot/existing-model"
         fields.selection.wrappedValue = "unknown/model"
+        fields.selection.wrappedValue = ""
         #expect(model == opening)
         #expect(writes == 0)
-        fields.selection.wrappedValue = ""
-        fields.selection.wrappedValue = ""
-        #expect(model == nil)
-        #expect(writes == 1)
-        fields.selection.wrappedValue = "copilot/existing-model"
-        #expect(model == opening)
-        #expect(writes == 2)
     }
 
     @Test func missingModelEndpointsShowUnavailableWithoutRetryAndKeepScopedErrorDetails() {
@@ -152,17 +146,5 @@ struct ModelSelectionFieldsTests {
                 #expect(failure.canRetry)
             }
         }
-    }
-
-    @Test func anExplicitlyInheritedOpeningDoesNotCaptureASubsequentOverride() throws {
-        let api = try ChannelAPI(serverURL: "https://fixture.example")
-        var model: ModelConfiguration? = ModelConfiguration(provider: "copilot", name: "later-choice")
-        let binding = Binding(get: { model }, set: { model = $0 })
-        let rebuilt = ModelSelectionFields(model: binding, openingModel: nil, api: api,
-                                           provider: "copilot", allowsInheritance: true)
-        rebuilt.selection.wrappedValue = ""
-        #expect(model == nil)
-        rebuilt.selection.wrappedValue = "copilot/later-choice"
-        #expect(model == nil)
     }
 }

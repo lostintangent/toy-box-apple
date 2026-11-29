@@ -45,13 +45,16 @@ struct ManagementFormTests {
         #expect(body == .object(["purpose": .null]))
     }
 
-    @Test(arguments: [nil, ModelConfiguration(provider: "claude", name: "sonnet")])
-    func anAgentEditSendsOnlyItsChangedModelOrClearsItToInherit(next: ModelConfiguration?) async throws {
+    @Test func anAgentEditSendsOnlyItsChangedModel() async throws {
         var form = MemberForm(ChannelAgent(id: "ada", name: "Ada", role: "Builds", model: model))
-        form.model = next
+        form.model = ModelConfiguration(provider: "claude", name: "sonnet")
         form.role = " Builds "
         let body = try await sentBody { _ = try await form.submit(to: $0, channelId: "test") }
-        let sent: JSONValue = next.map { .object(["provider": .string($0.provider), "name": .string($0.name)]) } ?? .null
-        #expect(body == .object(["model": sent]))
+        #expect(body == .object(["model": .object(["provider": .string("claude"), "name": .string("sonnet")])]))
+        // An agent an older server saved without a model sends none until one is chosen.
+        var older = MemberForm(ChannelAgent(id: "ada", name: "Ada"))
+        older.name = "Ida"
+        let renamed = try await sentBody { _ = try await older.submit(to: $0, channelId: "test") }
+        #expect(renamed == .object(["name": .string("Ida")]))
     }
 }

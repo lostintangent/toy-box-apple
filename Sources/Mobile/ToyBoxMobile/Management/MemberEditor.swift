@@ -56,7 +56,7 @@ struct MemberEditor: View {
             }
             ModelSelectionFields(model: $presenter.memberForm.model, openingModel: member?.model,
                                  api: store.api, provider: member?.model?.provider,
-                                 allowsInheritance: true, memberScope: member.map { (channel.id, $0.id) },
+                                 memberScope: member.map { (channel.id, $0.id) },
                                  help: member.map { ["Model changes apply the next time \($0.name) works. Its history is kept."] } ?? [])
             if let member {
                 Section {
