@@ -1,5 +1,18 @@
 # Changelog
 
+## iPhone 0.1.55
+
+### Bugs/Polish
+
+- Undoing in the terminal, by shaking your phone or pressing ⌘Z on a keyboard, no longer closes Toy Box.
+- Turning your phone with Vim or another full-screen program open now redraws the terminal cleanly at its new size, with nothing left over from the old one. This needs your server to be on the latest Toy Box.
+
+## Mac 0.1.58
+
+### Bugs/Polish
+
+- Resizing the terminal window while a program is busy drawing no longer leaves stray rows behind. This needs your server to be on the latest Toy Box.
+
 ## iPhone 0.1.54
 
 ### Bugs/Polish
