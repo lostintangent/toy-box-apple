@@ -267,8 +267,10 @@ struct OverviewAgentAbout: View {
         }
         .padding(16)
         .frame(width: 300, alignment: .leading)
-        .task {
+        // A model that appears or moves to another provider is named from that provider's catalog.
+        .task(id: model?.provider) {
             guard model != nil else { return }
+            isLoadingModels = true
             models = try? await api.models(for: isLead ? nil : (channelId, agent.id))
             isLoadingModels = false
         }

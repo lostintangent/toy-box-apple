@@ -247,8 +247,10 @@ struct OverviewAgentAbout: View {
             }
         }
         .presentationCompactAdaptation(.sheet)
-        .task {
+        // A model that appears or moves to another provider is named from that provider's catalog.
+        .task(id: model?.provider) {
             guard model != nil else { return }
+            isLoadingModels = true
             models = try? await store.api.models(for: isLead ? nil : (store.id, agentID))
             isLoadingModels = false
         }
