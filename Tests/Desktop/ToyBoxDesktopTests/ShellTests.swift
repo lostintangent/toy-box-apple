@@ -313,7 +313,7 @@ struct QuickSendComposerTests {
             let channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
                                   requestSequence: 8, updatedAt: "2026-10-24T00:00:00Z")
             let initial = ChannelState(revision: 1, channel: channel, lead: .lead(id: "lead"))
-            _ = try store.apply(.init(type: "snapshot", state: initial))
+            _ = try store.apply(.snapshot(initial))
             let outbox = ChannelOutbox(folder: url.deletingLastPathComponent().appending(path: "Sending"))
             store.outbox = outbox
             let session = AuxiliaryComposerSession(store: store, scope: .inboxReply(sequence: 8),
@@ -340,7 +340,7 @@ struct QuickSendComposerTests {
             var changed = initial
             changed.revision = 2
             changed.channel.requestSequence = 9
-            _ = try store.apply(.init(type: "snapshot", state: changed))
+            _ = try store.apply(.snapshot(changed))
             #expect(session.requestChanged)
             #expect(!session.canSend())
             await session.send()
@@ -1840,7 +1840,7 @@ struct SiriOnScreenTests {
         let request = ChannelMessage(id: "m2", sequence: 2, timestamp: "2026-11-05T12:01:00Z", sender: .agent("lead"),
                                      content: .text("Ship it?"), request: true)
         let store = ChannelStore(id: "launch", api: api)
-        _ = try store.apply(.init(type: "snapshot", state: ChannelState(
+        _ = try store.apply(.snapshot(ChannelState(
             revision: 1, channel: launch, lead: .lead(id: "lead", profile: Self.lead), members: [],
             messages: [ChannelMessage(id: "m1", sequence: 1, timestamp: "2026-11-05T12:00:00Z", sender: .user,
                                       content: .text("Can you **check** the build?")), request],

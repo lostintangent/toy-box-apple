@@ -80,7 +80,7 @@ struct CatalogTests {
         }
         let catalog = ChannelCatalogStore(api: try mock.api())
         let opened = catalog.channel(id: "test")
-        _ = try opened.apply(.init(type: "snapshot", state: state))
+        _ = try opened.apply(.snapshot(state))
         let idle: [String: ChannelAgent.Status] = ["test": .init(state: "idle"), "member": .init(state: "idle")]
         let working: [String: ChannelAgent.Status] = [
             "test": .init(state: "working"), "member": .init(state: "working", text: "Reading"),
@@ -92,7 +92,7 @@ struct CatalogTests {
         #expect(catalog.channel(id: "test") === opened)
         #expect(opened.presence == working)
         let later = catalog.channel(id: "later")
-        _ = try later.apply(.init(type: "snapshot", state: state))
+        _ = try later.apply(.snapshot(state))
         #expect(later.presence == working, "A store opened later starts with who's working")
 
         await catalog.refresh()

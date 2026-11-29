@@ -46,7 +46,7 @@ struct ManagementWriteTests {
         state.members = [ChannelAgent(id: "member", name: "Ada", channelId: "test",
                                       model: .init(provider: "copilot", name: "explicit"))]
         let cleared = try JSONDecoder().decode(ChannelAgent.self, from: memberData)
-        let reduced = state.applying(.init(type: "member", revision: 1, member: cleared))
+        let reduced = state.applying(.change(.member(cleared), revision: 1))
         #expect(reduced.members.first?.model == nil)
         #expect(reduced.members.first?.id == "member")
     }

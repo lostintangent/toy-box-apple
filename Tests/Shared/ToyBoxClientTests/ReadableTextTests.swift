@@ -97,7 +97,7 @@ struct ReadableTextTests {
 
     private func store(_ channel: Channel, messages: [ChannelMessage], request: ChannelMessage?) throws -> ChannelStore {
         let store = ChannelStore(id: channel.id, api: try ChannelAPI(serverURL: "https://fixture.example"))
-        _ = try store.apply(.init(type: "snapshot", state: ChannelState(
+        _ = try store.apply(.snapshot(ChannelState(
             revision: 1, channel: channel,
             lead: .lead(id: "lead", profile: .init(name: "Lead", role: "Coordinator",
                                                   avatar: .init(mark: "M4 12H20", color: "#123456"))),

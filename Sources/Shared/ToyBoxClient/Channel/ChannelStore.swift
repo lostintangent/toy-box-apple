@@ -160,7 +160,7 @@ public final class ChannelStore {
                     guard let events = next.take() else { return }
                     for try await event in events {
                         guard try await self?.receive(event, token: token) == true else { return }
-                        if event.type == "snapshot" || event.type == "resumed" { attempt = 0 }
+                        if event.isCaughtUp { attempt = 0 }
                     }
                     throw ChannelAPIError.streamEnded
                 } catch {
@@ -434,34 +434,38 @@ public final class ChannelStore {
     }
 
     func apply(_ event: ChannelSubscriptionEvent) throws -> Bool {
-        // Presence comes from the catalog. A server that still streams it changes nothing here.
-        if event.type == "presence" { return false }
-        if event.type == "deleted" {
+        switch event {
+        case .unknown:
+            // Presence comes from the catalog. A server that still streams it changes nothing here.
+            return false
+        case .deleted:
             heldReplay = nil
             stopGrace()
             phase = .deleted
             observation = nil
             return true
-        }
-        if event.type == "snapshot", let snapshot = event.state {
+        case .snapshot(let snapshot):
             heldReplay = nil
             state = snapshot
             outbox?.received(snapshot.messages, in: id, api: api)
             historyGeneration = UUID()
             acknowledgedRead = snapshot.channel.seenThrough
             hasOlderMessages = (snapshot.messages.first?.sequence ?? 1) > 1
-        } else if event.type != "resumed", heldReplay != nil {
+        case .change where heldReplay != nil:
             heldReplay?.append(event)
             return false
-        } else if let previous = state {
+        case .change, .resumed:
+            guard let previous = state else { throw ChannelAPIError.invalidEvent("pre-snapshot") }
             // `resumed` publishes the held replay with it, so each slice changes once.
-            var events = heldReplay ?? []
-            events.append(event)
+            let events = (heldReplay ?? []) + [event]
             heldReplay = nil
             state = events.reduce(previous) { $0.applying($1) }
-            outbox?.received(events.lazy.filter { $0.revision != nil }.compactMap(\.message), in: id, api: api)
-        } else { throw ChannelAPIError.invalidEvent("pre-snapshot \(event.type)") }
-        if event.type == "snapshot" || event.type == "resumed" {
+            let messages = events.compactMap { event -> ChannelMessage? in
+                if case .change(.message(let message), _) = event { message } else { nil }
+            }
+            outbox?.received(messages, in: id, api: api)
+        }
+        if event.isCaughtUp {
             if !capturedUnread, let state {
                 unreadAfter = state.channel.unreadAfter
                 capturedUnread = true
@@ -517,5 +521,15 @@ public final class ChannelStore {
 
         /// The alert's title, which SwiftUI keeps while the alert animates away.
         public var errorDescription: String? { isRemoval ? "Couldn't Remove Bookmark" : "Couldn't Bookmark Message" }
+    }
+}
+
+private extension ChannelSubscriptionEvent {
+    /// Whether the stream has caught up with the server, with a snapshot or the end of a replay.
+    var isCaughtUp: Bool {
+        switch self {
+        case .snapshot, .resumed: true
+        case .change, .deleted, .unknown: false
+        }
     }
 }

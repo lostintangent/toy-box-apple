@@ -91,7 +91,7 @@ struct ChannelOutboxTests {
                 return streamsCatalog ? try .catalogStream(catalog) : try .json(catalog)
             }
             if path == "/api/v1/channels/test" {
-                return try .stream([.init(type: "snapshot", state: served.channel.withLock { $0 })])
+                return try .stream([.snapshot(served.channel.withLock { $0 })])
             }
             throw URLError(.unsupportedURL)
         }

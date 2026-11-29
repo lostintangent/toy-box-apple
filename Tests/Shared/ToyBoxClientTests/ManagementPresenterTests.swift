@@ -18,7 +18,7 @@ struct ManagementPresenterTests {
 
     private func connectedStore(_ mock: MockTransport) throws -> ChannelStore {
         let store = ChannelStore(id: "test", api: try mock.api())
-        _ = try store.apply(.init(type: "snapshot", state: testState(revision: 1)))
+        _ = try store.apply(.snapshot(testState(revision: 1)))
         return store
     }
 

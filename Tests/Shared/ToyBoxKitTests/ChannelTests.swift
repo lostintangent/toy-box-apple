@@ -61,7 +61,7 @@ struct ChannelTests {
         #expect(system.actor == .agent("lead"))
         #expect(system.avatar == .image("/api/serve/machine/channels/c/avatar-0123.png"))
 
-        let next = state.applying(.init(type: "message", revision: state.revision + 1, message: message))
+        let next = state.applying(.change(.message(message), revision: state.revision + 1))
         #expect(next.channel.avatar == system.avatar)
         #expect(next.channel.updatedAt == message.timestamp)
         #expect(next.channel.unreadAfter == sequence - 1)
@@ -80,7 +80,7 @@ struct ChannelTests {
                 {"id":"m\(sequence)","sequence":\(sequence),"timestamp":"2026-11-12T05:30:00.000Z",
                  "sender":\(sender),"content":"Found a regression."}
                 """.utf8))
-            state = state.applying(.init(type: "message", revision: state.revision + 1, message: message))
+            state = state.applying(.change(.message(message), revision: state.revision + 1))
         }
 
         try post(#"{"type":"agent","agentId":"\#(state.lead.id)"}"#)

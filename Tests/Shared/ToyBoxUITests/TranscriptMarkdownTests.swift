@@ -285,7 +285,7 @@ struct TranscriptMarkdownTests {
         @MainActor final class Opened { var artifacts: [ChannelArtifact] = [] }
         let plan = ChannelArtifact(file: .init(kind: "session", sessionId: "ada", path: "plan.md"), title: "Plan")
         let store = ChannelStore(id: "links", api: try ChannelAPI(serverURL: "https://links.invalid"))
-        _ = try store.apply(.init(type: "snapshot", state: ChannelState(
+        _ = try store.apply(.snapshot(ChannelState(
             revision: 1,
             channel: Channel(id: "links", name: "Links", model: .init(provider: "test", name: "test"),
                              updatedAt: "2026-11-18T12:00:00Z"),

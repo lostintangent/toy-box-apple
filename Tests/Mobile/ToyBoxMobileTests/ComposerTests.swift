@@ -861,7 +861,7 @@ struct ComposerTests {
         // Without a catalog the outbox only saves, so nothing here posts.
         let store = try store ?? ChannelStore(id: "test", api: ChannelAPI(serverURL: "https://dictation.test"))
         store.outbox = outbox
-        _ = try store.apply(.init(type: "snapshot", state: .init(
+        _ = try store.apply(.snapshot(.init(
             revision: 1,
             channel: .init(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
                            updatedAt: "2026-10-26T00:00:00Z"),

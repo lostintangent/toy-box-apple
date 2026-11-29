@@ -209,9 +209,7 @@ extension MorningDigest {
             if let updated = try? Date(channel.updatedAt, strategy: .iso8601), updated <= window.since { continue }
             var snapshot: ChannelState?
             for try await event in api.subscribe(channelId: channel.id) {
-                guard event.type == "snapshot", let state = event.state else {
-                    throw ChannelAPIError.invalidEvent("snapshot")
-                }
+                guard case .snapshot(let state) = event else { throw ChannelAPIError.invalidEvent("snapshot") }
                 snapshot = state
                 break
             }

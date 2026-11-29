@@ -49,58 +49,57 @@ struct StoreSliceTests {
         let store = ChannelStore(id: "test", api: try MockTransport { _, _ in .init() }.api())
         var initial = testState(revision: 1, messages: [testMessage(1)])
         initial.members = [ChannelAgent(id: "ana", name: "Ana", role: "Engineer")]
-        _ = try store.apply(.init(type: "snapshot", state: initial))
+        _ = try store.apply(.snapshot(initial))
         #expect(store.isLoaded)
         #expect(store.roster.map(\.id) == ["test", "ana"])
 
-        #expect(try changes(in: store, applying: .init(type: "message", revision: 2, message: testMessage(2)))
+        #expect(try changes(in: store, applying: .change(.message(testMessage(2)), revision: 2))
                 == ["state", "messages"])
 
         let request = ChannelMessage(id: "m3", sequence: 3, timestamp: "2026-10-01T00:03:00Z",
                                      sender: .agent("ana"), content: .text("Which one?"), request: true)
-        #expect(try changes(in: store, applying: .init(type: "message", revision: 3, message: request))
+        #expect(try changes(in: store, applying: .change(.message(request), revision: 3))
                 == ["state", "messages", "request", "requestSequence"])
         #expect(store.requestSequence == 3)
 
-        #expect(try changes(in: store, applying: .init(type: "presence")).isEmpty)
+        #expect(try changes(in: store, applying: .unknown("presence")).isEmpty)
         #expect(changes(in: store) { store.working = ["ana"] } == ["presence"])
         #expect(store.presence["ana"] == .init(state: "working"))
 
         let status = ChannelAgent.Status(state: "working", text: "Reading", lookingAt: 3)
-        #expect(try changes(in: store, applying: .init(type: "status", revision: 4, agentId: "ana", status: status))
+        #expect(try changes(in: store, applying: .change(.status(agentId: "ana", status), revision: 4))
                 == ["state", "statusReactions", "presence"])
         #expect(store.statusReactions == [3: [.init(agentId: "ana", reaction: "looking")]])
         #expect(store.presence["ana"] == .init(state: "working", text: "Reading"))
         #expect(store.roster.allSatisfy { $0.status == nil })
 
-        #expect(try changes(in: store, applying: .init(type: "tasks", revision: 5,
-                                                         tasks: [.init(id: "t1", title: "Ship")]))
+        #expect(try changes(in: store, applying: .change(.tasks([.init(id: "t1", title: "Ship")]), revision: 5))
                 == ["state", "tasks"])
 
-        #expect(try changes(in: store, applying: .init(type: "read", revision: 6, seenThrough: 3)) == ["state"])
+        #expect(try changes(in: store, applying: .change(.read(seenThrough: 3), revision: 6)) == ["state"])
 
         let renamed = system(7, .init(type: "channel_renamed", name: "Renamed"))
-        #expect(try changes(in: store, applying: .init(type: "message", revision: 7, message: renamed))
+        #expect(try changes(in: store, applying: .change(.message(renamed), revision: 7))
                 == ["state", "messages", "details"])
         #expect(store.details?.name == "Renamed")
 
         let artifact = ChannelArtifact(file: .init(kind: "machine", path: "/tmp/plan.md"), title: "Plan")
         let shared = system(8, .init(type: "artifact_shared", actor: .agent("ana"), artifact: artifact))
-        #expect(try changes(in: store, applying: .init(type: "message", revision: 8, message: shared))
+        #expect(try changes(in: store, applying: .change(.message(shared), revision: 8))
                 == ["state", "messages", "artifacts", "artifactShares"])
         #expect(store.artifactShares[artifact.file.id]?.sequence == 8)
 
         let joined = system(9, .init(type: "member_joined", member: .init(id: "bo", name: "Bo")))
-        #expect(try changes(in: store, applying: .init(type: "message", revision: 9, message: joined))
+        #expect(try changes(in: store, applying: .change(.message(joined), revision: 9))
                 == ["state", "messages", "roster", "presence"])
         #expect(store.presence["bo"] == .init(state: "idle"))
     }
 
     @Test func aRecoverySnapshotWithTheSameContentMovesOnlyState() throws {
         let store = ChannelStore(id: "test", api: try MockTransport { _, _ in .init() }.api())
-        _ = try store.apply(.init(type: "snapshot", state: testState(revision: 1, messages: [testMessage(1)])))
+        _ = try store.apply(.snapshot(testState(revision: 1, messages: [testMessage(1)])))
         let recovered = testState(revision: 40, messages: [testMessage(1)])
-        #expect(try changes(in: store, applying: .init(type: "snapshot", state: recovered)) == ["state"])
+        #expect(try changes(in: store, applying: .snapshot(recovered)) == ["state"])
     }
 
     @Test func slicesMatchTheStateTheyCameFrom() throws {
@@ -111,7 +110,7 @@ struct StoreSliceTests {
         state.channel.purpose = "Plans"
         state.channel.preview = .init(kind: "url", url: "http://localhost:5173")
         state.routines = [.init(id: "r1", title: "Daily", schedule: "0 9 * * *", prompt: "Summarize")]
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         #expect(store.details == ChannelDetails(state.channel))
         #expect(store.roster == [ChannelAgent.lead(id: "test", profile: testLeadProfile)])
         #expect(store.presence == ["test": .init(state: "waiting", text: "Review")])

@@ -8,7 +8,6 @@ import ToyBoxTesting
 @MainActor
 @Suite("Connection grace", .timeLimit(.minutes(1)))
 struct ConnectionGraceTests {
-    private let resumed = ChannelSubscriptionEvent(type: "resumed")
     private let unavailable = ChannelAPIError.http(status: 503, message: nil).localizedDescription
 
     /// The stream drops, a retry fails at once, and the next retry is held open.
@@ -16,7 +15,7 @@ struct ConnectionGraceTests {
         let state = testState()
         return MockTransport { _, count in
             switch count {
-            case 1: try .stream([.init(type: "snapshot", state: state)], keepOpen: false)
+            case 1: try .stream([.snapshot(state)], keepOpen: false)
             case 2: MockResponse(status: 503)
             default: try .stream([])
             }
@@ -35,7 +34,7 @@ struct ConnectionGraceTests {
         #expect(!store.phase.isUnavailable)
         #expect(store.presence["test"]?.state == "working", "The last presence stays on screen while reconnecting")
 
-        #expect(mock.sendPendingBody(try MockResponse.stream([resumed]).body) == 1)
+        #expect(mock.sendPendingBody(try MockResponse.stream([.resumed]).body) == 1)
         try await eventually { store.phase.isConnected }
         #expect(store.phase.message == nil)
     }
@@ -52,7 +51,7 @@ struct ConnectionGraceTests {
         #expect(store.phase.isUnavailable)
         #expect(mock.requests.count == 3)
 
-        #expect(mock.sendPendingBody(try MockResponse.stream([resumed]).body) == 1)
+        #expect(mock.sendPendingBody(try MockResponse.stream([.resumed]).body) == 1)
         try await eventually { store.phase.isConnected }
         #expect(!store.phase.isUnavailable)
     }
@@ -77,7 +76,7 @@ struct ConnectionGraceTests {
         try await eventually(observing: mock) {
             mock.requests.count == 2 && mock.stops == 1 && mock.pendingResponseCount == 1
         }
-        #expect(mock.sendPendingBody(try MockResponse.stream([.init(type: "snapshot", state: testState())]).body) == 1)
+        #expect(mock.sendPendingBody(try MockResponse.stream([.snapshot(testState())]).body) == 1)
         try await eventually { store.phase.isConnected }
     }
 
@@ -87,7 +86,7 @@ struct ConnectionGraceTests {
             guard up.withLock({ $0 }) else { return MockResponse(status: 503) }
             return try request.url?.path == "/api/v1/channels"
                 ? .json(ChannelCatalog(lead: testLeadProfile, channels: [testState().channel]))
-                : .stream([.init(type: "snapshot", state: testState())])
+                : .stream([.snapshot(testState())])
         }
         // The channel's backoff outlasts the test, so only the catalog's recovery can retry it.
         let catalog = ChannelCatalogStore(api: try mock.api(),
@@ -113,7 +112,7 @@ struct ConnectionGraceTests {
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
 
         // One byte at a time, so nothing arrives after a grace looks.
-        let snapshot = try MockResponse.stream([.init(type: "snapshot", state: testState())]).body
+        let snapshot = try MockResponse.stream([.snapshot(testState())]).body
         for index in 0..<3 {
             #expect(mock.sendPendingBody(snapshot[index..<index + 1]) == 1)
             try await eventually { store.isArriving }
