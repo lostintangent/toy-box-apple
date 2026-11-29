@@ -454,7 +454,7 @@ struct QuickSendChannelChooser: View {
 
     private func row(_ choice: ChannelCatalogStore.Choice) -> some View {
         HStack(spacing: 8) {
-            ChannelMark(choice.channel.avatar, api: catalogs.first(at: choice.target.serverURL)?.api, size: 24)
+            ChannelMark(choice.channel.avatar, api: choice.catalog.api, size: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(choice.channel.name).lineLimit(1)
                 if let directory = choice.channel.directory, !directory.isEmpty {
