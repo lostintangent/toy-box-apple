@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import ToyBoxKit
-import TranscriptLayout
+import TranscriptKit
 
 /// One row of a transcript list: a message, a system group, a divider, a message on its way, or
 /// the paging row above them. Each row owns the gap below it, so a row only ever changes at its
@@ -45,7 +45,7 @@ public struct TranscriptListRow: Equatable, Identifiable, Sendable {
         return height + gapBelow
     }
 
-    public var stackRow: TranscriptStack<String>.Row {
+    public var transcriptItem: Transcript<String>.Item {
         .init(id: id, estimatedHeight: estimatedHeight, holdsPlace: holdsPlace)
     }
 

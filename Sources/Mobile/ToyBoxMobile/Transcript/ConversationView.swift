@@ -64,7 +64,7 @@ struct ConversationView: View {
         GeometryReader { proxy in
             // The bars' insets reach the list in the layout pass that changes them, so the rows never
             // settle under a bar that grew, or move once it has.
-            TranscriptList(rows: listRows.map(\.stackRow), viewID: interaction.messageView, insets: proxy.safeAreaInsets,
+            TranscriptList(rows: listRows.map(\.transcriptItem), viewID: interaction.messageView, insets: proxy.safeAreaInsets,
                            isFinding: find.isPresented, link: list) { id in
                 if let row = byID[id] {
                     Group {
@@ -273,7 +273,7 @@ struct ConversationView: View {
     /// asks again after an error, and otherwise the list must still want rows once the last page laid out.
     private func loadOlder(retrying: Bool = false) async {
         guard !store.isLoadingOlder, store.hasOlderMessages,
-              retrying || (store.historyError == nil && list.layout.stack.wantsEarlierRows) else { return }
+              retrying || (store.historyError == nil && list.layout.transcript.wantsEarlierItems) else { return }
         let first = items.first?.id
         await store.loadOlder(until: { items.first?.id != first })
     }

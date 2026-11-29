@@ -1,16 +1,14 @@
 #if canImport(UIKit)
 import UIKit
 
-/// Lays a `TranscriptStack`'s rows out top to bottom in a collection view, and keeps the reader's
+/// Lays a `Transcript`'s items out top to bottom in a collection view, and keeps the reader's
 /// place through every measure, apply, inset and resize, in the layout pass that causes it, with the
 /// collection view's own offset adjustments. It never writes the offset itself: the list writes
-/// `targetContentOffset` once `stack.resolveIntent()` returns true.
-open class TranscriptStackLayout<ID: Hashable>: UICollectionViewLayout {
-    public typealias Stack = TranscriptStack<ID>
+/// `targetContentOffset` once `transcript.resolveIntent()` returns true.
+open class TranscriptLayout<ID: Hashable>: UICollectionViewLayout {
+    public var transcript = Transcript<ID>()
 
-    public var stack = Stack()
-
-    /// Space between the collection view's sides and its rows, which narrows the stack's width.
+    /// Space between the collection view's sides and its items, which narrows the transcript's width.
     public var margins = NSDirectionalEdgeInsets() {
         didSet {
             guard margins != oldValue else { return }
@@ -18,46 +16,46 @@ open class TranscriptStackLayout<ID: Hashable>: UICollectionViewLayout {
         }
     }
 
-    private var pending: (rows: [Stack.Row], reloads: Bool)?
+    private var pending: (items: [Transcript<ID>.Item], reloads: Bool)?
 
     public override init() { super.init() }
 
     public required init?(coder: NSCoder) { super.init(coder: coder) }
 
-    /// Hands the stack the rows a data source is applying. They land in the pass where the collection
-    /// view first counts them, before it asks for their attributes, and `applyPendingRows()` lands
+    /// Hands the transcript the items a data source is applying. They land in the pass where the collection
+    /// view first counts them, before it asks for their attributes, and `applyPendingItems()` lands
     /// them once the apply returns, if no pass did.
-    public func willApply(_ rows: [Stack.Row], usingReloadData: Bool = false) {
-        pending = (rows, usingReloadData)
-        applyPendingRows()
+    public func willApply(_ items: [Transcript<ID>.Item], usingReloadData: Bool = false) {
+        pending = (items, usingReloadData)
+        applyPendingItems()
     }
 
-    public func applyPendingRows() {
+    public func applyPendingItems() {
         guard let pending, let collectionView, collectionView.numberOfSections > 0,
-              collectionView.numberOfItems(inSection: 0) == pending.rows.count else { return }
+              collectionView.numberOfItems(inSection: 0) == pending.items.count else { return }
         self.pending = nil
-        if pending.reloads { stack.applyUsingReloadData(pending.rows) } else { stack.apply(pending.rows) }
+        if pending.reloads { transcript.applyUsingReloadData(pending.items) } else { transcript.apply(pending.items) }
     }
 
-    /// The collection view's offset that shows the stack's place.
+    /// The collection view's offset that shows the transcript's place.
     public var targetContentOffset: CGPoint {
         guard let collectionView else { return .zero }
-        return CGPoint(x: collectionView.contentOffset.x, y: stack.contentOffset.y - collectionView.adjustedContentInset.top)
+        return CGPoint(x: collectionView.contentOffset.x, y: transcript.contentOffset.y - collectionView.adjustedContentInset.top)
     }
 
-    /// The stack's visible size for collection view bounds: the bounds less the insets and margins.
+    /// The transcript's visible size for collection view bounds: the bounds less the insets and margins.
     public func updateVisibleSize(for bounds: CGRect? = nil) {
         guard let collectionView else { return }
         let bounds = bounds ?? collectionView.bounds
         let inset = collectionView.adjustedContentInset
-        stack.visibleSize = CGSize(width: max(bounds.width - margins.leading - margins.trailing, 0),
+        transcript.visibleSize = CGSize(width: max(bounds.width - margins.leading - margins.trailing, 0),
                                    height: max(bounds.height - inset.top - inset.bottom, 0))
     }
 
     /// Moves the offset to the place after a change the layout didn't make, like an apply or new insets,
     /// through the collection view's own offset adjustment.
     public func keepPlace() {
-        guard let collectionView, stack.visibleSize.height > 0, !stack.rows.isEmpty else { return }
+        guard let collectionView, transcript.visibleSize.height > 0, !transcript.items.isEmpty else { return }
         let adjustment = targetContentOffset.y - collectionView.contentOffset.y
         guard abs(adjustment) >= 0.5 / max(collectionView.traitCollection.displayScale, 1) else { return }
         let context = UICollectionViewLayoutInvalidationContext()
@@ -69,26 +67,26 @@ open class TranscriptStackLayout<ID: Hashable>: UICollectionViewLayout {
 
     open override func prepare() {
         super.prepare()
-        applyPendingRows()
+        applyPendingItems()
         updateVisibleSize()
     }
 
     open override var collectionViewContentSize: CGSize {
-        CGSize(width: collectionView?.bounds.width ?? 0, height: stack.contentSize.height)
+        CGSize(width: collectionView?.bounds.width ?? 0, height: transcript.contentSize.height)
     }
 
     open override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
-        let rows = stack.rows(in: rect)
-        return rows.indices.map(attributes)
+        let items = transcript.items(in: rect)
+        return items.indices.map(attributes)
     }
 
     open override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
-        stack.rows.indices.contains(indexPath.item) ? attributes(indexPath.item) : nil
+        transcript.items.indices.contains(indexPath.item) ? attributes(indexPath.item) : nil
     }
 
     private func attributes(_ index: Int) -> UICollectionViewLayoutAttributes {
         let attributes = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: index, section: 0))
-        attributes.frame = stack.rows[index].frame.offsetBy(dx: margins.leading, dy: 0)
+        attributes.frame = transcript.items[index].frame.offsetBy(dx: margins.leading, dy: 0)
         return attributes
     }
 
@@ -101,35 +99,35 @@ open class TranscriptStackLayout<ID: Hashable>: UICollectionViewLayout {
         let context = super.invalidationContext(forBoundsChange: newBounds)
         guard let collectionView else { return context }
         updateVisibleSize(for: newBounds)
-        guard !stack.rows.isEmpty, stack.visibleSize.height > 0 else { return context }
-        let target = stack.contentOffset.y - collectionView.adjustedContentInset.top
+        guard !transcript.items.isEmpty, transcript.visibleSize.height > 0 else { return context }
+        let target = transcript.contentOffset.y - collectionView.adjustedContentInset.top
         context.contentOffsetAdjustment = CGPoint(x: 0, y: target - newBounds.origin.y)
         return context
     }
 
     open override func shouldInvalidateLayout(forPreferredLayoutAttributes preferred: UICollectionViewLayoutAttributes,
                                               withOriginalAttributes original: UICollectionViewLayoutAttributes) -> Bool {
-        guard stack.rows.indices.contains(preferred.indexPath.item) else { return false }
-        let row = stack.rows[preferred.indexPath.item]
-        return !row.isMeasured || abs(preferred.size.height - row.frame.height) >= 0.5
+        guard transcript.items.indices.contains(preferred.indexPath.item) else { return false }
+        let item = transcript.items[preferred.indexPath.item]
+        return !item.isMeasured || abs(preferred.size.height - item.frame.height) >= 0.5
     }
 
-    /// A row that measures keeps the place: a row above it moves the content with it, and one in the
+    /// An item that measures keeps the place: an item above it moves the content with it, and one in the
     /// band grows downward.
     open override func invalidationContext(forPreferredLayoutAttributes preferred: UICollectionViewLayoutAttributes,
                                            withOriginalAttributes original: UICollectionViewLayoutAttributes)
         -> UICollectionViewLayoutInvalidationContext {
         let context = super.invalidationContext(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original)
-        guard let collectionView, stack.rows.indices.contains(preferred.indexPath.item) else { return context }
-        let height = stack.contentSize.height
-        stack.updateHeight(preferred.size.height, forRow: stack.rows[preferred.indexPath.item].id)
-        context.contentSizeAdjustment = CGSize(width: 0, height: stack.contentSize.height - height)
+        guard let collectionView, transcript.items.indices.contains(preferred.indexPath.item) else { return context }
+        let height = transcript.contentSize.height
+        transcript.updateHeight(preferred.size.height, forItem: transcript.items[preferred.indexPath.item].id)
+        context.contentSizeAdjustment = CGSize(width: 0, height: transcript.contentSize.height - height)
         context.contentOffsetAdjustment = CGPoint(x: 0, y: targetContentOffset.y - collectionView.contentOffset.y)
         return context
     }
 
     open override func targetContentOffset(forProposedContentOffset proposed: CGPoint) -> CGPoint {
-        guard !stack.rows.isEmpty, stack.visibleSize.height > 0 else { return proposed }
+        guard !transcript.items.isEmpty, transcript.visibleSize.height > 0 else { return proposed }
         return CGPoint(x: proposed.x, y: targetContentOffset.y)
     }
 }
