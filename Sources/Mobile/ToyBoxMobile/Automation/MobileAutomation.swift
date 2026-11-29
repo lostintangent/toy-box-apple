@@ -30,7 +30,7 @@ struct MobileAutomationStep: Decodable, Equatable {
     }
 
     enum Action: Equatable {
-        case tap(String), type(String), wait(String, absent: Bool), screenshot(String, String), back, fold(Bool)
+        case tap(String), type(String), wait(String, absent: Bool), screenshot(String, String), back
         case customAction(String, on: String)
         case scroll(ScrollDirection, on: String)
         case drag(ScrollDirection, on: String)
@@ -54,8 +54,8 @@ struct MobileAutomationStep: Decodable, Equatable {
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
         let names = Set(values.allKeys.map(\.stringValue))
-        let actions = names.intersection(["tap", "type", "wait", "screenshot", "back", "fold", "action", "scroll", "drag", "zoom",
-                                          "posture", "menuAction", "background"])
+        let actions = names.intersection(["tap", "type", "wait", "screenshot", "back", "action", "scroll", "drag", "zoom", "posture",
+                                          "menuAction", "background"])
         guard actions.count == 1, names.isSubset(of: actions.union(["display", "timeout", "on", "absent", "post"])),
               let name = actions.first, let key = Key(stringValue: name),
               (!names.contains("display") || name == "screenshot"),
@@ -122,16 +122,14 @@ struct MobileAutomationStep: Decodable, Equatable {
             action = .zoom(scale, on: target)
         case "posture":
             action = .posture(try values.decode(MobileAutomationPosture.self, forKey: key))
-        case "background":
-            // The host owns `post` and the return, so the app only needs the time away.
+        default:
+            // A background step. The host owns `post` and the return, so the app only needs the time away.
             let seconds = try values.decode(Double.self, forKey: key)
             guard seconds.isFinite, seconds > 0, seconds <= timeout - 4 else {
                 throw DecodingError.dataCorruptedError(forKey: key, in: values,
                                                       debugDescription: "background must be greater than 0 and at least 4 seconds less than the step timeout.")
             }
             action = .background(seconds)
-        default:
-            action = .fold(try values.decode(Bool.self, forKey: key))
         }
     }
 }
@@ -665,18 +663,6 @@ final class MobileAutomationRun {
             try await hostAction(timeout: step.timeout)
             _ = try await wait(timeout: step.timeout) {
                 UIApplication.shared.applicationState == .active ? true : nil
-            }
-        case .fold:
-            let before = currentTree().viewport
-            try await hostAction(timeout: step.timeout)
-            do {
-                _ = try await wait(timeout: step.timeout) {
-                    let after = currentTree().viewport
-                    return !after.isEmpty && after != before ? after : nil
-                }
-            } catch let failure as Failure {
-                throw Failure("Native display power did not change the app scene from \(before). "
-                              + "No fold continuity proof was produced. \(failure)")
             }
         }
         try await settle(timeout: step.timeout)

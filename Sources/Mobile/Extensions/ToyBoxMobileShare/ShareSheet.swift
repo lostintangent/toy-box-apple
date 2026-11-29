@@ -194,7 +194,7 @@ private struct ShareComposer: View {
 /// servers, each lists its own under its name, and one that hasn't loaded says so in its section.
 private struct ShareChannelPicker: View {
     let session: MobileShareSession
-    let choose: (MobileShareSession.Choice) -> Void
+    let choose: (ChannelCatalogStore.Choice) -> Void
     @ViewState private var query = ""
 
     var body: some View {
@@ -240,7 +240,7 @@ private struct ShareChannelPicker: View {
         .refreshable { await session.refreshChannels() }
     }
 
-    private func row(_ choice: MobileShareSession.Choice) -> some View {
+    private func row(_ choice: ChannelCatalogStore.Choice) -> some View {
         Button { choose(choice) } label: {
             HStack(spacing: 12) {
                 ChannelMark(choice.channel.avatar, api: choice.catalog.api, size: 28).accessibilityHidden(true)

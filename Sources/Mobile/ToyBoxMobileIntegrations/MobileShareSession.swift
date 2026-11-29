@@ -18,19 +18,6 @@ public final class MobileShareSession {
         public let avatar: ChannelAvatar?
     }
 
-    /// A channel the sheet offers, on its server.
-    public struct Choice: Identifiable {
-        public let catalog: ChannelCatalogStore
-        public let channel: Channel
-        public let id: String
-
-        @MainActor init(catalog: ChannelCatalogStore, channel: Channel) {
-            self.catalog = catalog
-            self.channel = channel
-            id = "\(catalog.api.baseURL.absoluteString) \(channel.id)"
-        }
-    }
-
     public enum Phase: Equatable, Sendable {
         case composing, sending, sent
     }
@@ -80,23 +67,10 @@ public final class MobileShareSession {
             .catalogAgents(channelID: target.id)
     }
 
-    /// Up to three recent channels across every server, then each server's others A to Z, which with
-    /// one server is `choices(matching:recentIDs:)`.
-    public func choices(matching query: String) -> (recent: [Choice], others: [[Choice]]) {
-        let latest = recents.prefix(3)
-        let addresses = catalogs.map { ChannelTarget.normalizedServer($0.api.baseURL.absoluteString) }
-        let perServer = zip(catalogs, addresses).map { catalog, address in
-            catalog.channels.choices(matching: query,
-                                     recentIDs: latest.filter { $0.serverURL == address }.map(\.channelID))
-        }
-        let recent = latest.compactMap { target -> Choice? in
-            guard let index = addresses.firstIndex(of: target.serverURL),
-                  let channel = perServer[index].recent.first(where: { $0.id == target.channelID }) else { return nil }
-            return Choice(catalog: catalogs[index], channel: channel)
-        }
-        return (recent, zip(catalogs, perServer).map { catalog, choices in
-            choices.others.map { Choice(catalog: catalog, channel: $0) }
-        })
+    /// The sheet's channels, starting with the ones shared to most recently.
+    public func choices(matching query: String)
+        -> (recent: [ChannelCatalogStore.Choice], others: [[ChannelCatalogStore.Choice]]) {
+        catalogs.choices(matching: query, recents: recents)
     }
 
     /// Reads what was shared while the channel list loads.
@@ -118,7 +92,7 @@ public final class MobileShareSession {
         }
     }
 
-    public func choose(_ choice: Choice) {
+    public func choose(_ choice: ChannelCatalogStore.Choice) {
         guard !isLocked else { return }
         target = Target(serverURL: choice.catalog.api.baseURL.absoluteString, id: choice.channel.id,
                         name: choice.channel.name, avatar: choice.channel.avatar)

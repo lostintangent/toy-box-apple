@@ -60,7 +60,6 @@ enum MobileAutomationMenu {
                   scene.activationState == .foregroundActive,
                   !marked.leaf.attributes.contains(.disabled), !marked.leaf.attributes.contains(.hidden),
                   try MobileAutomationMenu.presentations(in: tree).isEmpty else { throw Failure.stale }
-            guard #available(iOS 16.0, *) else { throw Failure.unsupported }
             marked.restoreIdentifier()
             marked.leaf.performWithSender(source, target: nil)
         }
@@ -76,7 +75,6 @@ enum MobileAutomationMenu {
     }
 
     static func leaf(named title: String, in menus: [UIMenu], isVisible: Bool) throws -> any UIMenuLeaf {
-        guard #available(iOS 16.0, *) else { throw Failure.unsupported }
         guard !menus.isEmpty else { throw Failure.inactive }
         let reported = Set(menus.map(\.identifier))
         let matches = menus.flatMap { matchingLeaves(named: title, in: $0, reported: reported) }

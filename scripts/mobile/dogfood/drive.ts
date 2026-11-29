@@ -7,7 +7,7 @@ import { mobileBundleID } from "../bundle/index.ts";
 type Timed = { timeout?: number };
 export type MobileDriveStep = Timed & (
     { tap: string } | { type: string } | { wait: string; absent?: boolean } | { screenshot: string; display: string }
-    | { back: true } | { fold: boolean } | { action: string; on: string }
+    | { back: true } | { action: string; on: string }
     | { scroll: "up" | "down" | "left" | "right"; on: string }
     | { drag: "up" | "down" | "left" | "right"; on: string }
     | { zoom: number; on: string }
@@ -28,7 +28,7 @@ export function parseMobileDrive(value: unknown): MobileDriveStep[] {
     return value.map((step: unknown, index) => {
         const fail = (message: string): never => { throw new Error(`Drive step ${index + 1}: ${message}`); };
         if (!record(step)) return fail("expected an action object.");
-        const actions = ["tap", "type", "wait", "screenshot", "back", "fold", "action", "scroll", "drag", "zoom", "posture",
+        const actions = ["tap", "type", "wait", "screenshot", "back", "action", "scroll", "drag", "zoom", "posture",
             "menuAction", "background"]
             .filter(key => key in step);
         if (actions.length !== 1) return fail("expected one supported action.");
@@ -44,10 +44,6 @@ export function parseMobileDrive(value: unknown): MobileDriveStep[] {
         if (action === "back") {
             if (step.back !== true) return fail("back must be true.");
             return { back: true, ...timed };
-        }
-        if (action === "fold") {
-            if (typeof step.fold !== "boolean") return fail("fold must be a boolean.");
-            return { fold: step.fold, ...timed };
         }
         if (action === "zoom") {
             if (typeof step.zoom !== "number" || !Number.isFinite(step.zoom) || step.zoom <= 0) {
@@ -143,7 +139,6 @@ export async function prepareMobileDrive(path: string, data: string, output: str
 export type DriveHost = {
     // Abort must terminate and reap the operation's child before its promise settles.
     capture(path: string, display: string, signal: AbortSignal): Promise<void>;
-    fold(closed: boolean, signal: AbortSignal): Promise<void>;
     background(seconds: number, post: string | undefined, signal: AbortSignal): Promise<void>;
 };
 
@@ -238,9 +233,6 @@ export class MobileDriveSession {
                 operation.throwIfAborted();
                 this.screenshots.push(path);
                 console.log(`Captured ${basename(path)}, display ${step.display}.`);
-            } else if ("fold" in step) {
-                await this.host.fold(step.fold, operation);
-                operation.throwIfAborted();
             } else if ("background" in step) {
                 await this.host.background(step.background, step.post, operation);
                 operation.throwIfAborted();
@@ -311,7 +303,7 @@ function driveFailure(status: Status, reason: string) {
 }
 
 function hostAcknowledges(step: MobileDriveStep) {
-    return "screenshot" in step || "fold" in step || "background" in step;
+    return "screenshot" in step || "background" in step;
 }
 
 export function simulatorDriveHost(udid: string, env: NodeJS.ProcessEnv, server: string): DriveHost {
@@ -320,14 +312,6 @@ export function simulatorDriveHost(udid: string, env: NodeJS.ProcessEnv, server:
             await mkdir(resolve(path, ".."), { recursive: true });
             const result = await runMobileSimulatorCommand(["io", udid, "screenshot", `--display=${display}`, path], env, signal);
             if (result.exitCode) throw new Error(`Simulator screenshot failed: ${result.stderr.trim()}`);
-        },
-        async fold(_closed, signal) {
-            const helpResult = await runMobileSimulatorCommand(["io", udid, "screenConfig", "--help"], env, signal);
-            const help = (helpResult.stdout + helpResult.stderr).trim();
-            throw new Error("Automated Duo folding is unavailable: screenConfig display power did not resize the app scene "
-                + "and is not a native posture control. No fold continuity proof was produced. "
-                + "Use a posture step and Device Hub's native hinge control for a measured check.\n"
-                + `Native display-control help:\n${help}`);
         },
         // Opening Settings sends the app to the background, and launching it again brings back the same process.
         // An optional POST to the launch server lands halfway through, while the app is away.

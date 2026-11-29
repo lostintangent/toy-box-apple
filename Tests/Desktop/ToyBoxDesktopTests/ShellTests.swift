@@ -522,8 +522,8 @@ struct QuickSendComposerTests {
         let loading = ChannelCatalogStore(api: try ChannelAPI(serverURL: server))
         let empty = try await loadedCatalog([])
         let alphaTarget = try #require(both.target("alpha")), betaTarget = try #require(both.target("beta"))
-        func choice(_ channel: Channel, in catalog: ChannelCatalogStore) throws -> QuickSendTargetHistory.Choice {
-            .init(target: try #require(catalog.target(channel.id)), channel: channel)
+        func choice(_ channel: Channel, in catalog: ChannelCatalogStore) throws -> ChannelCatalogStore.Choice {
+            .init(target: try #require(catalog.target(channel.id)), catalog: catalog, channel: channel)
         }
         let history = QuickSendTargetHistory(defaults: defaults)
         #expect(history.initialTarget(in: [both], lastUsed: nil, hasDraft: { _ in false }) == nil)
@@ -554,28 +554,6 @@ struct QuickSendComposerTests {
         #expect(ids("LAUNCH") == ["alpha"])
         restored.trackDraft(alphaTarget, name: nil, hasContent: false)
         #expect(restored.initialTarget(in: [onlyAlpha], lastUsed: alphaTarget, hasDraft: { _ in false }) == nil)
-    }
-
-    @Test func quickSendRecentsSpanServersAndEachServerListsItsOthers() async throws {
-        let suite = "QuickSendServers-\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let channels = ["alpha", "beta", "gamma"].map { id in
-            Channel(id: id, name: id.capitalized, model: .init(provider: "test", name: "test"),
-                    updatedAt: "2026-10-24T00:00:00Z")
-        }
-        let first = try await loadedCatalog([channels[0], channels[1]])
-        let second = try await loadedCatalog([channels[0], channels[2]])
-        let history = QuickSendTargetHistory(defaults: defaults)
-        history.choose(.init(target: try #require(second.target("alpha")), channel: channels[0]))
-        history.choose(.init(target: try #require(first.target("beta")), channel: channels[1]))
-
-        let choices = history.choices(in: [first, second], query: "")
-        #expect(choices.recent.map(\.target) == [first.target("beta"), second.target("alpha")])
-        #expect(choices.others.map { $0.map(\.target) } == [[first.target("alpha")], [second.target("gamma")]],
-                "The same channel ID on another server is its own channel")
-        #expect(history.initialTarget(in: [second], lastUsed: nil, hasDraft: { _ in false }) == nil,
-                "The last channel chosen is on a server you removed")
     }
 
     @Test func quickSendChooserIsATransparentNativeListWhereAClickOrReturnChoosesAnyRow() async throws {

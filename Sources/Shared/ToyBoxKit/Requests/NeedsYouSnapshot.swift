@@ -100,11 +100,18 @@ public struct NeedsYouSnapshot: Codable, Equatable, Sendable {
         return merged
     }
 
-    /// The version a saved snapshot was written in, read on its own, since each version's shape
-    /// differs.
-    public static func version(of data: Data) throws -> Int {
+    /// A snapshot as it was saved, or nil when an older version saved it, since each version's shape
+    /// differs. One a newer version saved throws.
+    public init?(saved data: Data) throws {
         struct Probe: Decodable { var version: Int }
-        return try JSONDecoder().decode(Probe.self, from: data).version
+        let version = try JSONDecoder().decode(Probe.self, from: data).version
+        guard version <= Self.currentVersion else { throw NewerVersion() }
+        guard version == Self.currentVersion else { return nil }
+        self = try JSONDecoder().decode(Self.self, from: data)
+    }
+
+    public struct NewerVersion: LocalizedError {
+        public var errorDescription: String? { "Toy Box cannot read this version of its saved widget snapshot." }
     }
 
     /// A server's part, however its address is spelled.
@@ -117,6 +124,20 @@ public struct NeedsYouSnapshot: Codable, Equatable, Sendable {
 
     public func isStale(at now: Date) -> Bool {
         isOffline || now.timeIntervalSince(updatedAt) >= Self.freshnessInterval
+    }
+
+    /// What the widgets and controls show.
+    public enum Status: Equatable, Sendable {
+        case notConnected, empty
+        case waiting(Int)
+        /// Out of date, so even no requests never reads as all clear.
+        case stale(waitingCount: Int, updatedAt: Date)
+    }
+
+    public func status(at now: Date) -> Status {
+        guard isAvailable, waitingCount >= 0 else { return .notConnected }
+        if isStale(at: now) { return .stale(waitingCount: waitingCount, updatedAt: updatedAt) }
+        return waitingCount == 0 ? .empty : .waiting(waitingCount)
     }
 
     /// What to write over `previous`, or nil when it would change nothing. An unchanged snapshot

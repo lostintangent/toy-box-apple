@@ -48,19 +48,10 @@ enum MobileWidgetSnapshotReader {
     private static let logger = Logger(subsystem: "dev.toybox.mobile.widget", category: "Snapshot")
 
     static func load() -> NeedsYouSnapshot? {
-        do {
-            let file = try MobileSharedContainer.url().appending(path: NeedsYouSnapshot.fileName)
-            let snapshot = try JSONDecoder().decode(NeedsYouSnapshot.self, from: Data(contentsOf: file))
-            guard snapshot.version == NeedsYouSnapshot.currentVersion else {
-                logger.error("The widget snapshot version is unsupported.")
-                return nil
-            }
-            return snapshot
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return nil
-        } catch {
-            logger.error("Could not read the widget snapshot: \(error.localizedDescription, privacy: .public)")
+        guard let directory = try? MobileSharedContainer.url() else {
+            logger.error("The widget has no accessible app group.")
             return nil
         }
+        return NeedsYouSnapshotReader.load(from: directory.appending(path: NeedsYouSnapshot.fileName), logger: logger)
     }
 }

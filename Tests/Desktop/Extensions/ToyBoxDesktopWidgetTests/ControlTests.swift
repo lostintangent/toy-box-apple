@@ -1,6 +1,8 @@
 import ToyBoxKit
 import Foundation
+import OSLog
 import Testing
+import ToyBoxWidgetViews
 @testable import ToyBoxControlIntents
 @testable import ToyBoxDesktopWidget
 
@@ -12,44 +14,36 @@ import Testing
                               isAvailable: available, waitingCount: count, requests: [])])
     }
 
-    @Test func countUsesTheFullSharedSnapshotInsteadOfVisibleRequestRows() {
-        #expect(NeedsYouControlValue(snapshot: snapshot(count: 9), now: now).status == "9 waiting")
-        #expect(NeedsYouControlValue(snapshot: snapshot(count: 1), now: now).status == "1 waiting")
-        #expect(NeedsYouControlValue(snapshot: snapshot(count: 0), now: now).status == "Nothing needs you")
+    @Test func theStatusNamesTheCountAndNeverClaimsAnEmptyInboxThatMayBeOutOfDate() {
+        #expect(NeedsYouSnapshot.Status.waiting(9).controlStatus == "9 waiting")
+        #expect(NeedsYouSnapshot.Status.empty.controlStatus == "Nothing needs you")
+        #expect(NeedsYouSnapshot.Status.stale(waitingCount: 7, updatedAt: now).controlStatus
+                == "7 waiting · May be out of date")
+        #expect(NeedsYouSnapshot.Status.stale(waitingCount: 0, updatedAt: now).controlStatus == "May be out of date")
+        #expect(NeedsYouSnapshot.Status.notConnected.controlStatus == "Open Toy Box to connect")
     }
 
     @Test func providerReadsOnlyItsInjectedSnapshotAndClockWhilePreviewIsIllustrative() async throws {
         let cached = snapshot(count: 8)
         let expired = now.addingTimeInterval(NeedsYouSnapshot.freshnessInterval)
         let provider = NeedsYouControlProvider(read: { cached }, now: { expired })
-        #expect(provider.previewValue == .init(waitingCount: 2, isStale: false))
-        #expect(try await provider.currentValue() == .init(waitingCount: 8, isStale: true))
+        #expect(provider.previewValue == .waiting(2))
+        #expect(try await provider.currentValue() == .stale(waitingCount: 8, updatedAt: now))
         let missing = NeedsYouControlProvider(read: { nil }, now: { expired })
-        #expect(try await missing.currentValue().status == "Open Toy Box to connect")
+        #expect(try await missing.currentValue() == .notConnected)
     }
 
-    @Test func missingUnavailableOrUnsupportedSnapshotsNeverClaimAnEmptyInbox() {
-        var unsupported = snapshot(count: 0)
-        unsupported.version = NeedsYouSnapshot.currentVersion + 1
-        for value in [nil, snapshot(count: 0, available: false), unsupported, snapshot(count: -1)] {
-            let state = NeedsYouControlValue(snapshot: value, now: now)
-            #expect(state.waitingCount == nil)
-            #expect(state.status == "Open Toy Box to connect")
-        }
-    }
-
-    @Test func offlineAndExpiredSnapshotsRetainCountsAndDiscloseStaleness() {
-        for count in [0, 1, 7] {
-            let offline = NeedsYouControlValue(snapshot: snapshot(count: count, offline: true), now: now)
-            let expired = NeedsYouControlValue(snapshot: snapshot(count: count),
-                now: now.addingTimeInterval(NeedsYouSnapshot.freshnessInterval))
-            #expect(offline == expired)
-            #expect(offline.waitingCount == count)
-            #expect(offline.status.contains("May be out of date"))
-            #expect(offline.status != "Nothing needs you")
-        }
-        #expect(!NeedsYouControlValue(snapshot: snapshot(count: 1),
-            now: now.addingTimeInterval(NeedsYouSnapshot.freshnessInterval - 1)).isStale)
+    @Test func theSavedSnapshotReadsAsNoneUntilTheAppSavesOneThisVersionReads() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "tbm-control-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: NeedsYouSnapshot.fileName)
+        let logger = Logger(subsystem: "dev.toybox.desktop.widget.tests", category: "Snapshot")
+        #expect(NeedsYouSnapshotReader.load(from: file, logger: logger) == nil)
+        try JSONEncoder().encode(snapshot(count: 3)).write(to: file)
+        #expect(NeedsYouSnapshotReader.load(from: file, logger: logger) == snapshot(count: 3))
+        try Data(#"{"version":\#(NeedsYouSnapshot.currentVersion + 1)}"#.utf8).write(to: file)
+        #expect(NeedsYouSnapshotReader.load(from: file, logger: logger) == nil)
     }
 
     @Test @MainActor func actionsUseOnlyTheAgreedRoutesWithoutSending() async throws {

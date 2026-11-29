@@ -22,9 +22,9 @@ struct NeedsYouControl: ControlWidget {
         StaticControlConfiguration(kind: NeedsYouSnapshot.controlKind, provider: NeedsYouControlProvider()) { value in
             ControlWidgetButton(action: OpenToyBoxControlIntent(target: .needsYou)) {
                 Label("Needs You", systemImage: "questionmark.bubble")
-                    .controlWidgetStatus(Text(value.status))
+                    .controlWidgetStatus(Text(value.controlStatus))
                     .controlWidgetActionHint("Open inbox")
-                    .accessibilityLabel("Needs You, \(value.status)")
+                    .accessibilityLabel("Needs You, \(value.controlStatus)")
             }
         }
         .displayName("Needs You")
@@ -36,35 +36,21 @@ struct NeedsYouControlProvider: ControlValueProvider {
     var read: @Sendable () -> NeedsYouSnapshot? = { WidgetSnapshotReader.load() }
     var now: @Sendable () -> Date = { .now }
 
-    var previewValue: NeedsYouControlValue { .init(waitingCount: 2, isStale: false) }
+    var previewValue: NeedsYouSnapshot.Status { .waiting(2) }
 
-    func currentValue() async throws -> NeedsYouControlValue {
-        .init(snapshot: read(), now: now())
+    func currentValue() async throws -> NeedsYouSnapshot.Status {
+        read()?.status(at: now()) ?? .notConnected
     }
 }
 
-struct NeedsYouControlValue: Equatable, Sendable {
-    var waitingCount: Int?
-    var isStale: Bool
-
-    init(waitingCount: Int?, isStale: Bool) {
-        self.waitingCount = waitingCount
-        self.isStale = isStale
-    }
-
-    init(snapshot: NeedsYouSnapshot?, now: Date) {
-        guard let snapshot, snapshot.version == NeedsYouSnapshot.currentVersion, snapshot.isAvailable, snapshot.waitingCount >= 0 else {
-            self.init(waitingCount: nil, isStale: false)
-            return
+extension NeedsYouSnapshot.Status {
+    /// The control's words for it.
+    var controlStatus: String {
+        switch self {
+        case .notConnected: "Open Toy Box to connect"
+        case .empty: "Nothing needs you"
+        case .waiting(let count): "\(count) waiting"
+        case .stale(let count, _): count > 0 ? "\(count) waiting · May be out of date" : "May be out of date"
         }
-        self.init(waitingCount: snapshot.waitingCount, isStale: snapshot.isStale(at: now))
-    }
-
-    var status: String {
-        guard let waitingCount else { return "Open Toy Box to connect" }
-        if isStale {
-            return waitingCount > 0 ? "\(waitingCount) waiting · May be out of date" : "May be out of date"
-        }
-        return waitingCount == 0 ? "Nothing needs you" : "\(waitingCount) waiting"
     }
 }

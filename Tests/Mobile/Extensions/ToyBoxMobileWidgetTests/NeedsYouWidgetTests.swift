@@ -12,23 +12,13 @@ struct NeedsYouWidgetTests {
                               isAvailable: true, waitingCount: count, requests: [])])
     }
 
-    @Test func theFourStatesUseTheSharedSnapshotAndFreshnessPolicy() {
-        #expect(MobileNeedsYouState(entry: .init(date: now)) == .notConnected)
-        #expect(MobileNeedsYouState(entry: .init(date: now, snapshot: snapshot(count: 0))) == .empty)
-        #expect(MobileNeedsYouState(entry: .init(date: now, snapshot: snapshot(count: 5))) == .waiting)
-        #expect(MobileNeedsYouState(entry: .init(date: now, snapshot: snapshot(count: 5, offline: true))) == .stale)
-        #expect(MobileNeedsYouState(entry: .init(
-            date: now.addingTimeInterval(NeedsYouSnapshot.freshnessInterval),
-            snapshot: snapshot(count: 0))) == .stale)
-    }
-
     @Test func theTimelineBecomesStaleAtThirtyMinutesWithoutAHostRefresh() {
         let value = snapshot(count: 3)
         let timeline = NeedsYouEntry.timeline(snapshot: value, now: now)
         #expect(timeline.entries.map(\.date) == [
             now, now.addingTimeInterval(NeedsYouSnapshot.freshnessInterval),
         ])
-        #expect(timeline.entries.map(MobileNeedsYouState.init) == [.waiting, .stale])
+        #expect(timeline.entries.map { $0.snapshot?.status(at: $0.date) } == [.waiting(3), .stale(waitingCount: 3, updatedAt: now)])
         #expect(timeline.policy == .after(now.addingTimeInterval(15 * 60)))
     }
 
@@ -36,6 +26,6 @@ struct NeedsYouWidgetTests {
         let value = snapshot(count: 0, offline: true)
         let timeline = NeedsYouEntry.timeline(snapshot: value, now: now)
         #expect(timeline.entries.count == 1)
-        #expect(MobileNeedsYouState(entry: timeline.entries[0]) == .stale)
+        #expect(timeline.entries[0].snapshot?.status(at: now) == .stale(waitingCount: 0, updatedAt: now))
     }
 }
