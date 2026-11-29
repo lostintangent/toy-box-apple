@@ -508,12 +508,10 @@ struct QuickSendComposerTests {
                             model: .init(provider: "test", name: "test"), updatedAt: "2026-10-24T00:00:00Z")
         var beta = alpha
         beta.id = "beta"; beta.name = "Beta"; beta.purpose = "Sketch the entrance"
-        let both = try await loadedCatalog([beta, alpha])
-        let server = both.api.baseURL.absoluteString
-        let onlyBeta = try await loadedCatalog([beta], at: server)
-        let onlyAlpha = try await loadedCatalog([alpha], at: server)
-        let loading = ChannelCatalogStore(api: try ChannelAPI(serverURL: server))
-        let empty = try await loadedCatalog([])
+        let catalogs = try await loadedCatalogs([beta, alpha], [beta], [alpha])
+        let both = catalogs[0], onlyBeta = catalogs[1], onlyAlpha = catalogs[2]
+        let loading = ChannelCatalogStore(api: try ChannelAPI(serverURL: both.api.baseURL.absoluteString))
+        let empty = try await loadedCatalogs([])[0]
         let alphaTarget = try #require(both.target("alpha")), betaTarget = try #require(both.target("beta"))
         func choice(_ channel: Channel, in catalog: ChannelCatalogStore) throws -> ChannelCatalogStore.Choice {
             .init(target: try #require(catalog.target(channel.id)), catalog: catalog, channel: channel)
@@ -560,7 +558,7 @@ struct QuickSendComposerTests {
         let suite = "QuickSendChooser-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let catalog = try await loadedCatalog(channels)
+        let catalog = try await loadedCatalogs(channels)[0]
         var chosen: [String] = []
         let host = NSHostingView(rootView: QuickSendChannelChooser(
             catalogs: [catalog], history: QuickSendTargetHistory(defaults: defaults), selected: catalog.target("beta"),
@@ -657,41 +655,23 @@ struct QuickSendComposerTests {
         ))
     }
 
-    /// A catalog that has loaded `channels`, on a server of its own unless `server` names one.
-    private func loadedCatalog(_ channels: [Channel], at server: String? = nil) async throws -> ChannelCatalogStore {
-        let server = server ?? "http://\(UUID().uuidString.lowercased()).quick-send.test"
-        let body = try JSONEncoder().encode(ChannelCatalog(
-            lead: .init(name: "Lead", role: "Coordinates", avatar: .init(mark: "M4 12L12 4L20 12", color: "#327785")),
-            channels: channels))
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [QuickSendCatalogProtocol.self]
-        configuration.httpAdditionalHeaders = [QuickSendCatalogProtocol.header: body.base64EncodedString()]
-        let catalog = ChannelCatalogStore(api: try ChannelAPI(serverURL: server,
-                                                              session: URLSession(configuration: configuration)))
-        await catalog.refresh()
-        try #require(catalog.isLoaded)
-        return catalog
-    }
-}
-
-/// A server that lists the catalog its session sends in a header.
-private final class QuickSendCatalogProtocol: URLProtocol, @unchecked Sendable {
-    static let header = "X-Test-Catalog"
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        guard let url = request.url, url.path == "/api/v1/channels",
-              let body = request.value(forHTTPHeaderField: Self.header).flatMap({ Data(base64Encoded: $0) }),
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
-                                             headerFields: ["Content-Type": "application/json"]) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-            return
+    /// Catalogs on one server of their own, each loaded while the server listed the next of `lists`.
+    private func loadedCatalogs(_ lists: [Channel]...) async throws -> [ChannelCatalogStore] {
+        let listed = Mutex<[Channel]>([])
+        let server = MockTransport { request, _ in
+            guard request.url?.path == "/api/v1/channels" else { throw URLError(.cannotConnectToHost) }
+            return try .json(ChannelCatalog(lead: testLeadProfile, channels: listed.withLock { $0 }))
         }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: body)
-        client?.urlProtocolDidFinishLoading(self)
+        var catalogs: [ChannelCatalogStore] = []
+        for channels in lists {
+            listed.withLock { $0 = channels }
+            let catalog = ChannelCatalogStore(api: try server.api())
+            await catalog.refresh()
+            try #require(catalog.isLoaded)
+            catalogs.append(catalog)
+        }
+        return catalogs
     }
-    override func stopLoading() {}
 }
 
 @Suite("Shell launch configuration")

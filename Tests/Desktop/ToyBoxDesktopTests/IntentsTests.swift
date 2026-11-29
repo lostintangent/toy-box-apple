@@ -170,15 +170,23 @@ struct IntentsTests {
     }
 
     @Test func spotlightDrawsAnImageAvatarOnceItLoadsAndTheHashWhenItCant() async throws {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [AvatarImageProtocol.self]
-        let api = try ChannelAPI(serverURL: testServer, session: URLSession(configuration: configuration))
+        let red = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).setFill()
+            rect.fill()
+            return true
+        }
+        let png = try #require(red.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?
+            .representation(using: .png, properties: [:]))
+        let path = "/api/serve/spotlight-red.png"
+        let api = try MockTransport { request, _ in
+            request.url?.path() == path ? MockResponse(contentType: "image/png", body: png) : MockResponse(status: 404)
+        }.api()
         func edge(_ avatar: ChannelAvatar) async throws -> NSColor {
             let png = try #require(await ChannelSpotlight.renderIcon(avatar, api: api))
             let icon = try #require(NSBitmapImageRep(data: png))
             return try #require(icon.colorAt(x: 10, y: 64)?.usingColorSpace(.sRGB))
         }
-        let image = try await edge(.image(AvatarImageProtocol.path))
+        let image = try await edge(.image(path))
         #expect(image.redComponent > 0.9 && image.blueComponent < 0.1 && image.alphaComponent > 0.9)
         let refused = try await edge(.image("/api/serve/gone.png"))
         #expect(refused.blueComponent > refused.redComponent + 0.3, "The cyan #")
@@ -816,32 +824,6 @@ private final class RequestRecorder: URLProtocol, @unchecked Sendable {
         log.withLock { if $0.last != entry { $0.append(entry) } }
         return false
     }
-}
-
-/// Serves one red avatar image and refuses every other address.
-private final class AvatarImageProtocol: URLProtocol, @unchecked Sendable {
-    static let path = "/api/serve/spotlight-red.png"
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        let red = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
-            NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).setFill()
-            rect.fill()
-            return true
-        }
-        guard let url = request.url, let png = red.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?
-                  .representation(using: .png, properties: [:]),
-              let response = HTTPURLResponse(url: url, statusCode: url.path() == Self.path ? 200 : 404,
-                                             httpVersion: nil, headerFields: ["Content-Type": "image/png"]) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotDecodeContentData))
-            return
-        }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        if url.path() == Self.path { client?.urlProtocol(self, didLoad: png) }
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
 }
 
 private struct UnavailableIntelligence: ChannelIntelligenceService {
