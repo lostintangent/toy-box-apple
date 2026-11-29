@@ -97,22 +97,6 @@ struct TranscriptGalleryOriginal: Equatable {
     /// The cached original, under its own name, for Share and Quick Look.
     var export: URL
     var type: UTType?
-
-    /// A link to the cached original under its own name, so Share and Quick Look show the name
-    /// rather than the cache's digest.
-    nonisolated static func export(_ file: URL, named name: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appending(path: "ToyBox-Images", directoryHint: .isDirectory)
-            .appending(path: file.deletingPathExtension().lastPathComponent, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var filename = name.replacing("/", with: "-")
-        if (filename as NSString).pathExtension.isEmpty { filename += ".\(file.pathExtension)" }
-        let destination = directory.appending(path: filename)
-        try? FileManager.default.removeItem(at: destination)
-        do { try FileManager.default.linkItem(at: file, to: destination) }
-        catch { try FileManager.default.copyItem(at: file, to: destination) }
-        return destination
-    }
 }
 
 /// The current image for Share. Its file is exported only when a destination asks for it, so
@@ -137,7 +121,7 @@ struct TranscriptGalleryShareItem: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .image) { item in
             let file = try await ChannelAttachmentCache.shared.file(for: item.attachment, api: item.api)
-            return SentTransferredFile(try TranscriptGalleryOriginal.export(file, named: item.name))
+            return SentTransferredFile(try ChannelAttachmentCache.export(file, named: item.name))
         }
     }
 }
@@ -362,7 +346,7 @@ private struct TranscriptGalleryPage: View {
                 guard let decoded = ChannelImageDecoder.thumbnail(file: file, maxPixelSize: 4096) else {
                     throw ChannelAttachmentError.invalidImage
                 }
-                return (decoded.image, decoded.size, try TranscriptGalleryOriginal.export(file, named: name))
+                return (decoded.image, decoded.size, try ChannelAttachmentCache.export(file, named: name, replacing: reload))
             }.value
             try Task.checkCancellation()
             let scale = max(1, displayScale)
