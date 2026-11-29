@@ -64,7 +64,7 @@ struct ChannelCommands: Commands {
                 else { actions?.findInChannel?() }
             }
                 .keyboardShortcut("f")
-                .disabled(actions == nil || (!findsChannels && actions?.findInChannel == nil))
+                .disabled(actions == nil)
             Button("Find Next") { actions?.findNext?(1) }
                 .keyboardShortcut("g")
                 .disabled(actions?.findNext == nil)

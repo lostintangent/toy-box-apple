@@ -220,7 +220,7 @@ private struct OverviewAbout: View {
                     if let directory = details.directory, !directory.isEmpty {
                         OverviewFolderRow(
                             directory: directory,
-                            availability: app.folderAvailability(path: directory, server: store.api.baseURL),
+                            availability: app.folders.availability(path: directory, server: store.api.baseURL),
                             channelURL: { [api = store.api, id = store.id] in api.channelURL(channelID: id) })
                     }
                     if let preview {

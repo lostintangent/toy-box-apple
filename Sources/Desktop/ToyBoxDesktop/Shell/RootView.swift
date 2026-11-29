@@ -429,7 +429,7 @@ struct RootView: View {
             selectedCatalog?.channels.first(where: { $0.id == selectedId })?.directory
         }
         guard store?.phase != .deleted, let api = selectedCatalog?.api, let path = directory, !path.isEmpty,
-              model.folderAvailability(path: path, server: api.baseURL) == .openable else { return nil }
+              model.folders.availability(path: path, server: api.baseURL) == .openable else { return nil }
         return path
     }
 

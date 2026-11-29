@@ -23,7 +23,6 @@ final class AppModel {
     let outbox: ChannelOutbox
     /// This device's shell on each server, which outlives the terminal.
     let terminals: TerminalShells
-    private(set) var configurationError: String?
     private(set) var isActive = false
     private(set) var selectedStore: ChannelStore?
     private(set) var isResolvingNavigation = false
@@ -44,9 +43,7 @@ final class AppModel {
         didSet {
             guard oldValue != selection else { return }
             cancelNavigation()
-            if let selectedStore {
-                closeReaders(for: selectedStore.id)
-            }
+            if let target = selectedStore?.target { closeReaders(for: target) }
             if holdsSelectedConnection, let selectedStore { connections.release(selectedStore) }
             holdsSelectedConnection = false
             selectedStore = selection.flatMap { catalogs.first(at: $0.serverURL)?.channel(id: $0.channelID) }
@@ -68,9 +65,8 @@ final class AppModel {
     @ObservationIgnored private weak var restoring: ChannelCatalogStore?
     @ObservationIgnored private var navigationGeneration = UUID()
     @ObservationIgnored private var interactions: [ChannelTarget: ChannelInteraction] = [:]
-    @ObservationIgnored private var composerSessions: [String: ComposerSession] = [:]
-    @ObservationIgnored private var artifactSessions: [String: (store: ChannelStore, session: ChannelArtifactSession)] = [:]
-    @ObservationIgnored private var galleries: [String: (store: ChannelStore, gallery: TranscriptGallery)] = [:]
+    @ObservationIgnored private var composerSessions: [ChannelTarget: ComposerSession] = [:]
+    @ObservationIgnored private var readers: [ChannelTarget: Readers] = [:]
     @ObservationIgnored private var integrationsStarted = false
     /// When each server had last refreshed as the app resumed, by address. A server withdraws its
     /// stale notifications only once it's refreshed since.
@@ -107,14 +103,7 @@ final class AppModel {
         self.notifications.onReply = { [weak self] reply in
             await self?.outbox.send(reply.content, to: reply.channelID, on: reply.server, answering: reply.request)
         }
-        if let launchServer, catalogs.isEmpty {
-            serverURL = launchServer
-            do { _ = try ChannelAPI(serverURL: launchServer) }
-            catch {
-                configurationError = flag != nil && launchServer.isEmpty
-                    ? "Provide a server URL after --server." : error.localizedDescription
-            }
-        }
+        if let launchServer, catalogs.isEmpty { serverURL = launchServer }
         servers.onChange = { [weak self] in self?.serversDidChange() }
         servers.onRemove = { [weak self] in self?.close($0) }
         serversDidChange()
@@ -140,9 +129,9 @@ final class AppModel {
         case .channel:
             return .channel(store)
         case .artifact(_, let artifactID):
-            guard let entry = artifactSessions[store.id], entry.store === store,
-                  entry.session.artifact?.id == artifactID else { return nil }
-            return .artifact(entry.session, in: store)
+            guard let target = store.target, let entry = readers[target], entry.store === store,
+                  let session = entry.artifacts, session.artifact?.id == artifactID else { return nil }
+            return .artifact(session, in: store)
         }
     }
 
@@ -184,8 +173,7 @@ final class AppModel {
 
     /// Closes a server's channels wherever they're open, as it leaves the list.
     private func close(_ catalog: ChannelCatalogStore) {
-        let server = ChannelTarget.normalizedServer(catalog.api.baseURL.absoluteString)
-        func belongs(_ store: ChannelStore) -> Bool { catalog.existingChannel(id: store.id) === store }
+        let server = ChannelTarget.normalizedServer(catalog.api.baseURL)
         // Leaving a server keeps the channel you were in on it.
         if rememberedVisibleChannel?.serverURL == server { rememberedVisibleChannel = nil }
         if selection?.serverURL == server { selection = nil }
@@ -193,27 +181,21 @@ final class AppModel {
             interaction.isArtifactViewerPresented = false
             interactions[target] = nil
         }
-        for (id, entry) in artifactSessions where belongs(entry.store) {
-            entry.session.close()
-            artifactSessions[id] = nil
+        for (target, entry) in readers where target.serverURL == server {
+            entry.close()
+            readers[target] = nil
         }
-        for (id, entry) in galleries where belongs(entry.store) {
-            entry.gallery.close()
-            galleries[id] = nil
-        }
-        composerSessions = composerSessions.filter { !belongs($0.value.store) }
+        composerSessions = composerSessions.filter { $0.key.serverURL != server }
         terminals.forget(catalog.api.baseURL.absoluteString)
     }
 
-    /// Push and Share reach every server. The first server stands in for a launch address the app
-    /// couldn't use, so a new one clears that error and any navigation in flight. Disconnecting takes
-    /// the app back to its first run, so Settings closes onto Welcome.
+    /// Push and Share reach every server. A new first server cancels any navigation in flight.
+    /// Disconnecting takes the app back to its first run, so Settings closes onto Welcome.
     private func serversDidChange() {
         if catalog !== first {
             first = catalog
             cancelNavigation()
             serverURL = catalog?.api.baseURL.absoluteString ?? ""
-            configurationError = nil
             navigationNotice = nil
             if catalog == nil { cover = nil }
         }
@@ -259,8 +241,8 @@ final class AppModel {
     func reconcileSelection() {
         guard let catalog = restoring, !isResolvingNavigation, catalog.isLoaded else { return }
         restoring = nil
-        guard selection == nil, let server = ChannelTarget.normalizedServer(catalog.api.baseURL.absoluteString),
-              let id = rememberedSelections[server] else { return }
+        let server = ChannelTarget.normalizedServer(catalog.api.baseURL)
+        guard selection == nil, let id = rememberedSelections[server] else { return }
         if catalog.channels.contains(where: { $0.id == id }) {
             selection = catalog.target(id)
         } else {
@@ -373,7 +355,7 @@ final class AppModel {
 
     func openHandoffChannel(_ target: ChannelTarget, generation: UUID) {
         guard navigationGeneration == generation else { return }
-        closeReaders(for: target.channelID)
+        closeReaders(for: target)
         interaction(for: target).isInspectorPresented = false
         selection = target
     }
@@ -403,7 +385,7 @@ final class AppModel {
             interaction.messageView = .all
             interaction.reveal(sequence: sequence)
         }
-        closeReaders(for: id)
+        closeReaders(for: target)
         interaction.isInspectorPresented = false
         if focusComposer { interaction.focusComposer() }
         navigationNotice = nil
@@ -454,44 +436,52 @@ final class AppModel {
     }
 
     func composerSession(for store: ChannelStore) -> ComposerSession {
-        if let session = composerSessions[store.id], session.store === store { return session }
+        guard let target = store.target else { return ComposerSession(store: store) }
+        if let session = composerSessions[target], session.store === store { return session }
         let session = ComposerSession(store: store)
-        composerSessions[store.id] = session
+        composerSessions[target] = session
         return session
     }
 
     func artifactSession(for store: ChannelStore) -> ChannelArtifactSession {
-        resetReaderScopeIfNeeded(for: store)
-        if let entry = artifactSessions[store.id], entry.store === store { return entry.session }
+        if let session = readers(for: store)?.artifacts { return session }
         let session = ChannelArtifactSession(decodeImage: ArtifactImageDecoder.decode)
         session.configure(api: store.api, channelID: store.id, artifacts: store.artifacts)
-        artifactSessions[store.id] = (store, session)
+        if let target = store.target { readers[target, default: Readers(store: store)].artifacts = session }
         return session
     }
 
     func gallery(for store: ChannelStore) -> TranscriptGallery {
-        resetReaderScopeIfNeeded(for: store)
-        if let entry = galleries[store.id], entry.store === store { return entry.gallery }
-        let created = TranscriptGallery()
-        galleries[store.id] = (store, created)
-        return created
+        if let gallery = readers(for: store)?.gallery { return gallery }
+        let gallery = TranscriptGallery()
+        if let target = store.target { readers[target, default: Readers(store: store)].gallery = gallery }
+        return gallery
     }
 
-    private func resetReaderScopeIfNeeded(for store: ChannelStore) {
-        if artifactSessions[store.id].map({ $0.store !== store }) == true
-            || galleries[store.id].map({ $0.store !== store }) == true {
-            closeReaders(for: store.id)
-            artifactSessions[store.id] = nil
-            galleries[store.id] = nil
+    /// A channel's artifact viewer and gallery, which last as long as its store.
+    @MainActor private struct Readers {
+        let store: ChannelStore
+        var artifacts: ChannelArtifactSession?
+        var gallery: TranscriptGallery?
+
+        func close() {
+            artifacts?.close()
+            gallery?.close()
         }
     }
 
-    private func closeReaders(for channelID: String) {
-        artifactSessions[channelID]?.session.close()
-        galleries[channelID]?.gallery.close()
-        for (target, interaction) in interactions where target.channelID == channelID {
-            interaction.isArtifactViewerPresented = false
-        }
+    /// The store's readers. A channel's new store closes and forgets the last one's.
+    private func readers(for store: ChannelStore) -> Readers? {
+        guard let target = store.target, let entry = readers[target] else { return nil }
+        if entry.store === store { return entry }
+        closeReaders(for: target)
+        readers[target] = nil
+        return nil
+    }
+
+    private func closeReaders(for target: ChannelTarget) {
+        readers[target]?.close()
+        interactions[target]?.isArtifactViewerPresented = false
     }
 
     private var rememberedSelections: [String: String] {

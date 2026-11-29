@@ -143,10 +143,13 @@ public struct ChannelAPI: Sendable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Whether a host names this Mac or phone itself.
+    /// Whether a host names this Mac or phone itself: localhost, ::1 or an IPv4 address in 127.0.0.0/8.
     public static func isLoopback(host: String) -> Bool {
         let host = trimmedHost(host) ?? ""
-        return host == "localhost" || host.hasSuffix(".localhost") || host == "::1" || host.hasPrefix("127.")
+        if host == "localhost" || host.hasSuffix(".localhost") || host == "::1" { return true }
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
+        return octets.count == 4 && octets[0] == "127"
+            && octets.allSatisfy { $0.utf8.allSatisfy { (48...57).contains($0) } && UInt8($0) != nil }
     }
 
     private static let unreserved = CharacterSet(

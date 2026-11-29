@@ -122,7 +122,7 @@ final class ChannelFolders {
         }
     }
 
-    nonisolated static func normalizedHost(_ server: URL) -> String {
+    private nonisolated static func normalizedHost(_ server: URL) -> String {
         ChannelAPI.trimmedHost(server.host ?? "") ?? ""
     }
 

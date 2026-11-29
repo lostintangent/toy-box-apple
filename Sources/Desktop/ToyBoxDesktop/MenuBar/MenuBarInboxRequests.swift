@@ -8,30 +8,30 @@ struct MenuBarInboxRequests: Equatable {
     private(set) var requests: [Request] = []
 
     init(status: MenuBarStatus = .init()) {
-        requests = status.waiting.map { Request(item: $0) }
+        requests = status.waiting.map { Request(request: $0) }
     }
 
     mutating func update(_ status: MenuBarStatus) {
-        let current = Dictionary(status.waiting.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let current = Dictionary(status.waiting.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
         for index in requests.indices {
             switch requests[index].state {
             case .replied: continue
             case .waiting, .answered, .newerRequest: break
             }
-            let previous = requests[index].item
-            guard let item = current[previous.id] else {
+            let previous = requests[index].request
+            guard let request = current[previous.target] else {
                 requests[index].state = .answered
                 continue
             }
-            if item.request?.sequence == previous.request?.sequence {
-                requests[index].item = item
+            if request.sequence == previous.sequence {
+                requests[index].request = request
                 requests[index].state = .waiting
             } else {
                 requests[index].state = .newerRequest
             }
         }
         let retained = Set(requests.map(\.id))
-        requests += status.waiting.filter { !retained.contains($0.id) }.map { Request(item: $0) }
+        requests += status.waiting.filter { !retained.contains($0.target) }.map { Request(request: $0) }
     }
 
     /// Sets a request's row state. A replied row keeps it until the next opening, so nothing slides out
@@ -62,17 +62,18 @@ struct MenuBarInboxRequests: Equatable {
             }
         }
 
-        var item: MenuBarStatus.Item
+        /// Rows match by channel, so a newer request on the same channel replaces this one.
+        var request: ChannelWaitingRequest
         var state: Status = .waiting
-        var id: ChannelTarget { item.id }
-        var canReply: Bool { state == .waiting && item.request?.requester != nil }
+        var id: ChannelTarget { request.target }
+        var canReply: Bool { state == .waiting && request.requester != nil }
 
         /// The choices this row still offers. Choosing one makes the row Replied, and a request the
         /// outbox answers leaves the waiting list until a Not sent answer brings it back with its
         /// choices. They disable while the catalog can't connect, as every Send does.
         func choices(isConnected: Bool) -> TranscriptRequestChoices? {
             guard state == .waiting else { return nil }
-            return TranscriptRequestChoices(request: item.request?.request?.message, isConnected: isConnected)
+            return TranscriptRequestChoices(request: request.request?.message, isConnected: isConnected)
         }
     }
 }

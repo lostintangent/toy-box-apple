@@ -1,4 +1,5 @@
 import ToyBoxClient
+import ToyBoxControlIntents
 import ToyBoxKit
 import Foundation
 import OSLog
@@ -89,9 +90,9 @@ enum WidgetActionLink: Equatable {
     case open(NeedsYouRequestLink), reply(NeedsYouRequestLink)
 
     init?(url: URL) {
-        if url == URL(string: "toybox-desktop://quick-send") {
+        if url == ToyBoxControlDestination.quickSend.url {
             self = .quickSend
-        } else if url == URL(string: "toybox-desktop://inbox") {
+        } else if url == ToyBoxControlDestination.needsYou.url {
             self = .inbox
         } else if url == NeedsYouSnapshot.mainURL {
             self = .main

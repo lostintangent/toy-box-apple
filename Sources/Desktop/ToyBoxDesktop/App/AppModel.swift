@@ -66,7 +66,7 @@ final class AppModel {
     @ObservationIgnored private var dockBadgeLabel: String?
     @ObservationIgnored private var catalogGeneration = UUID()
     @ObservationIgnored private var applicationObservers: [NSObjectProtocol] = []
-    @ObservationIgnored private var composerSessions: [String: ChannelComposerSession] = [:]
+    @ObservationIgnored private var composerSessions: [ChannelTarget: ChannelComposerSession] = [:]
 
     init(launchOptions: LaunchOptions = .init()) {
         self.launchOptions = launchOptions
@@ -187,16 +187,23 @@ final class AppModel {
     }
 
     private static func address(of catalog: ChannelCatalogStore?) -> String? {
-        catalog.flatMap { ChannelTarget.normalizedServer($0.api.baseURL.absoluteString) }
+        catalog.map { ChannelTarget.normalizedServer($0.api.baseURL) }
     }
 
     /// The channel's composer, on its saved draft. A snapshot's starts empty and saves nothing.
     func composerSession(for store: ChannelStore) -> ChannelComposerSession {
-        if let session = composerSessions[store.id], session.store === store { return session }
-        let draft = launchOptions.isSnapshot
-            ? ComposerDraft() : .shared(serverURL: store.api.baseURL, channelID: store.id)
-        let session = ChannelComposerSession(store: store, draft: draft)
-        composerSessions[store.id] = session
+        Self.composerSession(for: store, in: &composerSessions) {
+            launchOptions.isSnapshot ? ComposerDraft() : .shared(serverURL: store.api.baseURL, channelID: store.id)
+        }
+    }
+
+    /// Each window on a channel shares its composer for as long as the channel's store lives.
+    static func composerSession(for store: ChannelStore, in sessions: inout [ChannelTarget: ChannelComposerSession],
+                                draft: () -> ComposerDraft) -> ChannelComposerSession {
+        guard let target = store.target else { return ChannelComposerSession(store: store, draft: draft()) }
+        if let session = sessions[target], session.store === store { return session }
+        let session = ChannelComposerSession(store: store, draft: draft())
+        sessions[target] = session
         return session
     }
 
@@ -422,11 +429,6 @@ final class AppModel {
                 self.observeCatalog(generation: generation)
             }
         }
-    }
-
-    /// Cached, so it's safe to call from `body`. See `ChannelFolders`.
-    func folderAvailability(path: String, server: URL) -> ChannelFolderAvailability {
-        folders.availability(path: path, server: server)
     }
 
     private func refreshFolders() {

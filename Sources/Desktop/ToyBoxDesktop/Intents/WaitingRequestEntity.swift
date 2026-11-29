@@ -5,7 +5,7 @@ import Foundation
 
 /// What Spotlight shows of a waiting request, so only a change to it re-adds the request, not a
 /// working agent's status or the channel's activity.
-struct WaitingRequestEntry: Equatable, Sendable {
+struct WaitingRequestEntry: Identifiable, Equatable, Sendable {
     let id: String
     let target: ChannelTarget
     let link: NeedsYouRequestLink

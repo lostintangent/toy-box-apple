@@ -46,6 +46,15 @@ struct TransportTests {
         #expect(ChannelAPI.failure(status: status, data: Data(body.utf8)).localizedDescription == shown)
     }
 
+    @Test func onlyThisDevicesOwnNamesAreLoopback() {
+        for host in ["localhost", "LOCALHOST.", "app.localhost", "127.0.0.1", "127.12.3.4", "[::1]", "::1"] {
+            #expect(ChannelAPI.isLoopback(host: host), "\(host)")
+        }
+        for host in ["127.attacker.example", "127.0.0.999", "127.1", "localhost.example", "192.168.1.3", "example.com", ""] {
+            #expect(!ChannelAPI.isLoopback(host: host), "\(host)")
+        }
+    }
+
     @Test func managementMethodsAndNullablePatches() async throws {
         let channel = testState().channel
         let member = ChannelAgent(id: "member", name: "Ada", channelId: "test")

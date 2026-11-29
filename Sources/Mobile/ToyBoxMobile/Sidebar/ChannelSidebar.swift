@@ -329,11 +329,9 @@ struct ChannelSidebar: View {
                 Button { model.cover = .screens } label: {
                     Label { Text("Screens") } icon: { Image(uiImage: outline ?? UIImage()) }
                 }
-                .disabled(model.api == nil)
             }
             ToolbarItem(placement: .primaryAction) {
                 Button("Terminal", systemImage: "apple.terminal") { model.cover = .terminal }
-                    .disabled(model.api == nil)
             }
             DefaultToolbarItem(kind: .search, placement: .bottomBar)
             ToolbarSpacer(.flexible, placement: .bottomBar)
@@ -374,16 +372,7 @@ struct ChannelSidebar: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if model.catalog == nil, model.configurationError == nil {
-            ContentUnavailableView {
-                Label("Connect to Toy Box", systemImage: "network")
-            } description: {
-                Text("Choose your Toy Box server in Settings.")
-            } actions: {
-                Button("Settings") { model.cover = .settings }
-                    .frame(minHeight: 44)
-            }
-        } else if model.catalog != nil, isEmpty {
+        if isEmpty {
             if trimmedQuery.isEmpty {
                 ContentUnavailableView {
                     Label("Your channels live here", systemImage: "bubble.left.and.bubble.right")

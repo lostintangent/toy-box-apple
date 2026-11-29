@@ -27,7 +27,7 @@ struct QuickSendView: View {
     private var session: AuxiliaryComposerSession? {
         model.quickSend.replyTarget == nil ? selected.flatMap { sessions[$0] } : replySession
     }
-    private var replyItem: MenuBarStatus.Item? {
+    private var replyRequest: ChannelWaitingRequest? {
         guard let replyChannel else { return nil }
         return model.menuBarStatus.waiting.first { $0.target == replyChannel }
     }
@@ -93,7 +93,7 @@ struct QuickSendView: View {
         .onChange(of: model.quickSend.replyTarget) { _, target in
             if target != nil { installReplySession(); holdSelectedStore() }
         }
-        .onChange(of: replyItem) { _, _ in
+        .onChange(of: replyRequest) { _, _ in
             if model.quickSend.replyTarget != nil { installReplySession() }
         }
         .onChange(of: model.quickSend.pendingPrefill?.id) { _, _ in receivePendingPrefill() }
@@ -119,9 +119,9 @@ struct QuickSendView: View {
 
     private var requestContextNotice: String? {
         guard let target = model.quickSend.replyTarget, session?.requestChanged == false,
-              let item = replyItem, item.request?.sequence == target.sequence else { return nil }
-        let title = item.agent.map { "Reply to \($0.name)" } ?? "Reply to request"
-        return item.request?.request.map { "\(title): \($0.quote)" } ?? title
+              let waiting = replyRequest, waiting.sequence == target.sequence else { return nil }
+        let title = waiting.requester.map { "Reply to \($0.name)" } ?? "Reply to request"
+        return waiting.request.map { "\(title): \($0.quote)" } ?? title
     }
 
     private var incomingContentNotice: String? {
@@ -152,7 +152,7 @@ struct QuickSendView: View {
                 }
             } else if let target = model.quickSend.replyTarget {
                 let failure = replyChannel.flatMap(catalog)?.phase.message
-                let unavailable = failure != nil || replyItem?.request?.request != nil
+                let unavailable = failure != nil || replyRequest?.request != nil
                 Text(unavailable ? "Request preview unavailable" : "Loading request...")
                     .font(.system(size: 15, weight: .semibold))
                 Text(failure ?? (unavailable
@@ -288,7 +288,7 @@ struct QuickSendView: View {
 
     private func installReplySession() {
         guard let target = model.quickSend.replyTarget, let catalog = replyChannel.flatMap(catalog) else { return }
-        let requester = replyItem.flatMap { $0.request?.sequence == target.sequence ? $0.agent : nil }
+        let requester = replyRequest.flatMap { $0.sequence == target.sequence ? $0.requester : nil }
         if replySession?.store.target != replyChannel || replySession?.requestSequence != target.sequence {
             let draft = ComposerDraft.shared(serverURL: catalog.api.baseURL, channelID: target.channelID,
                                              scope: .inboxReply(sequence: target.sequence))

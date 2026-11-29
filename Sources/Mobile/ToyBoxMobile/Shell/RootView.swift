@@ -45,7 +45,6 @@ struct RootView: View {
             }
         }
         .managementConfirmation(presenter: management, hosting: selectedInteraction?.isInspectorPresented != true)
-        .environment(management)
         .environment(overview)
         .accessibilityHidden(overview.isCompactSheetPresented
                              || (overview.placement == .sheet && selectedInteraction?.isInspectorPresented == true))

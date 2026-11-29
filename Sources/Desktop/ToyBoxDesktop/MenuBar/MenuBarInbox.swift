@@ -51,7 +51,7 @@ struct MenuBarInbox: View {
             if let session = replySession,
                let request = inbox.requests.first(where: { $0.id == session.store.target }),
                request.state == .answered || request.state == .newerRequest {
-                session.invalidateRequest(replacementSequence: status.waiting.first { $0.id == request.id }?.request?.sequence)
+                session.invalidateRequest(replacementSequence: status.waiting.first { $0.target == request.id }?.sequence)
             }
         }
         .onChange(of: model.catalogs.map(\.api.baseURL)) { _, _ in
@@ -114,10 +114,10 @@ struct MenuBarInbox: View {
         return messages.count == 1 ? messages[0] : nil
     }
 
-    /// The item's server, while it still lists the item's channel.
-    private func catalog(listing item: MenuBarStatus.Item) -> ChannelCatalogStore? {
-        guard let catalog = model.catalogs.first(at: item.target.serverURL),
-              catalog.channels.contains(where: { $0.id == item.target.channelID }) else { return nil }
+    /// The channel's server, while it still lists the channel.
+    private func catalog(listing target: ChannelTarget) -> ChannelCatalogStore? {
+        guard let catalog = model.catalogs.first(at: target.serverURL),
+              catalog.channels.contains(where: { $0.id == target.channelID }) else { return nil }
         return catalog
     }
 
@@ -135,65 +135,65 @@ struct MenuBarInbox: View {
         }
     }
 
-    private func requestRow(_ request: MenuBarInboxRequests.Request) -> some View {
-        let item = request.item
+    private func requestRow(_ row: MenuBarInboxRequests.Request) -> some View {
+        let request = row.request, name = request.channel.name
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                icon(item)
-                Button(item.name) { open(item) }
+                icon(request.channel, on: request.target)
+                Button(name) { open(request) }
                     .buttonStyle(.plain)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
-                    .help("Open \(item.name)")
+                    .help("Open \(name)")
                 Spacer(minLength: 0)
-                Button { open(item) } label: {
+                Button { open(request) } label: {
                     Image(systemName: "arrow.up.forward.app").frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Open \(item.name)")
-                .help("Open \(item.name)")
+                .accessibilityLabel("Open \(name)")
+                .help("Open \(name)")
             }
             VStack(alignment: .leading, spacing: 8) {
-                if let quote = item.request?.request?.quote {
+                if let quote = request.request?.quote {
                     MenuBarInboxRequestText(quote: quote, presentationID: presentationID)
                 } else {
                     Text("Request preview unavailable")
                         .font(.system(size: 13)).foregroundStyle(.secondary)
                 }
-                if let notice = request.state.notice {
-                    Label(notice, systemImage: request.state.symbol)
+                if let notice = row.state.notice {
+                    Label(notice, systemImage: row.state.symbol)
                         .font(.system(size: 12)).foregroundStyle(.secondary)
-                    if request.state != .replied {
-                        Button("Open Channel") { open(item) }.controlSize(.small)
+                    if row.state != .replied {
+                        Button("Open Channel") { open(request) }.controlSize(.small)
                     }
                 }
-                if expandedChannel == item.target {
+                if expandedChannel == request.target {
                     if let replySession {
                         AuxiliaryComposer(
                             session: replySession, style: .reply, isPresented: isPresented,
                             presentationID: presentationID,
-                            onConfirmed: { confirmation in confirmedReply(confirmation, to: item) },
-                            onOpenChannel: { open(item) },
+                            onConfirmed: { confirmation in confirmedReply(confirmation, to: request.target) },
+                            onOpenChannel: { open(request) },
                             onDismiss: collapseReply
                         )
-                        .id("reply-\(item.target.identifier)")
+                        .id("reply-\(request.target.identifier)")
                     }
-                } else if request.canReply {
-                    if let choices = request.choices(
-                        isConnected: model.catalogs.first(at: item.target.serverURL).map { $0.phase.failure == nil } ?? false
+                } else if row.canReply {
+                    if let choices = row.choices(
+                        isConnected: model.catalogs.first(at: request.target.serverURL).map { $0.phase.failure == nil } ?? false
                     ) {
-                        self.choices(item, choices)
+                        self.choices(request, choices)
                     }
                     Button {
-                        expandReply(to: item)
+                        expandReply(to: request)
                     } label: {
                         Label("Reply", systemImage: "arrowshape.turn.up.left")
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .medium))
                     .frame(minHeight: 28)
-                    .accessibilityLabel("Reply in \(item.name)")
+                    .accessibilityLabel("Reply in \(name)")
                 }
             }
             // The request lines up with the channel name, past the icon and its gap.
@@ -201,21 +201,21 @@ struct MenuBarInbox: View {
         }
     }
 
-    private func icon(_ item: MenuBarStatus.Item) -> some View {
-        ChannelMark(item.avatar, api: model.catalogs.first(at: item.target.serverURL)?.api, size: 24)
+    private func icon(_ channel: Channel, on target: ChannelTarget) -> some View {
+        ChannelMark(channel.avatar, api: model.catalogs.first(at: target.serverURL)?.api, size: 24)
     }
 
     /// A request's suggested replies as small bordered choices above Reply.
-    private func choices(_ item: MenuBarStatus.Item, _ choices: TranscriptRequestChoices) -> some View {
+    private func choices(_ request: ChannelWaitingRequest, _ choices: TranscriptRequestChoices) -> some View {
         ChoiceFlowLayout(spacing: 6) {
             ForEach(Array(choices.labels.enumerated()), id: \.offset) { _, choice in
-                Button { sendChoice(choice, to: item) } label: {
+                Button { sendChoice(choice, to: request) } label: {
                     Text(choice).lineLimit(nil).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help("Send \(choice)")
-                .accessibilityLabel("Send \(choice) in \(item.name)")
+                .accessibilityLabel("Send \(choice) in \(request.channel.name)")
             }
         }
         .disabled(!choices.canSend)
@@ -223,18 +223,18 @@ struct MenuBarInbox: View {
 
     private func working(_ section: MenuBarStatus.Section) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(section.items) { item in
+            ForEach(section.items) { input in
                 Button {
-                    closeThen { model.activate(item.target) }
+                    closeThen { model.activate(input.target) }
                 } label: {
                     HStack(spacing: 8) {
-                        icon(item)
+                        icon(input.channel, on: input.target)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(item.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                            Text(item.subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+                            Text(input.channel.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                            Text(input.subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer(minLength: 0)
-                        AgentAvatarStack(agents: item.agents, size: 20, showsOverflow: false)
+                        AgentAvatarStack(agents: input.working, size: 20, showsOverflow: false)
                     }
                     .frame(height: 40)
                     .contentShape(.rect)
@@ -312,23 +312,24 @@ struct MenuBarInbox: View {
         }
     }
 
-    private func expandReply(to item: MenuBarStatus.Item) {
-        guard let sequence = item.request?.sequence, let requester = item.agent else {
+    private func expandReply(to request: ChannelWaitingRequest) {
+        guard let requester = request.requester else {
             replyError = "Request preview unavailable. Open the channel to review it."
             return
         }
-        guard let catalog = catalog(listing: item) else {
+        guard let catalog = catalog(listing: request.target) else {
             replyError = "This channel is no longer available. Your draft is saved."
             return
         }
-        let store = catalog.channel(id: item.target.channelID)
+        let store = catalog.channel(id: request.target.channelID)
         collapseReply()
         replyError = nil
-        replySession = AuxiliaryComposerSession(store: store, scope: .inboxReply(sequence: sequence), requester: requester,
+        replySession = AuxiliaryComposerSession(store: store, scope: .inboxReply(sequence: request.sequence),
+                                                requester: requester,
                                                 isConnected: { [weak catalog] in catalog?.phase.failure == nil })
         model.hold(store)
         holdsReplyConnection = true
-        expandedChannel = item.target
+        expandedChannel = request.target
     }
 
     private func collapseReply() {
@@ -344,12 +345,12 @@ struct MenuBarInbox: View {
     }
 
     /// The reply is saved, so the row turns Replied and the editor folds away, or the channel opens.
-    private func confirmedReply(_ confirmation: AuxiliaryComposerSession.Confirmation, to item: MenuBarStatus.Item) {
+    private func confirmedReply(_ confirmation: AuxiliaryComposerSession.Confirmation, to target: ChannelTarget) {
         guard let replySession, model.catalogs.contains(where: { $0.api.baseURL == replySession.store.api.baseURL })
         else { return }
-        inbox.record(item.target, .replied)
+        inbox.record(target, .replied)
         if confirmation.opensChannel {
-            closeThen { model.activate(item.target) }
+            closeThen { model.activate(target) }
         } else {
             collapseReply()
         }
@@ -357,19 +358,19 @@ struct MenuBarInbox: View {
 
     /// Sends a choice the way a notification's choice does: its label, saved to the outbox, which
     /// delivers it and keeps a failure in the channel. The row turns Replied at once.
-    private func sendChoice(_ choice: String, to item: MenuBarStatus.Item) {
-        guard let catalog = catalog(listing: item),
+    private func sendChoice(_ choice: String, to request: ChannelWaitingRequest) {
+        guard let catalog = catalog(listing: request.target),
               let content = ChannelNotification.Reply(choice, to: nil)?.content else {
             replyError = "This channel is no longer available."
             return
         }
-        inbox.record(item.target, .replied)
-        let outbox = model.outbox, server = catalog.api.baseURL, channelID = item.target.channelID
-        Task { await outbox.send(content, to: channelID, on: server, answering: item.request?.sequence) }
+        inbox.record(request.target, .replied)
+        let outbox = model.outbox, server = catalog.api.baseURL, channelID = request.target.channelID
+        Task { await outbox.send(content, to: channelID, on: server, answering: request.sequence) }
     }
 
-    private func open(_ item: MenuBarStatus.Item) {
-        closeThen { model.activate(item.target, sequence: item.request?.sequence) }
+    private func open(_ request: ChannelWaitingRequest) {
+        closeThen { model.activate(request.target, sequence: request.sequence) }
     }
 
     private func openSettingsWindow() {
