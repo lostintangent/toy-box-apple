@@ -39,7 +39,7 @@ public struct CatchUpDigest: Sendable, Hashable {
         }
         unread = state.messages.compactMap { message in
             guard message.sequence > unreadAfter, message.sequence != pending?.sequence else { return nil }
-            return Message(message, state: state) { $0.truncated(limit: limit) }
+            return Message(message, state: state) { $0.clipped(to: limit) }
         }
         let oldest = state.messages.first?.sequence ?? unreadAfter + 1
         isComplete = oldest <= unreadAfter + 1

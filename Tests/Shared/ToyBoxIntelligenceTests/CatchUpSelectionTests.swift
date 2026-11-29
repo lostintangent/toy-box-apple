@@ -138,12 +138,6 @@ struct CatchUpSelectionTests {
         #expect(text == "Done Shipped ChannelStore and the spec, cc Ada.; one; two (code)")
     }
 
-    @Test func longTextTruncatesAtAWord() {
-        let text = String(repeating: "word ", count: 100)
-        let truncated = text.truncated(limit: 23)
-        #expect(truncated == "word word word word\u{2026}")
-    }
-
     @Test func imageKeysAreTheNormalizedServerAndDigestNotTheFile() {
         let a = AltTextRequest(server: URL(string: "HTTP://LocalHost:3210/")!, digest: "abc", fileURL: URL(filePath: "/a"))
         let b = AltTextRequest(server: URL(string: "http://localhost:3210")!, digest: "abc", fileURL: URL(filePath: "/b"))

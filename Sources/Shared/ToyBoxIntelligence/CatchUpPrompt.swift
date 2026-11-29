@@ -1,4 +1,5 @@
 import Foundation
+import ToyBoxKit
 
 /// The catch-up prompt: shown lines, the waiting request, and the instructions that frame them.
 struct CatchUpPrompt: Sendable, Hashable {
@@ -189,13 +190,13 @@ extension CatchUpDraft {
         let speaker = request.speaker ?? "Someone"
         let text: String
         if let question = sentences.last(where: { $0.hasSuffix("?") }) {
-            text = "\(speaker) asked: \u{201C}\(question.truncated(limit: 120))\u{201D}"
+            text = "\(speaker) asked: \u{201C}\(question.clipped(to: 120))\u{201D}"
         } else {
             let addressed = sentences.last { sentence in
                 Grounding.tokens(sentence).contains { ["you", "your"].contains($0.lowercased()) }
             }
             let quote = addressed ?? sentences.last ?? request.text
-            text = "\(speaker) is waiting: \u{201C}\(quote.truncated(limit: 120))\u{201D}"
+            text = "\(speaker) is waiting: \u{201C}\(quote.clipped(to: 120))\u{201D}"
         }
         return CatchUp.Line(text: text, sources: [request.sequence])
     }
