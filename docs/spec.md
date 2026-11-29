@@ -1889,7 +1889,7 @@ This boundary is not an extra synthetic message. Reference renders of day labels
 
 **Scrolling.** Every move the reader didn't make serves one of the rules below. Each intent,
 whether opening, a send, Jump to Latest, a page, a Reveal or a width change, writes the scroll
-at most once, counting a write that only builds a row, and zero is best when SwiftUI already keeps
+at most once, counting a write that only builds a row, and zero is best when the list already keeps
 the right message in place. Only a place an ID write can't carry, Reveal's 32 points or a width
 change's exact place, may take one more move, decided from the row's first real measurement, and
 then the intent is finished. A Mac live resize drag is one gesture, and every clip write the app
@@ -1933,8 +1933,8 @@ working summary when present. One tap reaches the end in one move, even mid-flic
 the latest while Find is open, where the app offers it, closes Find in the same move. On the phone, those pills and the transient notices use plain regular glass with no tint, like the toolbar. They and the composer float over the transcript like Messages: the conversation keeps the system's default bottom scroll edge, so rows pass behind the glass right to the screen edge with no band or hairline. Never add `.hard`, a band or a fill behind them. In Dark over a bright image, the placeholder and Find's result count read faintly. That is the deliberate cost of floating plain glass.
 
 **Reading.** Above the end at the same width, rows move only when the reader scrolls. When a row
-above the viewport changes height, or the lazy stack corrects its estimate for rows it hasn't
-built yet, the first row starting in the viewport keeps its place, and a row starting in the
+above the viewport changes height, or the list corrects its estimate for rows it hasn't
+measured yet, the first row starting in the viewport keeps its place, and a row starting in the
 viewport grows downward. One mechanism holds the reader's place, never two correcting the same
 change. Following the end, landing, jumps, reveals and paging own the position instead.
 
@@ -1955,8 +1955,8 @@ history page keeps its own notice.
 **Paging.** Older history starts loading before the reader reaches the top, so scrolling up flows
 into it without stopping at the edge. A page lands in one move that keeps the reader's row and its
 offset where they were, even when a new message arrives below with it, and without pulling a drag
-back. On the phone, a page that arrives while a finger is down waits until it lifts, then lands
-the same way, and scrolling carries on through the flick. At the top,
+back. On the phone, a page that arrives while a finger is down never moves the rows under it, and
+scrolling carries on through the flick. At the top,
 show Load Older Messages when more history is available, a small loading row while fetching, or
 "Couldn't load older messages" with Retry on failure. Once all history is loaded, show no
 "Beginning of conversation" label and reserve no empty header space. A filtered view must
@@ -1971,35 +1971,45 @@ passage only has to stay on screen, and the exact place returns when the drag en
 the reader can see that the new view still shows stays in view. If none does, the new view opens
 at its end. A switch is never taken for an older page arriving.
 
-Both apps scroll the conversation with SwiftUI's own tools wherever those meet the rules above,
-and add code only where they don't, each addition naming the gap it measured. Each message is its
-own row in a `LazyVStack`, as are day labels, the New divider and system rows, so the stack
+Each message is its own row, as are day labels, the New divider and system rows, so the list
 estimates and measures one message at a time and any message can be a landing, Reveal or reading
 target. The Load Older row and the empty state are never the reader's place. The 16-point
 clearance below the last row is part of the content, so following and Jump to Latest never add it
-again. Reveal's page-until-found step is shared in ToyBoxClient. A row the lazy stack hasn't built
-is placed by its ID, which builds it in the same write. Each rule is proven three ways: a shared
-test of its decision that fails without it, a count of writes at each app's scroll writer through
-the live push, flick, drag or reconnect it covers, and, for any claim about how it moves, frames
-or a recording, since a settled capture shows where it ended but not a bounce on the way.
+again. Reveal's page-until-found step is shared in ToyBoxClient. Each rule is proven three ways: a
+shared test of its decision that fails without it, a count of writes at each app's scroll writer
+through the live push, flick, drag or reconnect it covers, and, for any claim about how it moves,
+frames or a recording, since a settled capture shows where it ended but not a bounce on the way.
 
-`scrollPosition(id:)` alone doesn't meet those rules. Measured on the Mac with real rows and real
-trackpad events over history-demo, these are the gaps. On the phone, one placement model in
-ToyBoxClient covers each of them, fed by the scroll geometry and writing through `ScrollPosition`.
-The Mac covers them with its own follow, hold and resize code, sharing only the landing's target,
-Reveal's paging and the viewport's reading rules. Moving the Mac onto the phone's model opened
-gaps its own code doesn't have, like a Home key move snapping back to the end, and a resize drift
-nobody could explain, so each app keeps the code that measures right on it:
+**The phone's list.** On the phone, the conversation is a `UICollectionView` whose own layout
+stacks the rows from the bottom, each row a SwiftUI view hosted in a cell, so SwiftUI still draws
+every row, menu and popover. `LazyVStack` doesn't meet the rules above on the phone: its estimates
+kept opening channels blank, shaking or short on the Duo through every fix, and scrolling up
+through older pages stuttered 166 times over 50 ms where this list stuttered 3 times. The layout's
+state is one `TranscriptStack` in ToyBoxClient: the rows in order, each at its measured height or
+an estimate until it measures, and the reader's place, either the end or a row and how far the
+visible top sits below it. Every change of rows, heights, an older page or the width keeps that
+place in the same layout pass that causes it, so no frame shows a row moving the reader didn't
+move, and none of those changes writes the scroll. Following is the place being the end. It ends
+when the reader scrolls more than 48 points above the end and returns when they come back within
+it. Only opening, a send, Jump to Latest and Reveal write the offset, once each, from the stack's
+own row tops. The list keeps UIKit's own scroll edge effects and interactive keyboard dismissal.
+
+**The Mac's stack.** The Mac scrolls the conversation with SwiftUI's own tools wherever those meet
+the rules above, and adds code only where they don't, each addition naming the gap it measured.
+Its rows sit in a `LazyVStack`, and a row the lazy stack hasn't built is placed by its ID, which
+builds it in the same write. `scrollPosition(id:)` alone doesn't meet those rules. Measured with
+real rows and real trackpad events over history-demo, these are the gaps the Mac's own follow,
+hold and resize code covers. It shares the landing's target, Reveal's paging and the viewport's
+reading rules with the phone:
 
 | Behavior | Why SwiftUI falls short |
 | --- | --- |
 | Landing places its row. As the stack re-estimates the rows around it, the landing places it again on each layout change, 29 writes over 5 reconnects, so it is over the one-write budget | SwiftUI skips a seeded position whose row is already on the first screen, so a New divider 686 points down an 800-point window never moved. A row clamped at the end that grows needs a new place, from 1,566 to 1,750 points in its test, and ending the landing's writes once its row was built lost it. Tracking the top row with `scrollPosition(id:)` and `scrollTargetLayout()` took 50 writes over the same 5 reconnects and rested the row 94 points above its place on all 5 |
 | While reading, a row above that changes height leaves the first row starting in the viewport where it was | SwiftUI keeps the first *visible* row in place, which can start above the viewport, so a late image growing 190 points above moved the reader 70 |
 | An older page keeps the visible top message and its offset. The hold took 29 and 40 writes on the two pages measured, so it is over the one-write budget | The reader's row isn't built yet when the page arrives, so scrolling up from message 183 jumped to 81. Tracking the top row with `scrollPosition(id:)` and `scrollTargetLayout()` settled the same row within 0.1 points with no writes on both pages, but raised the conversation's body evaluations from 7.4 to 11.7 per 1,000 points scrolled across the phone drive |
-| On the phone, a page that arrives under a resting finger waits for it to lift | UIScrollView's pan sets the offset from where the drag began on its next touch, which undid a landing under the finger and showed the page's top |
 | After a width change, the reader's row returns to its place. On the Mac, the hold stands down during a live resize drag and puts the row back when the drag ends. A built row moves back natively. When the new width's estimates leave the reader past the end, a `scrollTo` only builds the row, and the hold then moves it natively at its real height, the way a reveal places its row, so SwiftUI has no target to put back over the reader's next scroll. Until the reader scrolls, the hold makes no correction of its own, and a later width change in that span puts the same row back again, so only a row above changing height can move it | A width change while reading moved the reader 118 points. One whose estimates put the reader past the end built nothing there, so the place was lost and the conversation showed its end. Dragging the window's edge lost the reader's row in 4 of 5 runs |
-| On the Mac, the moves go straight to the scroll view's clip, while the phone's model writes them through `ScrollPosition.scrollTo(y:)` | On macOS 27, SwiftUI keeps an offset written with `scrollTo(y:)` and puts it back on later layout passes until the reader scrolls. A 260-point narrowing moved the clip 72 points with no reader input, a row above growing 488 points left the clip where it was, so the reader's rows dropped 488, and a widen undid a later clip write. Without the clip writer, dragging the window's edge moved the reader's row 22.5 points |
-| While following, a window resize keeps the end at the bottom. On the Mac, the end is pinned whenever the container, the content or the clip's offset changes during a resize, and the pin's own scroll leaves nothing more to move. Mid-drag, the clip stayed within 0.5 points of the end in one of 2 drags and came within 66.5 points in the other, and it settled at the end in both. This pin writes on every change of the drag, 425 and 438 times, so it is over the one-write budget. On the phone, following through a fold or rotation places the end again on each layout change, 29 to 55 writes per posture change on the Duo, so it is over the budget too | SwiftUI's follow lands a frame or more later. During a drag, SwiftUI writes its own offset to the clip after resizing the content, so when the stack's estimate shrank and grew back it drew up to 5,226 points above the end in 4 of 5 runs. With `.defaultScrollAnchor(.bottom, for: .sizeChanges)` in place of the pin, the end was up to 412 points away mid-drag and rested 138 to 180 points short in 3 of 5 drags. On the Duo, the same anchor without the model's writes left 9 of 16 settled points away from the end, every unfolded landscape one 297 points past it with empty space under the last row |
+| The moves go straight to the scroll view's clip | On macOS 27, SwiftUI keeps an offset written with `scrollTo(y:)` and puts it back on later layout passes until the reader scrolls. A 260-point narrowing moved the clip 72 points with no reader input, a row above growing 488 points left the clip where it was, so the reader's rows dropped 488, and a widen undid a later clip write. Without the clip writer, dragging the window's edge moved the reader's row 22.5 points |
+| While following, a window resize keeps the end at the bottom. On the Mac, the end is pinned whenever the container, the content or the clip's offset changes during a resize, and the pin's own scroll leaves nothing more to move. Mid-drag, the clip stayed within 0.5 points of the end in one of 2 drags and came within 66.5 points in the other, and it settled at the end in both. This pin writes on every change of the drag, 425 and 438 times, so it is over the one-write budget | SwiftUI's follow lands a frame or more later. During a drag, SwiftUI writes its own offset to the clip after resizing the content, so when the stack's estimate shrank and grew back it drew up to 5,226 points above the end in 4 of 5 runs. With `.defaultScrollAnchor(.bottom, for: .sizeChanges)` in place of the pin, the end was up to 412 points away mid-drag and rested 138 to 180 points short in 3 of 5 drags |
 
 Long histories must stay as fast as short ones. Build rows incrementally: derive each message's
 audience, display text and reactions once, and when messages only append, rebuild from the last
