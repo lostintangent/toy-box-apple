@@ -12,6 +12,15 @@ public struct ProviderModel: Codable, Identifiable, Sendable {
     public struct ContextTier: Codable, Sendable {
         public var name: String
         public var tokenWindow: Int?
+
+        /// Edit Agent's word for it: its window, such as "200K" or "1M", or its name when the window
+        /// is unknown.
+        public var label: String {
+            tokenWindow.map {
+                $0.formatted(.number.notation(.compactName).precision(.fractionLength(0...2))
+                    .locale(Locale(identifier: "en_US")))
+            } ?? ModelConfiguration.reasoningLabel(name)
+        }
     }
 
     public var configuration: ModelConfiguration { .init(provider: provider, name: id) }
@@ -37,8 +46,7 @@ public struct ModelCatalog: Codable, Sendable {
     public var provider: String?
 }
 
-/// A model picker's rules, the same for a lead and an agent: the models it offers, the one it
-/// shows, and the default it opens on.
+/// A model picker's rules, the same for a lead and an agent.
 public struct ChannelModelSelection: Sendable {
     public let model: ModelConfiguration?
     private let catalog: ModelCatalog?
@@ -56,13 +64,10 @@ public struct ChannelModelSelection: Sendable {
     }
 
     public var isEnabled: Bool { !choices.isEmpty }
-
-    /// The chosen model, or until there's one, the default the picker opens on.
-    public var shown: ModelConfiguration? { model ?? defaultModel }
-    public var key: String { shown.map { "\($0.provider)/\($0.name)" } ?? "" }
+    public var key: String { model.map { "\($0.provider)/\($0.name)" } ?? "" }
 
     public var selected: ProviderModel? {
-        choices.first { $0.provider == shown?.provider && $0.id == shown?.name }
+        choices.first { $0.provider == model?.provider && $0.id == model?.name }
     }
 
     public var retainedModel: ModelConfiguration? {
@@ -78,13 +83,6 @@ public struct ChannelModelSelection: Sendable {
             return model?.provider == choice.provider && model?.name == choice.id ? model : choice.configuration
         }
         return model
-    }
-
-    /// The shown model with one option set, which chooses a shown default.
-    public func setting(option key: String, to value: String) -> ModelConfiguration? {
-        guard var next = shown else { return nil }
-        next.options[key] = .string(value)
-        return next
     }
 
     public var defaultModel: ModelConfiguration? {

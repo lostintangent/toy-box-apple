@@ -7,8 +7,7 @@ public struct MemberForm: Sendable {
     public let member: ChannelAgent?
     public var name: String
     public var role: String
-    /// The agent's own model. It's nil only until one is chosen, for a new agent or one an older
-    /// server saved without a model, which then sends none.
+    /// The agent's own model, nil only until the picker opens on the default.
     public var model: ModelConfiguration?
 
     /// Add Agent can open with a name already typed, like one mentioned with `@`.

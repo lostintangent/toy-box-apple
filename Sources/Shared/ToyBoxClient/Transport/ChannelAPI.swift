@@ -273,13 +273,6 @@ public struct ChannelAPI: Sendable {
         try await get(channelPath(channelId) + ["members", agentId, "models"])
     }
 
-    /// The catalog a model picker reads: an existing agent's own, limited to its provider, or the
-    /// global one for a lead or a new agent.
-    public func models(for member: (channelId: String, agentId: String)?) async throws -> ModelCatalog {
-        guard let member else { return try await models() }
-        return try await memberModels(channelId: member.channelId, agentId: member.agentId)
-    }
-
     public func history(channelId: String, before: Int) async throws -> ChannelHistoryPage {
         guard before > 0 else { throw ChannelAPIError.invalidMessage("History requires a positive sequence.") }
         return try await get(channelPath(channelId) + ["messages"],

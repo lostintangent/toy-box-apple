@@ -51,10 +51,5 @@ struct ManagementFormTests {
         form.role = " Builds "
         let body = try await sentBody { _ = try await form.submit(to: $0, channelId: "test") }
         #expect(body == .object(["model": .object(["provider": .string("claude"), "name": .string("sonnet")])]))
-        // An agent an older server saved without a model sends none until one is chosen.
-        var older = MemberForm(ChannelAgent(id: "ada", name: "Ada"))
-        older.name = "Ida"
-        let renamed = try await sentBody { _ = try await older.submit(to: $0, channelId: "test") }
-        #expect(renamed == .object(["name": .string("Ida")]))
     }
 }

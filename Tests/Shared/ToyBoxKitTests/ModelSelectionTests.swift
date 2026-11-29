@@ -93,33 +93,21 @@ struct ModelSelectionTests {
         #expect(ChannelModelSelection(model: nil, catalog: catalog).defaultModel == nil)
     }
 
-    @Test func thePickerShowsTheDefaultUntilAModelIsChosenAndNeverReplacesOne() {
-        let catalog = catalog()
-        let opening = ChannelModelSelection(model: nil, catalog: catalog)
-        #expect(opening.shown == catalog.defaultModel)
-        #expect(opening.key == "copilot/first")
-        #expect(opening.selected?.id == "first")
-        #expect(opening.setting(option: "reasoningEffort", to: "high")
-                == .init(provider: "copilot", name: "first", options: ["reasoningEffort": .string("high")]))
-        let none = ChannelModelSelection(model: nil, catalog: catalog, provider: "incompatible")
-        #expect(none.shown == nil && none.key == "" && none.setting(option: "reasoningEffort", to: "high") == nil)
-        let unavailable = ModelConfiguration(provider: "copilot", name: "unavailable")
-        let existing = ChannelModelSelection(model: unavailable, catalog: catalog)
-        #expect(existing.defaultModel == nil && existing.shown == unavailable && existing.retainedModel == unavailable)
-    }
-
-    @Test func aModelIsNamedAsThePickerNamesItOrByItsIDs() {
-        let catalog = ModelCatalog(models: [
-            .init(id: "claude-opus-5.5", name: "Claude Opus 5.5", provider: "copilot", providerName: "GitHub Copilot"),
-            .init(id: "gpt-5.5", name: "GPT-5.5", provider: "codex"),
-        ])
-        #expect(ModelConfiguration(provider: "copilot", name: "claude-opus-5.5").label(in: catalog)
-                == "Claude Opus 5.5 · GitHub Copilot")
-        #expect(catalog.models[0].label == "Claude Opus 5.5 · GitHub Copilot")
-        #expect(ModelConfiguration(provider: "codex", name: "gpt-5.5").label(in: catalog) == "GPT-5.5 · codex")
-        #expect(ModelConfiguration(provider: "codex", name: "retired").label(in: catalog) == "retired · codex")
-        #expect(ModelConfiguration(provider: "copilot", name: "claude-opus-5.5").label(in: nil)
-                == "claude-opus-5.5 · copilot")
+    @Test func aModelIsNamedAsThePickerNamesItOrByItsIDs() throws {
+        let models = try JSONDecoder().decode([ProviderModel].self, from: Data(#"""
+            [{"id":"claude-opus-5.5","name":"Claude Opus 5.5","provider":"copilot","providerName":"GitHub Copilot",
+              "supportedContextTiers":[{"name":"default","tokenWindow":200000},
+                                       {"name":"long_context","tokenWindow":1000000},{"name":"extended"}]}]
+            """#.utf8))
+        func model(_ options: [String: JSONValue]) -> ModelConfiguration {
+            .init(provider: "copilot", name: "claude-opus-5.5", options: options)
+        }
+        #expect(model([:]).label(in: models) == "Claude Opus 5.5 · GitHub Copilot")
+        #expect(model([:]).label(in: []) == "claude-opus-5.5 · copilot")
+        #expect(model(["reasoningEffort": .string("high"), "contextTier": .string("long_context")])
+                .optionsLabel(in: models) == "High reasoning · 1M context")
+        #expect(model(["contextTier": .string("extended")]).optionsLabel(in: models) == "Extended")
+        #expect(model([:]).optionsLabel(in: models) == nil)
     }
 
     private func catalog() -> ModelCatalog {

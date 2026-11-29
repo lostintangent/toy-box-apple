@@ -47,7 +47,7 @@ struct ManagementTests {
         func inkExtent(status: String) throws -> Int {
             let about = OverviewAgentAbout(agent: .init(id: "pixel", name: "Pixel"), isLead: false, model: nil,
                                            status: .init(state: "waiting", text: status), isAvailable: true,
-                                           api: try ChannelAPI(serverURL: "https://fixture.example"), channelId: "test")
+                                           api: try ChannelAPI(serverURL: "https://fixture.example"))
                 .background(Color.white)
                 .environment(\.colorScheme, .light)
             let renderer = ImageRenderer(content: about)

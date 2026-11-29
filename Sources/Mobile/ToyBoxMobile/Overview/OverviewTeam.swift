@@ -184,9 +184,8 @@ struct OverviewAgentAbout: View {
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric(relativeTo: .body) private var roleHeight = 210
     @ViewState private var fittedHeight: CGFloat = 0
-    /// The catalog Edit Agent's picker reads, which names the model. Nil while it loads or if it fails.
-    @ViewState private var models: ModelCatalog?
-    @ViewState private var isLoadingModels = true
+    /// The server's models, which name the model, or nil while they load.
+    @ViewState private var models: [ProviderModel]?
 
     private var agent: ChannelAgent { ChannelAgent(id: agentID, in: store.roster) }
     private var isLead: Bool { agentID == store.roster.first?.id }
@@ -206,9 +205,8 @@ struct OverviewAgentAbout: View {
             ]))
         }
         if let model {
-            facts.append(Fact(key: "Model", lines: [isLoadingModels ? "Loading" : model.label(in: models)]
-                + (model.reasoningLabel.map { ["\($0) reasoning"] } ?? []),
-                selectable: true, isLoading: isLoadingModels))
+            let lines = models.map { [model.label(in: $0)] + [model.optionsLabel(in: $0)].compactMap(\.self) }
+            facts.append(Fact(key: "Model", lines: lines ?? ["Loading"], selectable: true, isLoading: lines == nil))
         }
         return facts
     }
@@ -247,13 +245,7 @@ struct OverviewAgentAbout: View {
             }
         }
         .presentationCompactAdaptation(.sheet)
-        // A model that appears or moves to another provider is named from that provider's catalog.
-        .task(id: model?.provider) {
-            guard model != nil else { return }
-            isLoadingModels = true
-            models = try? await store.api.models(for: isLead ? nil : (store.id, agentID))
-            isLoadingModels = false
-        }
+        .task { models = (try? await store.api.models())?.models ?? [] }
     }
 
     /// The popover bounds a long role and keeps UIKit's popover width. The sheet and accessibility

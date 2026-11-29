@@ -127,7 +127,7 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
             if let retainedModel = selectionPolicy.retainedModel {
                 Text(error == nil ? "\(retainedModel.name) (current, unavailable)" : "\(retainedModel.name) (current)")
                     .tag("\(retainedModel.provider)/\(retainedModel.name)")
-            } else if selectionPolicy.shown == nil {
+            } else if model == nil {
                 Text("Choose a Model").tag("")
             }
             ForEach(selectionPolicy.choices, id: \.selfKey) { choice in
@@ -143,7 +143,7 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
             return resolvedValue ?? ""
         }
         return Binding(get: displayedValue, set: { value in
-            if value != displayedValue(), let next = selectionPolicy.setting(option: key, to: value) { model = next }
+            if value != displayedValue() { model?.options[key] = .string(value) }
         })
     }
 
@@ -166,14 +166,18 @@ public struct ModelSelectionFields<ExtraRows: View>: View {
         let carried = initialModel != nil ? nil : model
         if carried != nil { model = nil }
         do {
-            let result = try await api.models(for: memberScope)
+            let result: ModelCatalog
+            if let memberScope {
+                result = try await api.memberModels(channelId: memberScope.channelId,
+                                                    agentId: memberScope.agentId)
+            } else {
+                result = try await api.models()
+            }
             catalog = result
             if let carried, ChannelModelSelection(model: carried, catalog: result, provider: provider).selected != nil {
                 model = carried
             }
-            // A new channel or agent opens on the default and sends it. An agent an older server
-            // saved without a model only shows its default, so Save sends a model once you pick one.
-            if memberScope == nil, let defaultModel = selectionPolicy.defaultModel {
+            if let defaultModel = selectionPolicy.defaultModel {
                 model = defaultModel
             }
         } catch {
@@ -216,13 +220,7 @@ struct ModelOptionChoice: Equatable, Identifiable {
     }
 
     static func context(_ tiers: [ProviderModel.ContextTier], current: String?) -> [Self] {
-        retaining(current, in: tiers.map { tier in
-            let label = tier.tokenWindow.map {
-                $0.formatted(.number.notation(.compactName).precision(.fractionLength(0...2))
-                    .locale(Locale(identifier: "en_US")))
-            } ?? ModelConfiguration.reasoningLabel(tier.name)
-            return .init(id: tier.name, label: label)
-        })
+        retaining(current, in: tiers.map { .init(id: $0.name, label: $0.label) })
     }
 
     private static func retaining(_ current: String?, in choices: [Self]) -> [Self] {
