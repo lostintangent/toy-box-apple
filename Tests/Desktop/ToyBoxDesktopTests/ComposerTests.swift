@@ -469,10 +469,8 @@ struct ComposerTests {
     }
 
     @Test func bookmarksListTakesFocusAndOpensOrRemovesTheHighlightedRowFromTheKeyboard() async throws {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [NoContentProtocol.self]
-        let api = try ChannelAPI(serverURL: "http://bookmarks.test", session: URLSession(configuration: configuration))
-        let store = ChannelStore(id: "test", api: api)
+        let transport = MockTransport { _, _ in MockResponse(status: 204) }
+        let store = ChannelStore(id: "test", api: try transport.api())
         let channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
                               updatedAt: "2026-10-24T00:00:00Z")
         let messages = (1...3).map { sequence in
@@ -978,19 +976,6 @@ struct ComposerTests {
 private final class BookmarksKeyWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var canBecomeKey: Bool { true }
-}
-
-/// A server that accepts every write with 204 No Content.
-private final class NoContentProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        guard let url = request.url,
-              let response = HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil) else { return }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
 }
 
 /// The draft a test window shows, which changes like the selected channel.
