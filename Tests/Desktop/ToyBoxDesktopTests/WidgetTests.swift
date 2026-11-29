@@ -5,21 +5,22 @@ import Observation
 import Synchronization
 import Testing
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 @Suite struct WidgetTests {
     @Test @MainActor func identicalCatalogPollsSignalTheUnchangedWidgetHeartbeatAfterThirtyMinutes() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tbm-widget-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [WidgetPollingProtocol.self]
-        let session = URLSession(configuration: configuration)
-        defer { session.invalidateAndCancel() }
+        let mock = MockTransport { _, _ in
+            try .json(ChannelCatalog(lead: .init(
+                name: "Lead", role: "Coordinates", avatar: .init(mark: "M4 12L12 4L20 12", color: "#327785"))))
+        }
         let start = Date(timeIntervalSince1970: 1793086200)
         var now = start
         let publisher = WidgetSnapshotPublisher(enabled: true, directory: directory, reload: {})
-        let server = "http://widget-poll.test"
-        let catalog = ChannelCatalogStore(api: try ChannelAPI(serverURL: server, session: session))
+        let server = mock.address()
+        let catalog = ChannelCatalogStore(api: try mock.api())
         let file = directory.appendingPathComponent(NeedsYouSnapshot.fileName)
         func read() throws -> NeedsYouSnapshot {
             try JSONDecoder().decode(NeedsYouSnapshot.self, from: Data(contentsOf: file))
@@ -48,6 +49,7 @@ import Testing
         #expect(refreshed.requests == first.requests)
         #expect(refreshed.updatedAt == now)
         #expect(!refreshed.isStale(at: now))
+        #expect(mock.requests.map(\.url?.path) == ["/api/v1/channels", "/api/v1/channels"])
     }
 
     @Test @MainActor func unchangedWritesCoalesceButOfflinePollsNeverAdvanceTheLastSuccess() throws {
@@ -82,25 +84,6 @@ import Testing
         let reply = try #require(link.replyURL)
         #expect(WidgetActionLink(url: reply) == .reply(link))
         #expect(WidgetActionLink(url: url) == .open(link))
-    }
-
-    private final class WidgetPollingProtocol: URLProtocol, @unchecked Sendable {
-        override class func canInit(with request: URLRequest) -> Bool { true }
-        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-        override func startLoading() {
-            do {
-                let url = try #require(request.url)
-                #expect(url.path == "/api/v1/channels")
-                let catalog = ChannelCatalog(lead: .init(
-                    name: "Lead", role: "Coordinates", avatar: .init(mark: "M4 12L12 4L20 12", color: "#327785")))
-                let response = try #require(HTTPURLResponse(
-                    url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]))
-                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-                client?.urlProtocol(self, didLoad: try JSONEncoder().encode(catalog))
-                client?.urlProtocolDidFinishLoading(self)
-            } catch { client?.urlProtocol(self, didFailWithError: error) }
-        }
-        override func stopLoading() {}
     }
 
     @Test func onlyExactUnparameterizedControlRoutesAreAccepted() throws {
