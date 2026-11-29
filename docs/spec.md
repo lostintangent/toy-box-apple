@@ -1897,10 +1897,9 @@ makes during it counts. A retry, an acknowledgment or a new measurement never mo
 again, and nothing corrects a placement: no asking again until geometry agrees, no retries, no
 timers and no waiting for layout to go quiet. A layout change is one pass, however many rows
 measure in it, so a rule that places again on layout changes writes once per pass, never once per
-row. The one check at rest is for a screen that shows nothing to read: when scrolling stops with no
-row in view, or with empty space below the last row, the conversation places its target once by
-its ID, which builds it. The target is the landing's or reveal's row, the reader's row, or the end.
-Coming to rest on a screen that shows rows correctly never moves anything. A write never assumes it applied. The reader's
+row. A landing always makes its write, by its row's ID or the end's, even when the scroll already
+looks like it's there, because a position read from estimated heights can rest where no row is
+built, and only a write by ID builds it. A write never assumes it applied. The reader's
 own touch wins. A scroll or a chosen target takes control at once, and nothing automatic, like a
 late landing or a delayed momentum report, pulls them back.
 
