@@ -202,6 +202,11 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
         TranscriptListTrace.log("apply n \(rows.count)\(usingReloadData ? " reload" : "")")
         layout.willApply(rows, usingReloadData: usingReloadData)
         if usingReloadData {
+            // A different view is a new list, so the old offset goes with it. Left past the new
+            // content's end, UIKit would animate it back while the layout lands.
+            collectionView.isWriting = true
+            collectionView.contentOffset.y = -collectionView.adjustedContentInset.top
+            collectionView.isWriting = false
             dataSource.applySnapshotUsingReloadData(snapshot)
         } else {
             dataSource.apply(snapshot, animatingDifferences: false)
