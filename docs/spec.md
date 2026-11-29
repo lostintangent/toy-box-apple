@@ -2791,9 +2791,12 @@ adapts it to a sheet sized to its content, with the drag indicator and a close b
 and large detents instead. The sheet fills its width, never bounds the role and scrolls as one.
 Below the header ("Name" over "Lead · @handle" or "@handle"), a trailing-keyed grid shows Status,
 Wake command, Checks again (the time alone today, otherwise the abbreviated date and time) and
-Model: "name · provider", selectable, then "[effort] reasoning" in secondary with Edit Agent's
-labels. At accessibility sizes the header stacks, the role is unbounded,
-each key sits above its value, and the popover takes the system's width and scrolls as one.
+Model: the model and provider names exactly as Edit Agent's picker shows them, such as "Claude
+Opus 5.5 · GitHub Copilot", selectable, then "[effort] reasoning" in secondary with Edit Agent's
+labels. The names come from the same catalog the picker reads, so the value is a small spinner
+while it loads and the raw IDs if it fails. At accessibility sizes the header stacks, the role
+is unbounded, each key sits above its value, and the popover takes the system's width and
+scrolls as one.
 VoiceOver reads the header as "Name, Lead, @handle" and each fact as one element. It updates live
 and never shows private session contents.
 
