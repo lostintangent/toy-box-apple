@@ -51,13 +51,13 @@ struct NetworkReturnTests {
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: patient,
                                           networkPath: .init { network.stream })
         network.continuation.yield(wifi)
-        catalog.startPolling()
+        catalog.connect()
         let store = catalog.channel(id: "test")
         let idle = catalog.channel(id: "idle")
         store.connect()
         defer {
             store.disconnect()
-            catalog.stopPolling()
+            catalog.disconnect()
         }
         try await eventually { store.phase.message == unavailable }
         try await eventually(observing: mock) {
@@ -100,7 +100,7 @@ struct NetworkReturnTests {
                                           reconnectPolicy: .init(initialDelay: 600, maximumDelay: 600),
                                           networkPath: .init { network.stream })
         network.continuation.yield(wifi)
-        catalog.startPolling()
+        catalog.connect()
         let live = catalog.channel(id: "test")
         let stuck = catalog.channel(id: "stuck")
         live.connect()
@@ -108,7 +108,7 @@ struct NetworkReturnTests {
         defer {
             live.disconnect()
             stuck.disconnect()
-            catalog.stopPolling()
+            catalog.disconnect()
         }
         try await eventually { live.phase.isConnected && catalog.phase == .connected }
         try await eventually(observing: mock) { requests(mock, "/api/v1/channels/stuck") == 1 }

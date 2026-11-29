@@ -287,7 +287,7 @@ struct TranscriptTests {
 
     @Test func workingNowListsWorkingAgentsThenWaitingOnesAndLeavesIdleOnesOut() {
         let roster = ["lead", "ada", "finch", "moss", "wren", "gone"].map { ChannelAgent(id: $0, name: $0.capitalized) }
-        let presence: [String: ChannelAgentPresence] = [
+        let presence: [String: ChannelAgent.Status] = [
             "lead": .init(state: "waiting", text: "Moss's review"),
             "ada": .init(state: "working", text: "Compiling"),
             "finch": .init(state: "idle"),

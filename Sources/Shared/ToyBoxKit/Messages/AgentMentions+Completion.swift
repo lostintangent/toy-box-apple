@@ -49,9 +49,7 @@ extension AgentMentions {
                 items.append(.init(id: "everyone", name: "Everyone", detail: "Notify everyone in the channel",
                                    handle: "@everyone", kind: .everyone))
             }
-            for agent in Array(agents.prefix(1)) + agents.dropFirst().sorted(by: {
-                $0.name.localizedStandardCompare($1.name) == .orderedAscending
-            }) where agent.deleted != true && agent.matches(mentionQuery: query) {
+            for agent in agents.teamOrder where agent.deleted != true && agent.matches(mentionQuery: query) {
                 items.append(.init(id: agent.id, name: agent.name, detail: agent.role ?? "Onboarding",
                                    handle: "@\(agent.handle)",
                                    kind: agent.id == agents.first?.id ? .lead(agent) : .member(agent)))

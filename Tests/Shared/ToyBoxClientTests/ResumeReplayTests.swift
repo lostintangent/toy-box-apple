@@ -17,7 +17,6 @@ struct ResumeReplayTests {
                 ("state", { _ = store.state }),
                 ("details", { _ = store.details }),
                 ("roster", { _ = store.roster }),
-                ("agentStatuses", { _ = store.agentStatuses }),
                 ("presence", { _ = store.presence }),
                 ("messages", { _ = store.messages }),
                 ("request", { _ = store.request }),
@@ -30,7 +29,7 @@ struct ResumeReplayTests {
             for (name, read) in reads { track(name, read) }
         }
 
-        static let everySlice = ["state", "details", "roster", "agentStatuses", "presence", "messages", "request",
+        static let everySlice = ["state", "details", "roster", "presence", "messages", "request",
                                  "requestSequence", "tasks", "artifacts", "artifactShares", "routines"]
 
         private func track(_ name: String, _ read: @escaping @MainActor @Sendable () -> Void) {
@@ -66,7 +65,8 @@ struct ResumeReplayTests {
         let routine = ChannelRoutine(id: "r1", title: "Daily", schedule: "0 9 * * *", prompt: "Summarize")
         events += [
             .init(type: "message", revision: 202, message: request),
-            .init(type: "status", revision: 203, agentId: "ana", status: .init(state: "working", text: "Reading")),
+            .init(type: "status", revision: 203, agentId: "ana",
+                  status: .init(state: "working", text: "Reading", lookingAt: 202)),
             .init(type: "tasks", revision: 204, tasks: [.init(id: "t1", title: "Ship")]),
             .init(type: "message", revision: 205,
                   message: system(205, .init(type: "member_joined", member: .init(id: "bo", name: "Bo")))),
@@ -132,7 +132,7 @@ struct ResumeReplayTests {
         #expect(store.state?.revision == 208)
         #expect(store.messages.map(\.sequence) == Array(1...202) + Array(205...208))
         #expect(store.requestSequence == 202 && store.request?.id == "m202")
-        #expect(store.agentStatuses["ana"]?.text == "Reading")
+        #expect(store.statusReactions == [202: [.init(agentId: "ana", reaction: "looking")]])
         #expect(store.presence["ana"] == .init(state: "working", text: "Reading"))
         #expect(store.tasks.map(\.id) == ["t1"])
         #expect(store.roster.map(\.id) == ["test", "ana", "bo"])

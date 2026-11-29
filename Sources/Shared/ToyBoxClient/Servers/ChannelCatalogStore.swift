@@ -110,7 +110,7 @@ public final class ChannelCatalogStore {
         }
     }
     @ObservationIgnored private var joiners: [CheckedContinuation<Void, Never>] = []
-    /// Whether the catalog's stream is open or retrying, from `startPolling()` until `stopPolling()`.
+    /// Whether the catalog's stream is open or retrying, from `connect()` until `disconnect()`.
     /// Internal and unobserved, so tests can check a stop.
     var isStreaming: Bool { stream != nil }
 
@@ -211,8 +211,8 @@ public final class ChannelCatalogStore {
     }
 
     /// Opens the catalog's stream at once and keeps it open, reconnecting after a backoff, until
-    /// `stopPolling()`.
-    public func startPolling() {
+    /// `disconnect()`.
+    public func connect() {
         guard stream == nil else { return }
         failingSince = nil
         watchNetworkPath()
@@ -336,7 +336,7 @@ public final class ChannelCatalogStore {
     }
 
     /// Closes the stream and stops retrying. A refresh waiting on it returns.
-    public func stopPolling() {
+    public func disconnect() {
         streamGeneration = UUID()
         stream?.cancel()
         stream = nil

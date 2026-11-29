@@ -16,7 +16,7 @@ package struct ChannelOverviewFilter {
     }
 
     /// Keeps exactly the agents whose row shows the working cue, so the filter and the pulse never disagree.
-    package static func keepsWorkingAgent(presence: ChannelAgentPresence?, isAvailable: Bool) -> Bool {
+    package static func keepsWorkingAgent(presence: ChannelAgent.Status?, isAvailable: Bool) -> Bool {
         ChannelAgent.StatusLine(presence: presence, isAvailable: isAvailable).cue == .working
     }
 

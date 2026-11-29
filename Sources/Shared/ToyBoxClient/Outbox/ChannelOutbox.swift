@@ -12,7 +12,7 @@ public final class ChannelOutbox {
         /// Reused by every attempt, so the server never posts it twice.
         public let id: UUID
         /// The normalized server URL it goes to.
-        public internal(set) var server: String
+        public let server: String
         public let channelID: String
         public let text: String
         public let attachments: [ChannelAttachment]

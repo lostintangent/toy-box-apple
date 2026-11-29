@@ -1,7 +1,6 @@
-import ToyBoxKit
 import Foundation
 import Testing
-import ToyBoxUI
+import ToyBoxKit
 
 @Suite("Transcript items")
 struct TranscriptItemTests {
@@ -21,12 +20,11 @@ struct TranscriptItemTests {
         #expect(items.map(\.order) == [0, 1, 2, 3])
         #expect(items.map(\.sequence) == [1, 2, 3, 4])
         #expect(items.map(\.spacing) == [0, TranscriptSpacing.run, TranscriptSpacing.entry, TranscriptSpacing.divider])
-        guard case .agent(_, _, let firstStarts) = items[1].content,
-              case .agent(_, _, let secondStarts) = items[2].content else {
+        guard case .agent(_, let first) = items[1].content, case .agent(_, let second) = items[2].content else {
             Issue.record("Lead's run should become two agent entries.")
             return
         }
-        #expect(firstStarts && !secondStarts)
+        #expect(first.startsRun && !second.startsRun)
         // A run's divider is drawn once, above its first entry.
         #expect(items[2].divider == nil)
         #expect(items[3].divider?.unread == true)

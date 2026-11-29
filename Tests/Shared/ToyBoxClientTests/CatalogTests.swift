@@ -80,8 +80,8 @@ struct CatalogTests {
         let catalog = ChannelCatalogStore(api: try mock.api())
         let opened = catalog.channel(id: "test")
         _ = try opened.apply(.init(type: "snapshot", state: state))
-        let idle: [String: ChannelAgentPresence] = ["test": .init(state: "idle"), "member": .init(state: "idle")]
-        let working: [String: ChannelAgentPresence] = [
+        let idle: [String: ChannelAgent.Status] = ["test": .init(state: "idle"), "member": .init(state: "idle")]
+        let working: [String: ChannelAgent.Status] = [
             "test": .init(state: "working"), "member": .init(state: "working", text: "Reading"),
         ]
         #expect(opened.presence == idle)
@@ -106,8 +106,8 @@ struct CatalogTests {
     @Test @MainActor func theStreamOpensWithTheCatalogAndAppliesEachChange() async throws {
         let mock = MockTransport(catalogOnly: true) { _, _ in try .catalogStream(Self.served) }
         let catalog = ChannelCatalogStore(api: try mock.api())
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually { catalog.state == Self.served }
         #expect(catalog.phase == .connected)
         let request = try #require(mock.requests.first)
@@ -144,8 +144,8 @@ struct CatalogTests {
         var clock = Date(timeIntervalSince1970: 1_000_000)
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 60, grace: 0),
                                           now: { clock })
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
         await catalog.refresh()
         #expect(catalog.lastRefreshedAt == nil, "A keepalive before the catalog says nothing about it")
@@ -175,8 +175,8 @@ struct CatalogTests {
     @Test @MainActor func aStreamThatDropsReconnectsWithoutReportingIt() async throws {
         let mock = MockTransport(catalogOnly: true) { _, _ in try .catalogStream(Self.served) }
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 0.01, grace: 60))
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually(observing: mock) { catalog.phase == .connected && mock.pendingResponseCount == 1 }
         let refreshedAt = catalog.lastRefreshedAt
         let announced = await announcements(in: catalog) {
@@ -198,8 +198,8 @@ struct CatalogTests {
         var clock = Date(timeIntervalSince1970: 1_000_000)
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 0.01, grace: 3),
                                           now: { clock })
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         if everDelivered {
             try await eventually(observing: mock) { catalog.isLoaded && mock.pendingResponseCount == 1 }
             #expect(mock.finishPendingResponses() == 1)
@@ -219,8 +219,8 @@ struct CatalogTests {
         var clock = Date(timeIntervalSince1970: 1_000_000)
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 0.01, grace: 3),
                                           now: { clock })
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually(observing: mock) { catalog.isLoaded && mock.pendingResponseCount == 1 }
         #expect(mock.finishPendingResponses() == 1)
         let refreshedAt = catalog.lastRefreshedAt
@@ -241,17 +241,17 @@ struct CatalogTests {
         var clock = Date(timeIntervalSince1970: 1_000_000)
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 0.01, grace: 3),
                                           now: { clock })
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
         #expect(mock.finishPendingResponses() == 1)
         try await eventually(observing: mock) { mock.requests.count == 2 && mock.pendingResponseCount == 1 }
         // Away, as when the phone is in the background.
-        catalog.stopPolling()
+        catalog.disconnect()
         try await eventually(observing: mock) { mock.pendingResponseCount == 0 }
         clock += 4
 
-        catalog.startPolling()
+        catalog.connect()
         try await eventually(observing: mock) { mock.requests.count == 3 && mock.pendingResponseCount == 1 }
         #expect(mock.finishPendingResponses() == 1)
         try await eventually(observing: mock) { mock.requests.count == 4 && mock.pendingResponseCount == 1 }
@@ -268,9 +268,9 @@ struct CatalogTests {
             streaming && count == 1 ? try .catalogStream(Self.served) : Self.unavailable()
         }
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 60, grace: 60))
-        defer { catalog.stopPolling() }
+        defer { catalog.disconnect() }
         if streaming {
-            catalog.startPolling()
+            catalog.connect()
             try await eventually { catalog.phase == .connected }
         }
         await catalog.refresh()
@@ -287,8 +287,8 @@ struct CatalogTests {
         renamed.channels[0].name = "Renamed"
         let mock = MockTransport(catalogOnly: true) { _, count in count == 1 ? try .catalogStream(Self.served) : .catalogStream() }
         let catalog = ChannelCatalogStore(api: try mock.api(), reconnectPolicy: .init(initialDelay: 60, grace: 60))
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually(observing: mock) { catalog.state == Self.served && mock.pendingResponseCount == 1 }
 
         let first = Task { await catalog.refresh() }
@@ -325,8 +325,8 @@ struct CatalogTests {
         let catalog = ChannelCatalogStore(api: try mock.api(),
                                           reconnectPolicy: .init(initialDelay: 600, maximumDelay: 600, grace: 0),
                                           now: { clock })
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually { catalog.phase.failure != nil }
         catalog.setActive(false)
         catalog.setActive(true)
@@ -344,13 +344,13 @@ struct CatalogTests {
     @Test @MainActor func stoppingClosesTheStreamAndReturnsAWaitingRefresh() async throws {
         let mock = MockTransport { _, _ in .catalogStream() }
         let catalog = ChannelCatalogStore(api: try mock.api())
-        catalog.startPolling()
+        catalog.connect()
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
         let refresh = Task { await catalog.refresh() }
         try await eventually(observing: mock) {
             catalog.isRequested && mock.requests.count == 2 && mock.pendingResponseCount == 1
         }
-        catalog.stopPolling()
+        catalog.disconnect()
         await refresh.value
         #expect(!catalog.isStreaming)
         #expect(!catalog.isFetching)

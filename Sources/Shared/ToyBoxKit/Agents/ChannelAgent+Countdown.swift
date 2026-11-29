@@ -18,7 +18,7 @@ extension ChannelAgent {
             spoken = "checks again in " + duration.formatted(.units(allowed: units, width: .wide).locale(locale))
         }
 
-        package static func wake(for presence: ChannelAgentPresence?, isAvailable: Bool) -> Date? {
+        package static func wake(for presence: ChannelAgent.Status?, isAvailable: Bool) -> Date? {
             guard isAvailable, let presence, presence.state == "waiting", let raw = presence.wakeAt else { return nil }
             return (try? Date(raw, strategy: .iso8601))
         }

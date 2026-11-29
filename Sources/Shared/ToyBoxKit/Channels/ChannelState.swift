@@ -3,7 +3,7 @@ import Foundation
 public struct ChannelState: Codable, Equatable, Sendable {
     public var revision: Int
     public var channel: Channel
-    public var lead: ChannelLead
+    public var lead: ChannelAgent
     public var members: [ChannelAgent]
     public var messages: [ChannelMessage]
     public var request: ChannelMessage?
@@ -14,7 +14,7 @@ public struct ChannelState: Codable, Equatable, Sendable {
 
     public var agents: [ChannelAgent] { [lead] + members }
 
-    public init(revision: Int, channel: Channel, lead: ChannelLead,
+    public init(revision: Int, channel: Channel, lead: ChannelAgent,
                 members: [ChannelAgent] = [], messages: [ChannelMessage] = [],
                 request: ChannelMessage? = nil, artifacts: [ChannelArtifact] = [],
                 routines: [ChannelRoutine] = [], bookmarks: [Int] = []) {

@@ -106,5 +106,3 @@ extension ChannelAgent {
         return normalized.isEmpty || [handle, name].contains { $0.lowercased().contains(normalized) }
     }
 }
-
-public typealias ChannelLead = ChannelAgent

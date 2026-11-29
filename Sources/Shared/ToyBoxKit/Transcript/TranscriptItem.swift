@@ -1,4 +1,3 @@
-import ToyBoxKit
 import CoreGraphics
 
 /// One lazy stack child: a user message, one entry of an agent run, or a system group. Splitting
@@ -6,7 +5,7 @@ import CoreGraphics
 public struct TranscriptItem: Equatable, Identifiable, Sendable {
     public enum Content: Equatable, Sendable {
         case user(ChannelMessage)
-        case agent(agentId: String, entry: AgentRunEntry, startsRow: Bool)
+        case agent(agentId: String, entry: AgentRunEntry)
         case system([ChannelMessage])
     }
 
@@ -21,7 +20,7 @@ public struct TranscriptItem: Equatable, Identifiable, Sendable {
     public var messages: [ChannelMessage] {
         switch content {
         case .user(let message): [message]
-        case .agent(_, let entry, _): [entry.message]
+        case .agent(_, let entry): [entry.message]
         case .system(let messages): messages
         }
     }
@@ -48,7 +47,7 @@ public struct TranscriptItem: Equatable, Identifiable, Sendable {
             case .agent(let agentId, let entries):
                 for (index, entry) in entries.enumerated() {
                     items.append(.init(id: entry.message.id,
-                                       content: .agent(agentId: agentId, entry: entry, startsRow: index == 0),
+                                       content: .agent(agentId: agentId, entry: entry),
                                        divider: index == 0 ? row.divider : nil,
                                        spacing: index == 0 ? rowGap : TranscriptSpacing.entry, order: items.count))
                 }

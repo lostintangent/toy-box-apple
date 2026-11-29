@@ -1,3 +1,4 @@
+import ToyBoxKit
 import Foundation
 import Observation
 
@@ -86,7 +87,7 @@ public final class ChannelServers {
         for catalog in catalogs {
             onRemove?(catalog)
             catalog.servers = nil
-            catalog.stopPolling()
+            catalog.disconnect()
             catalog.outbox = nil
             connections.disconnectAll(in: catalog)
         }
@@ -142,7 +143,7 @@ public final class ChannelServers {
 
     private func follow(_ catalog: ChannelCatalogStore) {
         catalog.setActive(isActive)
-        if isActive || streamsInBackground { catalog.startPolling() } else { catalog.stopPolling() }
+        if isActive || streamsInBackground { catalog.connect() } else { catalog.disconnect() }
     }
 
     private func save() {

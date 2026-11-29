@@ -98,7 +98,7 @@ public final class ManagementPresenter {
     public func present(_ flow: ManagementFlow) { self.flow = flow }
 
     /// Selects a channel New Channel created on the server at `server`.
-    public func didCreate(_ channel: Channel, on server: String) {
+    private func didCreate(_ channel: Channel, on server: String) {
         createdChannel = (channel, ChannelTarget(serverURL: server, channelID: channel.id), UUID())
         flow = nil
     }

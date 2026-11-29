@@ -11,7 +11,7 @@ struct ChannelReactionTests {
         var finch = finch
         ada.status = .init(state: "working", text: "Reviewing", lookingAt: 12, workingOn: 14)
         finch.status = .init(state: "working", text: "Building", lookingAt: 14, workingOn: 14)
-        let presence: [String: ChannelAgentPresence] = ["ada": .init(state: "working"), "finch": .init(state: "working")]
+        let presence: [String: ChannelAgent.Status] = ["ada": .init(state: "working"), "finch": .init(state: "working")]
         let reactions = [ada, finch].statusReactions(presence: presence)
         #expect(reactions[12]?.map(\.agentId) == ["ada"])
         #expect(reactions[14]?.map { "\($0.agentId) \($0.reaction)" } == ["ada working", "finch looking", "finch working"])

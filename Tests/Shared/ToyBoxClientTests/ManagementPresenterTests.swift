@@ -56,8 +56,8 @@ struct ManagementPresenterTests {
                 : try .catalogStream(ChannelCatalog(lead: testLeadProfile, channels: [channel]))
         }
         let catalog = ChannelCatalogStore(api: try mock.api())
-        catalog.startPolling()
-        defer { catalog.stopPolling() }
+        catalog.connect()
+        defer { catalog.disconnect() }
         try await eventually { catalog.phase == .connected }
         let presenter = ManagementPresenter()
         presenter.present(.editChannel(try #require(catalog.target(channel.id))))

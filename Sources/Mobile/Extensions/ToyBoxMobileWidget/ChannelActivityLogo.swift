@@ -1,5 +1,5 @@
-import ToyBoxKit
 import SwiftUI
+import ToyBoxUI
 
 struct ChannelActivityLogo: View {
     enum Style {

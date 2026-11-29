@@ -344,7 +344,7 @@ struct OverviewAgentAbout: View {
 }
 
 struct OverviewAgentStatus: View {
-    let presence: ChannelAgentPresence?
+    let presence: ChannelAgent.Status?
     let available: Bool
     var active = false
     @Environment(\.colorScheme) private var colorScheme

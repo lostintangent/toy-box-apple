@@ -58,7 +58,7 @@ struct OverviewRoutineRow: View {
     let isLast: Bool
     @ScaledMetric(relativeTo: .title2) private var iconLane = 24
     private var canRun: Bool { store.phase.isConnected && !state.pending }
-    private var schedule: String { RoutineScheduleSummary.text(for: routine.schedule) }
+    private var schedule: String { RoutineSchedule(routine.schedule).summary() }
     private var scheduleLine: String {
         ChannelRoutine.runLabel(schedule: schedule, pending: state.pending, requestedAt: state.requestedAt)
     }

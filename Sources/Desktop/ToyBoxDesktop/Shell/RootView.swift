@@ -179,7 +179,7 @@ struct RootView: View {
             placement.update(sidebar: sidebar, inspector: inspector)
         }))
         .task(id: model.serverURL) {
-            model.catalog?.startPolling()
+            model.catalog?.connect()
             await model.notifications.refreshAuthorization()
         }
         // A window with nothing to restore opens on the launch's channel once the servers say

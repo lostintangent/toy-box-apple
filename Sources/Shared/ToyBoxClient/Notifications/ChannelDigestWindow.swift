@@ -1,4 +1,5 @@
 import Foundation
+import ToyBoxKit
 
 public struct ChannelDigestWindow: Equatable, Sendable {
     public var since: Date

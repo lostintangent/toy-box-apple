@@ -100,7 +100,7 @@ struct TranscriptRowContent: View, @MainActor Equatable {
                                 in: RoundedRectangle(cornerRadius: 12))
                     .transcriptMessageFrame(id: message.id, sequence: message.sequence,
                                             historyStart: channel.historyStart)
-            case .agent(let agentId, let entry, let startsRow):
+            case .agent(let agentId, let entry):
                 let agent = ChannelAgent(id: agentId, in: channel.agents)
                 let message = TranscriptAgentMessage(entry: entry, agent: agent, agents: channel.agents,
                                                      channelID: channel.id, api: channel.api, interaction: interaction,
@@ -119,7 +119,7 @@ struct TranscriptRowContent: View, @MainActor Equatable {
                                             historyStart: channel.historyStart)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 // The run's avatar sits beside its first message, and the rest keep its inset.
-                if startsRow {
+                if entry.startsRun {
                     HStack(alignment: .top, spacing: 12) {
                         AgentAvatarView(agent: agent, size: 32)
                         message
@@ -706,7 +706,7 @@ struct TranscriptReactionChip: View {
 struct TranscriptWorkingRow: View {
     let agents: [ChannelAgent]
     /// Empty while the channel isn't live.
-    let presence: [String: ChannelAgentPresence]
+    let presence: [String: ChannelAgent.Status]
     @ViewState private var showsDetails = false
     @Environment(\.channelTextScale) private var textScale
 

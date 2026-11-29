@@ -2,10 +2,21 @@ import Foundation
 import Testing
 import Thrush
 import ToyBoxClient
-import ToyBoxTerminal
+@testable import ToyBoxTerminal
 
 @MainActor
 struct TerminalShellsTests {
+    @Test func eachServerKeepsOneShellOnThisDevice() throws {
+        let suite = "tbm-terminal-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let studio = TerminalShells.clientID(on: try ChannelAPI(serverURL: "studio.example:3100"), in: defaults)
+        #expect(!studio.isEmpty)
+        #expect(TerminalShells.clientID(on: try ChannelAPI(serverURL: "https://studio.example:3100"), in: defaults)
+            == studio)
+        #expect(TerminalShells.clientID(on: try ChannelAPI(serverURL: "mini.example"), in: defaults) != studio)
+    }
+
     @Test func reopeningAfterAnExitStartsAFreshShell() async throws {
         let suite = "tbm-terminal-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
