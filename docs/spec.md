@@ -1973,9 +1973,12 @@ at its end. A switch is never taken for an older page arriving.
 
 Each message is its own row, as are day labels, the New divider and system rows, so the list
 estimates and measures one message at a time and any message can be a landing, Reveal or reading
-target. The Load Older row and the empty state are never the reader's place. The 16-point
+target. The Load Older row, the empty state and dividers are never the reader's place. Each row
+owns the gap below it, and a day label and New that fall together share one row. The 16-point
 clearance below the last row is part of the content, so following and Jump to Latest never add it
-again. Reveal's page-until-found step is shared in ToyBoxClient. Each rule is proven three ways: a
+again. One paging loop in ToyBoxClient serves Load Older, scrolling near the top and Reveal: it
+pages until a row the current view shows arrives, history ends or a page fails, then Reveal places
+its message. Each rule is proven three ways: a
 shared test of its decision that fails without it, a count of writes at each app's scroll writer
 through the live push, flick, drag or reconnect it covers, and, for any claim about how it moves,
 frames or a recording, since a settled capture shows where it ended but not a bounce on the way.
@@ -1985,14 +1988,20 @@ stacks the rows from the bottom, each row a SwiftUI view hosted in a cell, so Sw
 every row, menu and popover. `LazyVStack` doesn't meet the rules above on the phone: its estimates
 kept opening channels blank, shaking or short on the Duo through every fix, and scrolling up
 through older pages stuttered 166 times over 50 ms where this list stuttered 3 times. The layout's
-state is one `TranscriptStack` in ToyBoxClient: the rows in order, each at its measured height or
-an estimate until it measures, and the reader's place, either the end or a row and how far the
-visible top sits below it. Every change of rows, heights, an older page or the width keeps that
-place in the same layout pass that causes it, so no frame shows a row moving the reader didn't
+state is one `TranscriptStack`, in a module of its own, `TranscriptLayout`, that imports nothing
+of Toy Box, so it can become a library like Thrush. It holds the rows in order, each at its
+measured height or an estimate until it measures, the reader's place and at most one waiting
+move. The place is never a scroll offset. It's the end, a row and how far the visible top sits
+below it, a row pinned by its top, as the catch-up card is, or a row read while Find is open,
+which arrivals don't move. A waiting move lands once its row is present, and the reader's own
+scroll cancels it. Every change of rows, heights, an older page, the width or the text size keeps
+the place in the same layout pass that causes it, so no frame shows a row moving the reader didn't
 move, and none of those changes writes the scroll. Following is the place being the end. It ends
 when the reader scrolls more than 48 points above the end and returns when they come back within
-it. Only opening, a send, Jump to Latest and Reveal write the offset, once each, from the stack's
-own row tops. The list keeps UIKit's own scroll edge effects and interactive keyboard dismissal.
+it. Only opening, a send, Jump to Latest, Reveal and closing Find write the offset, once each,
+from the stack's own row tops. The module's thin `UICollectionViewLayout` uses the platform's own
+hooks: self-sizing reports heights, and the platform's offset adjustment keeps the place. The list
+keeps UIKit's own scroll edge effects and interactive keyboard dismissal.
 
 **The Mac's stack.** The Mac scrolls the conversation with SwiftUI's own tools wherever those meet
 the rules above, and adds code only where they don't, each addition naming the gap it measured.
