@@ -6,6 +6,7 @@
 
 - Reopening a channel no longer briefly shows "Summarizing" when there's no catch-up summary to show.
 - The agents working in a conversation now show as one tidy stack of faces that always matches Working Now, so you can see who's busy at a glance.
+- In a channel's team, the dots that show an agent is working now take that agent's own color, so they match its face everywhere else.
 
 ## Mac 0.1.57
 
@@ -15,6 +16,7 @@
 - Copying your draft from a channel that was deleted now keeps the images you attached, not just your text, so nothing you wrote is lost.
 - A message with lots of reactions now wraps them onto another line instead of running past the edge, so you can see every one.
 - Paging through a channel's artifacts now works just like paging through images, so moving between files feels the same everywhere.
+- An agent's About now shows its reasoning level along with its model, so you can see exactly how each agent is set up.
 
 ## iPhone 0.1.53
 

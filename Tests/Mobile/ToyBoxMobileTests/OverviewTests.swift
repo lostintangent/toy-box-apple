@@ -1188,81 +1188,83 @@ struct OverviewTests {
         #expect(view.file == nil && view.imageView.image == nil)
     }
 
-    @Test(arguments: [false, true])
-    func nativeArtifactOriginalPreparationCannotPublishIntoAnotherSelectionOrServer(changingServer: Bool) async throws {
-        let downloads = NativeArtifactOriginalDownloads()
+    @Test func nativeArtifactOriginalReusesOnlyItsOwnArtifactsLoadedFile() async throws {
         let first = artifact("first.dat")
         let second = artifact("second.dat")
-        let session = try artifactSession(artifacts: [first, second])
+        let loaded = URL(fileURLWithPath: "/fixture/loaded.dat")
+        let session = ChannelArtifactSession(decodeImage: { _, _, _ in throw ChannelAttachmentError.invalidImage },
+                                             download: { _, _ in loaded })
+        let api = try ChannelAPI(serverURL: "https://fixture.example")
+        session.configure(api: api, channelID: "channel", artifacts: [first, second])
         defer { session.close() }
         session.open(first)
-        let reader = ArtifactReader(download: { _, _ in await downloads.file() })
-        reader.prepareOriginal(session: session, sharing: true)
-        let pending = try #require(reader.originalTask)
-        try await waitUntil("the original download starts") { downloads.requests == 1 }
-        if changingServer {
-            session.configure(api: try ChannelAPI(serverURL: "https://replacement.example"),
-                              channelID: "channel", artifacts: [first, second])
-            session.open(first)
-        } else { session.select(second.id) }
-        downloads.release(URL(fileURLWithPath: "/fixture/first.dat"))
-        await pending.value
-        #expect(reader.sharing == nil && reader.preview == nil)
-        #expect(!reader.isPreparingOriginal)
-        #expect(session.artifact?.id == (changingServer ? first.id : second.id))
-        #expect(session.actionError == nil)
+        try await waitUntil("the first artifact loads") { session.content?.artifact.id == first.id }
+        let downloads = NativeArtifactOriginalDownloads()
+        let original = ArtifactOriginal(download: { _, _ in await downloads.file() })
+        let failures = Failures()
+        original.prepare(second, from: try #require(second.url.flatMap(api.resourceURL)), content: session.content,
+                         sharing: true, onError: failures.append)
+        let download = try #require(original.task)
+        try await waitUntil("the other artifact downloads") { downloads.requests == 1 }
+        let downloaded = URL(fileURLWithPath: "/fixture/second.dat")
+        downloads.release(downloaded)
+        await download.value
+        #expect(original.sharing?.file == downloaded)
+        original.cancel()
+        original.prepare(first, from: try #require(first.url.flatMap(api.resourceURL)), content: session.content,
+                         sharing: true, onError: failures.append)
+        await original.task?.value
+        #expect(original.sharing?.file == loaded)
+        #expect(downloads.requests == 1)
+        #expect(failures.messages.isEmpty)
     }
 
     @Test func nativeArtifactOriginalCancellationCannotReopenASheetOrClearANewerAction() async throws {
         let downloads = NativeArtifactOriginalDownloads()
         let file = artifact("first.dat")
-        let session = try artifactSession(artifacts: [file])
-        defer { session.close() }
-        session.open(file)
-        let reader = ArtifactReader(download: { _, _ in await downloads.file() })
-        reader.prepareOriginal(session: session, sharing: true)
-        let pending = try #require(reader.originalTask)
+        let resource = URL(string: "https://fixture.example/api/serve/test/first.dat")!
+        let original = ArtifactOriginal(download: { _, _ in await downloads.file() })
+        let failures = Failures()
+        original.prepare(file, from: resource, content: nil, sharing: true, onError: failures.append)
+        let pending = try #require(original.task)
         try await waitUntil("the original download starts") { downloads.requests == 1 }
-        reader.cancelOriginal()
-        #expect(!reader.isPreparingOriginal)
-        reader.prepareOriginal(session: session, sharing: true)
-        let newer = try #require(reader.originalTask)
+        original.cancel()
+        #expect(!original.isPreparing)
+        original.prepare(file, from: resource, content: nil, sharing: true, onError: failures.append)
+        let newer = try #require(original.task)
         try await waitUntil("the newer download starts") { downloads.requests == 2 }
         downloads.release(URL(fileURLWithPath: "/fixture/first.dat"))
         await pending.value
-        #expect(reader.sharing == nil && reader.preview == nil)
-        #expect(reader.isPreparingOriginal && reader.originalTask != nil)
+        #expect(original.sharing == nil && original.preview == nil)
+        #expect(original.isPreparing && original.task != nil)
         let current = URL(fileURLWithPath: "/fixture/current.dat")
         downloads.release(current, request: 2)
         await newer.value
-        #expect(reader.sharing?.file == current)
-        #expect(!reader.isPreparingOriginal && reader.originalTask == nil)
-        #expect(session.actionError == nil)
+        #expect(original.sharing?.file == current)
+        #expect(!original.isPreparing && original.task == nil)
+        #expect(failures.messages.isEmpty)
     }
 
-    @Test func nativeArtifactOriginalFailureIsAnActionErrorWithoutClosingTheArtifact() async throws {
-        let file = artifact("first.dat")
-        let session = try artifactSession(artifacts: [file])
-        defer { session.close() }
-        session.open(file)
-        let reader = ArtifactReader(download: { _, _ in throw URLError(.timedOut) })
-        reader.prepareOriginal(session: session, sharing: true)
-        await reader.originalTask?.value
-        #expect(session.actionError == URLError(.timedOut).localizedDescription)
-        #expect(session.artifact?.id == file.id)
-        #expect(!reader.isPreparingOriginal)
+    @Test func nativeArtifactOriginalFailureReachesItsCallerOnce() async throws {
+        let original = ArtifactOriginal(download: { _, _ in throw URLError(.timedOut) })
+        let failures = Failures()
+        original.prepare(artifact("first.dat"), from: URL(string: "https://fixture.example/api/serve/test/first.dat")!,
+                         content: nil, sharing: true, onError: failures.append)
+        await original.task?.value
+        #expect(failures.messages == [URLError(.timedOut).localizedDescription])
+        #expect(original.sharing == nil && !original.isPreparing)
     }
 
     @Test func artifactNativeReadingStateSurvivesPresentationCoverageButEndsWithTheVisit() {
         let reader = ArtifactReader()
         reader.markdownOffsets["artifact"] = 480
-        reader.sharing = ArtifactShare(file: URL(fileURLWithPath: "/fixture/document.md"))
-        reader.stopPendingOriginal()
+        reader.original.sharing = ArtifactShare(file: URL(fileURLWithPath: "/fixture/document.md"))
+        reader.original.stop()
         #expect(reader.markdownOffsets["artifact"] == 480)
-        #expect(reader.sharing != nil)
+        #expect(reader.original.sharing != nil)
         reader.reset()
         #expect(reader.markdownOffsets.isEmpty)
-        #expect(reader.sharing == nil && reader.preview == nil)
+        #expect(reader.original.sharing == nil && reader.original.preview == nil)
     }
 
     private func nativeList(in view: UIView) -> UICollectionView? {
@@ -1367,6 +1369,12 @@ struct OverviewTests {
         session.configure(api: try ChannelAPI(serverURL: "https://fixture.example"),
                           channelID: "channel", artifacts: artifacts)
         return session
+    }
+
+    @MainActor
+    fileprivate final class Failures {
+        private(set) var messages: [String] = []
+        func append(_ message: String) { messages.append(message) }
     }
 
     @MainActor @Observable

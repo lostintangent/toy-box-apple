@@ -52,8 +52,7 @@ struct MemberEditor: View {
                     .focused($focus, equals: .role)
                     .accessibilityIdentifier("member-role")
             } footer: {
-                if let violation { ManagementError(message: violation, systemImage: "exclamationmark.circle.fill") }
-                Text(form.identityHelp).foregroundStyle(ChannelInk.secondary)
+                ManagementFooter(help: [form.identityHelp], violation: violation)
             }
             ModelSelectionFields(model: $presenter.memberForm.model, openingModel: member?.model,
                                  api: store.api, provider: member?.model?.provider,

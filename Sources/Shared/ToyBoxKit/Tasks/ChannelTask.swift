@@ -8,6 +8,12 @@ public struct DiffStats: Codable, Equatable, Sendable {
         self.added = added
         self.removed = removed
     }
+
+    /// "1,522 additions, 114 deletions", with exact counts and proper plurals.
+    public var spoken: String {
+        "\(added.formatted()) \(added == 1 ? "addition" : "additions"), "
+            + "\(removed.formatted()) \(removed == 1 ? "deletion" : "deletions")"
+    }
 }
 
 public struct ChannelTask: Codable, Equatable, Identifiable, Sendable {

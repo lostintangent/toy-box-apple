@@ -34,9 +34,6 @@ struct ArtifactViewerCanvas: View {
         .onChange(of: images.session?.id) { _, id in
             if id != nil { opener.close(animated: false) }
         }
-        .onChange(of: opener.session.isPresented) { _, presented in
-            interaction.isArtifactViewerPresented = presented
-        }
         // The canvas covers the detail column, without Overview.
         .onGeometryChange(for: ChannelTitleFit.Span.self) { geometry in
             let frame = geometry.frame(in: .global)
@@ -142,18 +139,16 @@ struct ArtifactViewerStage: View {
                 Button("Retry") { opener.reload() }
             }
         } else if let content = opener.session.content {
-            switch content.kind {
-            case .markdown:
-                ArtifactMarkdownPage(content: content, opener: opener, bottomInset: hasStrip ? 0 : 24)
-            case .html:
-                ArtifactWebPage(content: content, opener: opener, bottomInset: hasStrip ? 0 : 24)
-            case .image, .svg:
-                if let image = opener.image {
-                    ArtifactNativeImage(content: content, image: image, opener: opener)
-                        .padding(.horizontal, 24)
-                        .padding(.top, 16)
-                        .padding(.bottom, hasStrip ? 0 : 24)
-                }
+            switch content.payload {
+            case .markdown(let text):
+                ArtifactMarkdownPage(content: content, text: text, opener: opener, bottomInset: hasStrip ? 0 : 24)
+            case .html(let text):
+                ArtifactWebPage(content: content, text: text, opener: opener, bottomInset: hasStrip ? 0 : 24)
+            case .image(let image), .svg(let image):
+                ArtifactNativeImage(content: content, image: opener.image(image), opener: opener)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 16)
+                    .padding(.bottom, hasStrip ? 0 : 24)
             case .file:
                 unsupported
             }
@@ -185,12 +180,14 @@ struct ArtifactViewerStage: View {
 
 private struct ArtifactMarkdownPage: View {
     let content: ArtifactContent
+    let text: String
     let opener: ArtifactOpener
     let bottomInset: CGFloat
     @ViewState private var position: ScrollPosition
 
-    init(content: ArtifactContent, opener: ArtifactOpener, bottomInset: CGFloat) {
+    init(content: ArtifactContent, text: String, opener: ArtifactOpener, bottomInset: CGFloat) {
         self.content = content
+        self.text = text
         self.opener = opener
         self.bottomInset = bottomInset
         _position = ViewState(initialValue: ScrollPosition(y: opener.scrollOffsets[content.artifact.id] ?? 0))
@@ -198,15 +195,7 @@ private struct ArtifactMarkdownPage: View {
 
     var body: some View {
         ScrollView {
-            Group {
-                if let text = content.text {
-                    TranscriptMarkdown(content: text, agents: [], baseURL: content.resource,
-                                       preservesLineBreaks: false)
-                } else {
-                    ContentUnavailableView("Couldn't Load Artifact", systemImage: "doc.badge.ellipsis",
-                                           description: Text("The artifact's text is unavailable."))
-                }
-            }
+            TranscriptMarkdown(content: text, agents: [], baseURL: content.resource, preservesLineBreaks: false)
                 .frame(maxWidth: 720, alignment: .leading)
                 .padding(.horizontal, 24)
                 .padding(.top, 32)
@@ -223,12 +212,14 @@ private struct ArtifactMarkdownPage: View {
 
 private struct ArtifactWebPage: View {
     let content: ArtifactContent
+    let text: String
     let opener: ArtifactOpener
     let bottomInset: CGFloat
     @ViewState private var renderer: ArtifactWebRenderer
 
-    init(content: ArtifactContent, opener: ArtifactOpener, bottomInset: CGFloat) {
+    init(content: ArtifactContent, text: String, opener: ArtifactOpener, bottomInset: CGFloat) {
         self.content = content
+        self.text = text
         self.opener = opener
         self.bottomInset = bottomInset
         _renderer = ViewState(initialValue: ArtifactWebRenderer())
@@ -236,17 +227,12 @@ private struct ArtifactWebPage: View {
 
     var body: some View {
         ZStack {
-            if content.text != nil {
-                GeometryReader { geometry in
-                    ArtifactWebView(renderer: renderer, obscuredInsets: geometry.safeAreaInsets,
-                                    bottomInset: bottomInset)
-                        .ignoresSafeArea(edges: .vertical)
-                }
-                .scrollEdgeEffectStyle(.soft, for: .top)
-            } else {
-                ContentUnavailableView("Couldn't Load Artifact", systemImage: "doc.badge.ellipsis",
-                                       description: Text("The artifact's text is unavailable."))
+            GeometryReader { geometry in
+                ArtifactWebView(renderer: renderer, obscuredInsets: geometry.safeAreaInsets,
+                                bottomInset: bottomInset)
+                    .ignoresSafeArea(edges: .vertical)
             }
+            .scrollEdgeEffectStyle(.soft, for: .top)
             if renderer.isLoading { DelayedProgressView("Loading artifact…").controlSize(.small) }
             if let error = renderer.error {
                 ContentUnavailableView {
@@ -260,7 +246,6 @@ private struct ArtifactWebPage: View {
             }
         }
         .task(id: content.file) {
-            guard let text = content.text else { return }
             opener.webView = renderer.webView
             opener.webRenderer = renderer
             await renderer.load(text, directory: content.directory,

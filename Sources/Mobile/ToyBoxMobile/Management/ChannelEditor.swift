@@ -64,9 +64,7 @@ struct ChannelEditor: View {
                     .focused($focus, equals: .purpose)
                     .accessibilityIdentifier("channel-purpose")
             } footer: {
-                if let violation = form.nameViolation ?? form.purposeViolation {
-                    ManagementError(message: violation, systemImage: "exclamationmark.circle.fill")
-                }
+                ManagementFooter(violation: form.nameViolation ?? form.purposeViolation)
             }
             if let catalog {
                 ModelSelectionFields(model: $presenter.channelForm.model, openingModel: channel?.model,

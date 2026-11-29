@@ -16,14 +16,33 @@ public struct ArtifactContent: Sendable {
     public typealias ImageDecoder = @Sendable (URL, ArtifactContentKind, Int?) async throws -> ArtifactDecodedImage
     public typealias Download = @Sendable (ChannelArtifact, URL) async throws -> URL
 
+    /// What the file decoded to, one case per `ArtifactContentKind`.
+    public enum Payload: Sendable {
+        case markdown(String), html(String), image(ArtifactDecodedImage), svg(ArtifactDecodedImage), file
+    }
+
     public let artifact: ChannelArtifact
-    public let kind: ArtifactContentKind
+    public let payload: Payload
     public let resource: URL
     public let server: URL
     public let file: URL
-    public let text: String?
-    public let bitmap: CGImage?
-    public let imageSize: CGSize?
+
+    public var kind: ArtifactContentKind {
+        switch payload {
+        case .markdown: .markdown
+        case .html: .html
+        case .image: .image
+        case .svg: .svg
+        case .file: .file
+        }
+    }
+
+    public var text: String? {
+        switch payload {
+        case .markdown(let text), .html(let text): text
+        case .image, .svg, .file: nil
+        }
+    }
 
     public var directory: URL { resource.deletingLastPathComponent().appendingPathComponent("") }
 
@@ -37,25 +56,24 @@ public struct ArtifactContent: Sendable {
         if let preparedFile { file = preparedFile }
         else { file = try await download(artifact, resource) }
         try Task.checkCancellation()
-        let text: String?
+        let payload: Payload
         switch kind {
-        case .markdown, .html:
-            let data = try await Task.detached(priority: .userInitiated) { try Data(contentsOf: file) }.value
-            guard let decoded = String(data: data, encoding: .utf8) else {
-                throw ChannelAPIError.invalidMessage("This artifact is not valid UTF-8 text.")
-            }
-            text = decoded
-        case .image, .svg, .file:
-            text = nil
-        }
-        let image: ArtifactDecodedImage?
-        switch kind {
-        case .image, .svg: image = try await decodeImage(file, kind, nil)
-        case .markdown, .html, .file: image = nil
+        case .markdown: payload = .markdown(try await text(of: file))
+        case .html: payload = .html(try await text(of: file))
+        case .image: payload = .image(try await decodeImage(file, kind, nil))
+        case .svg: payload = .svg(try await decodeImage(file, kind, nil))
+        case .file: payload = .file
         }
         try Task.checkCancellation()
-        return Self(artifact: artifact, kind: kind, resource: resource, server: api.baseURL,
-                    file: file, text: text, bitmap: image?.image, imageSize: image?.size)
+        return Self(artifact: artifact, payload: payload, resource: resource, server: api.baseURL, file: file)
+    }
+
+    private static func text(of file: URL) async throws -> String {
+        let data = try await Task.detached(priority: .userInitiated) { try Data(contentsOf: file) }.value
+        guard let text = String(data: data, encoding: .utf8) else {
+            throw ChannelAPIError.invalidMessage("This artifact is not valid UTF-8 text.")
+        }
+        return text
     }
 }
 
@@ -70,7 +88,7 @@ public enum ArtifactDownload {
         }
         try Task.checkCancellation()
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ToyBoxDesktop-Artifacts", isDirectory: true)
+            .appendingPathComponent("ToyBox-Artifacts", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let basename = (artifact.file.path as NSString).lastPathComponent

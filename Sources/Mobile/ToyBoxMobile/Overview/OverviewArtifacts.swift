@@ -1,6 +1,5 @@
 import ToyBoxClient
 import ToyBoxKit
-import QuickLook
 import SwiftUI
 import ToyBoxUI
 import UIKit
@@ -90,10 +89,7 @@ struct OverviewArtifactRow: View {
     @Environment(ChannelInteraction.self) private var interaction
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @ViewState private var original: URL?
-    @ViewState private var preview: URL?
-    @ViewState private var sharing: ArtifactShare?
-    @ViewState private var preparing = false
+    @ViewState private var original = ArtifactOriginal()
     @ViewState private var error: String?
 
     private var api: ChannelAPI { store.api }
@@ -103,7 +99,7 @@ struct OverviewArtifactRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button { viewer.open(artifact) } label: {
-                OverviewArtifactLabel(artifact: artifact, share: share, preparing: preparing, removing: state.pending)
+                OverviewArtifactLabel(artifact: artifact, share: share, preparing: original.isPreparing, removing: state.pending)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("artifact-\(artifact.id)")
@@ -122,9 +118,9 @@ struct OverviewArtifactRow: View {
                 }
                 .disabled(resource == nil)
                 Button("Share Original", systemImage: "square.and.arrow.up") { prepare(sharing: true) }
-                    .disabled(resource == nil || preparing)
+                    .disabled(resource == nil || original.isPreparing)
                 Button("Quick Look", systemImage: "eye") { prepare(sharing: false) }
-                    .disabled(resource == nil || preparing)
+                    .disabled(resource == nil || original.isPreparing)
                 let toyBox = api.channelURL(channelID: store.id, files: [artifact.file])
                 Button("Open in Toy Box", systemImage: "arrow.up.forward.app") {
                     if let toyBox { openURL(toyBox) }
@@ -148,8 +144,8 @@ struct OverviewArtifactRow: View {
                     .disabled(!canRemove)
             }
         }
-        .quickLookPreview($preview)
-        .sheet(item: $sharing) { ArtifactShareSheet(file: $0.file) { error = $0 } }
+        .quickLookPreview($original.preview)
+        .sheet(item: $original.sharing) { ArtifactShareSheet(file: $0.file) { error = $0 } }
     }
 
     /// Sends the removal once. The row leaves only when the stream reports it, never on this response.
@@ -170,25 +166,9 @@ struct OverviewArtifactRow: View {
     }
 
     private func prepare(sharing: Bool) {
-        guard !preparing else { return }
+        guard !original.isPreparing else { return }
         guard let resource else { error = "The artifact's resource URL is unavailable."; return }
-        preparing = true
         error = nil
-        Task {
-            defer { preparing = false }
-            do {
-                let file: URL
-                if let original { file = original }
-                else if viewer.content?.artifact.id == artifact.id, let prepared = viewer.content?.file { file = prepared }
-                else { file = try await ArtifactDownload.file(for: artifact, from: resource) }
-                original = file
-                if sharing { self.sharing = ArtifactShare(file: file) }
-                else if QLPreviewController.canPreview(file as NSURL) { preview = file }
-                else { error = "Quick Look cannot preview this file. Use Share Original to open it in another app." }
-            } catch is CancellationError {
-            } catch {
-                self.error = error.localizedDescription
-            }
-        }
+        original.prepare(artifact, from: resource, content: viewer.content, sharing: sharing) { error = $0 }
     }
 }

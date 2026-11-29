@@ -36,12 +36,17 @@ extension ChannelTask {
         }
     }
 
+    /// Whether the task has started, so its row counts elapsed time.
+    public var hasTiming: Bool { started != nil }
+
     public func timing(now: Date) -> Timing? {
-        guard let started = startedAt.flatMap({ try? Date($0, strategy: .iso8601) }) else { return nil }
+        guard let started else { return nil }
         let elapsed = max(0, Int(floor(now.timeIntervalSince(started) / 60)))
         let remaining = status == "in_progress"
             ? checkInAt.flatMap({ try? Date($0, strategy: .iso8601) }).map { max(0, Int(ceil($0.timeIntervalSince(now) / 60))) }
             : nil
         return Timing(elapsedMinutes: elapsed, checkInMinutes: remaining)
     }
+
+    private var started: Date? { startedAt.flatMap { try? Date($0, strategy: .iso8601) } }
 }

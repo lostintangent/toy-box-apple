@@ -97,13 +97,13 @@ struct OverviewTaskNode: View {
 
     private var children: [ChannelTask] { task.children ?? [] }
     private var visibleChildren: [ChannelTask] {
-        OverviewTaskListRow.visibleChildren(of: task, showsOnlyInProgress: session.showsOnlyInProgressTasks)
+        task.visibleChildren(onlyInProgress: session.showsOnlyInProgressTasks)
     }
     private var expanded: Bool {
         session.taskDisclosure.isExpanded(task, key: task.id)
     }
     private var owner: ChannelTask.Owner? { task.owner(in: store.roster) }
-    private var diff: DiffStats? { task.status == "pending" ? nil : [task].diff }
+    private var diff: DiffStats? { task.visibleDiff }
     private var artifact: ChannelArtifact? { store.artifacts.first { $0.id == task.artifactId } }
 
     var body: some View {
@@ -129,7 +129,7 @@ struct OverviewTaskNode: View {
 
     @ViewBuilder
     private var timedHeader: some View {
-        if task.startedAt.flatMap({ try? Date($0, strategy: .iso8601) }) != nil {
+        if task.hasTiming {
             TimelineView(ChannelTaskMinuteSchedule(isVisible: isVisible)) { context in
                 header(timing: task.timing(now: context.date))
             }
@@ -159,13 +159,13 @@ struct OverviewTaskNode: View {
             if visibleChildren.isEmpty {
                 heading(timing: timing)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(spoken(timing: timing))
+                    .accessibilityLabel(task.spoken(timing: timing, agents: store.roster))
                     .accessibilityAddTraits(.isStaticText)
                     .accessibilityIdentifier("overview-task-\(task.id)")
             } else {
                 Button(action: toggle) { heading(timing: timing) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(spoken(timing: timing))
+                    .accessibilityLabel(task.spoken(timing: timing, agents: store.roster))
                     .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                     .accessibilityActions {
                         Button(expanded ? "Collapse" : "Expand", action: toggle)
@@ -231,18 +231,6 @@ struct OverviewTaskNode: View {
 
     private func toggle() {
         session.taskDisclosure.set(!expanded, task, key: task.id)
-    }
-
-    private func spoken(timing: ChannelTask.Timing?) -> String {
-        var parts = [task.title, task.statusDescription]
-        if task.showsChildProgress {
-            let progress = children.progress
-            parts.append("\(progress.done) of \(progress.total) subtasks done")
-        }
-        if let timing { parts.append(timing.spoken) }
-        if let diff { parts.append(ChannelOverviewTaskDiff.spoken(diff)) }
-        if let owner { parts.append("owner \(owner.name)") }
-        return parts.joined(separator: ", ")
     }
 }
 

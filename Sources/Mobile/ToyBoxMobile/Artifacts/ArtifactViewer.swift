@@ -19,7 +19,7 @@ struct ArtifactViewer: View {
     private var hasNavigation: Bool { (session.pages?.artifacts.count ?? 0) > 1 }
     private var bottomClearance: CGFloat { hasNavigation ? 88 : 24 }
     private var canPrepareOriginal: Bool {
-        session.resource != nil && !session.isUnavailable && !session.isLoading && !reader.isPreparingOriginal
+        session.resource != nil && !session.isUnavailable && !session.isLoading && !reader.original.isPreparing
     }
     private var canZoom: Bool {
         _ = reader.imageRevision
@@ -52,8 +52,8 @@ struct ArtifactViewer: View {
         }
         .navigationBarBackButtonHidden()
         .toolbar { toolbar }
-        .quickLookPreview($reader.preview)
-        .sheet(item: $reader.sharing) { share in
+        .quickLookPreview(Bindable(reader.original).preview)
+        .sheet(item: Bindable(reader.original).sharing) { share in
             ArtifactShareSheet(file: share.file) { session.actionError = $0 }
         }
         .alert("Couldn't Complete Action", item: $session.actionError) { _ in
@@ -61,9 +61,9 @@ struct ArtifactViewer: View {
             Text($0).foregroundStyle(Color(uiColor: .label))
         }
         .task(id: session.artifact?.id) { titleFocused = true }
-        .onChange(of: session.artifact?.id) { _, _ in reader.cancelOriginal() }
+        .onChange(of: session.artifact?.id) { _, _ in reader.original.cancel() }
         .onChange(of: session.isUnavailable) { _, unavailable in
-            if unavailable { reader.cancelOriginal() }
+            if unavailable { reader.original.cancel() }
         }
         .onChange(of: session.isPresented) { _, presented in
             if !presented { reader.reset() }
@@ -71,7 +71,7 @@ struct ArtifactViewer: View {
         .onChange(of: ObjectIdentifier(session)) { _, _ in reader.reset() }
         .onChange(of: session.server) { _, _ in reader.reset() }
         .onChange(of: session.channelID) { _, _ in reader.reset() }
-        .onDisappear { reader.stopPendingOriginal() }
+        .onDisappear { reader.original.stop() }
     }
 
     private var pageTransition: AnyTransition {
@@ -87,25 +87,21 @@ struct ArtifactViewer: View {
             ContentUnavailableView("Artifact Unavailable", systemImage: "doc.badge.ellipsis",
                                    description: Text("This artifact is no longer available."))
         } else if let content = session.content {
-            switch content.kind {
-            case .markdown:
-                ArtifactMarkdownDocument(content: content, reader: reader, bottomInset: bottomClearance)
-            case .html:
-                ArtifactHTMLDocument(content: content, reader: reader, bottomInset: bottomClearance)
-            case .image, .svg:
-                if let bitmap = content.bitmap {
-                    ArtifactNativeImage(content: content, image: UIImage(cgImage: bitmap),
-                                        title: session.artifact?.title ?? content.artifact.title, reader: reader,
-                                        onError: { session.actionError = $0 })
-                        .onAppear { reader.imageRevision += 1 }
-                        .onDisappear { reader.imageRevision += 1 }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 16)
-                        .padding(.bottom, bottomClearance)
-                        .background(Color(uiColor: .secondarySystemBackground))
-                } else {
-                    failure("The artifact's image could not be decoded.")
-                }
+            switch content.payload {
+            case .markdown(let text):
+                ArtifactMarkdownDocument(content: content, text: text, reader: reader, bottomInset: bottomClearance)
+            case .html(let text):
+                ArtifactHTMLDocument(content: content, text: text, reader: reader, bottomInset: bottomClearance)
+            case .image(let image), .svg(let image):
+                ArtifactNativeImage(content: content, image: image,
+                                    title: session.artifact?.title ?? content.artifact.title, reader: reader,
+                                    onError: { session.actionError = $0 })
+                    .onAppear { reader.imageRevision += 1 }
+                    .onDisappear { reader.imageRevision += 1 }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, bottomClearance)
+                    .background(Color(uiColor: .secondarySystemBackground))
             case .file:
                 unsupported(content)
             }
@@ -123,7 +119,7 @@ struct ArtifactViewer: View {
         } description: {
             Text(error)
         } actions: {
-            Button("Retry") { session.reload() }
+            Button("Retry") { reader.reload(session) }
         }
         .padding(.bottom, bottomClearance)
     }
@@ -142,10 +138,10 @@ struct ArtifactViewer: View {
         } description: {
             Text("This \(content.kind.label(for: content.artifact)) file can be opened with Quick Look or shared to another app.")
         } actions: {
-            Button("Quick Look", systemImage: "eye") { reader.prepareOriginal(session: session, sharing: false) }
+            Button("Quick Look", systemImage: "eye") { prepareOriginal(sharing: false) }
                 .disabled(!canPrepareOriginal)
             Button("Share Original", systemImage: "square.and.arrow.up") {
-                reader.prepareOriginal(session: session, sharing: true)
+                prepareOriginal(sharing: true)
             }
             .disabled(!canPrepareOriginal)
         }
@@ -184,7 +180,7 @@ struct ArtifactViewer: View {
         }
         ToolbarItemGroup(placement: sizeClass == .compact ? .bottomBar : .topBarTrailing) {
             Button("Share Original", systemImage: "square.and.arrow.up") {
-                reader.prepareOriginal(session: session, sharing: true)
+                prepareOriginal(sharing: true)
             }
             .labelStyle(.iconOnly)
             .disabled(!canPrepareOriginal)
@@ -197,7 +193,7 @@ struct ArtifactViewer: View {
                     .disabled(session.isUnavailable || session.isLoading)
                 Button("Copy Link", systemImage: "link") { UIPasteboard.general.url = session.resource }
                     .disabled(session.resource == nil)
-                Button("Quick Look", systemImage: "eye") { reader.prepareOriginal(session: session, sharing: false) }
+                Button("Quick Look", systemImage: "eye") { prepareOriginal(sharing: false) }
                     .disabled(!canPrepareOriginal)
                 if session.kind == .image || session.kind == .svg {
                     Divider()
@@ -240,6 +236,18 @@ struct ArtifactViewer: View {
         }
     }
 
+    private func prepareOriginal(sharing: Bool) {
+        guard !reader.original.isPreparing, let artifact = session.artifact else { return }
+        guard let resource = session.resource, !session.isUnavailable else {
+            session.actionError = "The original artifact is unavailable."
+            return
+        }
+        session.actionError = nil
+        reader.original.prepare(artifact, from: resource, content: session.content, sharing: sharing) {
+            session.actionError = $0
+        }
+    }
+
     private func move(by offset: Int) {
         withAnimation(.easeInOut(duration: 0.2)) { session.move(by: offset) }
     }
@@ -251,6 +259,7 @@ struct ArtifactViewer: View {
 
 private struct ArtifactMarkdownDocument: View {
     let content: ArtifactContent
+    let text: String
     let reader: ArtifactReader
     let bottomInset: CGFloat
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -258,8 +267,9 @@ private struct ArtifactMarkdownDocument: View {
     @ViewState private var position: ScrollPosition
     @ViewState private var offset: CGFloat = 0
 
-    init(content: ArtifactContent, reader: ArtifactReader, bottomInset: CGFloat) {
+    init(content: ArtifactContent, text: String, reader: ArtifactReader, bottomInset: CGFloat) {
         self.content = content
+        self.text = text
         self.reader = reader
         self.bottomInset = bottomInset
         _position = ViewState(initialValue: ScrollPosition(y: reader.markdownOffsets[content.artifact.id] ?? 0))
@@ -267,16 +277,14 @@ private struct ArtifactMarkdownDocument: View {
 
     var body: some View {
         ScrollView {
-            if let text = content.text {
-                TranscriptMarkdown(content: text, baseURL: content.directory, lineSpacing: 0,
-                                   textScale: bodySize / 14, preservesLineBreaks: false,
-                                   copyCode: { UIPasteboard.general.string = $0 }, mentionInk: { _ in .accentColor })
-                    .frame(maxWidth: 720, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.horizontal, sizeClass == .regular ? 24 : 16)
-                    .padding(.top, 24)
-                    .padding(.bottom, bottomInset)
-            }
+            TranscriptMarkdown(content: text, baseURL: content.resource, lineSpacing: 0,
+                               textScale: bodySize / 14, preservesLineBreaks: false,
+                               copyCode: { UIPasteboard.general.string = $0 }, mentionInk: { _ in .accentColor })
+                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, sizeClass == .regular ? 24 : 16)
+                .padding(.top, 24)
+                .padding(.bottom, bottomInset)
         }
         .scrollPosition($position)
         .scrollEdgeEffectStyle(.hard, for: .top)
@@ -290,6 +298,7 @@ private struct ArtifactMarkdownDocument: View {
 
 private struct ArtifactHTMLDocument: View {
     let content: ArtifactContent
+    let text: String
     let reader: ArtifactReader
     let bottomInset: CGFloat
     @ViewState private var renderer = ArtifactWebRenderer.phone()
@@ -316,7 +325,6 @@ private struct ArtifactHTMLDocument: View {
         }
         .task(id: LoadIdentity(file: content.file, retry: retry)) {
             reader.webRenderer = renderer
-            guard let text = content.text else { return }
             await renderer.load(text, directory: content.directory, server: content.server, resource: content.resource,
                                 state: reader.webReadingStates[content.artifact.id])
         }
@@ -352,7 +360,7 @@ private struct ArtifactWebView: UIViewRepresentable {
 
 private struct ArtifactNativeImage: UIViewRepresentable {
     let content: ArtifactContent
-    let image: UIImage
+    let image: ArtifactDecodedImage
     let title: String
     let reader: ArtifactReader
     let onError: (String) -> Void
@@ -367,7 +375,7 @@ private struct ArtifactNativeImage: UIViewRepresentable {
 
     private func configure(_ view: ArtifactImageScrollView) {
         view.onError = onError
-        view.configure(image: image, size: content.imageSize ?? image.size, file: content.file, title: title)
+        view.configure(image: UIImage(cgImage: image.image), size: image.size, file: content.file, title: title)
         reader.imageView = view
     }
 

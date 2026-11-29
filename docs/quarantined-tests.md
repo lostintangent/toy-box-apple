@@ -99,6 +99,22 @@ git history keeps closed incidents.
   read and what a fresh analysis of the same bitmap reads, which separates VisionKit from the bitmap.
   Restoration needs that miss explained, with deterministic coverage.
 
+## Artifact sandbox response probe
+
+- `ArtifactViewerTests.topLevelSandboxResponseProbe(policy:)`, in all three of its cases, is
+  quarantined in `c2ca2adae`, behind `TOY_BOX_TEST_ARTIFACT_SANDBOX_PROBE=1`, with
+  [#2](https://github.com/lostintangent/toy-box-apple/issues/2) as the follow-up. Owner: Overview.
+  Its assertions are unchanged, and the default run skips it with its reason. The production
+  renderer's isolation, network, anchor and replacement-navigation tests stay in the gate.
+- First seen in CI on 2026-10-25, on a Transcript branch's Mac `test` job,
+  [run 40177486556](https://github.com/lostintangent/toy-box-apple/actions/runs/40177486556), on
+  `62ce23239`, whose artifact tests were unchanged from main's `f1c1ef7`. In the `control` case,
+  once the page had its URL and stopped loading, `web.title` was empty instead of "Scripts ran",
+  yet `window.sandboxProbe` then returned the expected control data, so the page's script had run.
+- The cause is not established. The candidate is WebKit publishing the script's title after
+  `isLoading` turned false. Restoration needs the cause found, with deterministic coverage, never a
+  longer wait or a retry.
+
 ## Artifact HTML origin probe
 
 - `ArtifactViewerTests.HTMLKeepsAnOpaqueOriginAndCanLoadOnlyTheServersFileResources` is quarantined

@@ -90,7 +90,8 @@ struct OverviewTeamRow: View {
                     // A list button tints its label, so the name keeps the primary ink.
                     Text(agent.name).font(.body).foregroundStyle(.primary)
                     OverviewAgentStatus(presence: store.presence[agent.id], available: !store.phase.isUnavailable,
-                                        active: active)
+                                        active: active,
+                                        cueColor: agent.avatar.flatMap { Color(hex: $0.color) } ?? .accentColor)
                 }
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -347,6 +348,8 @@ struct OverviewAgentStatus: View {
     let presence: ChannelAgent.Status?
     let available: Bool
     var active = false
+    /// The working cue's ink, the agent's color.
+    var cueColor = Color.accentColor
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .footnote) private var cueSize = 9
@@ -360,7 +363,7 @@ struct OverviewAgentStatus: View {
             compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))).capHeight
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             if status.cue == .working {
-                OverviewWorkingEllipsis(size: cueSize, active: active)
+                OverviewWorkingEllipsis(size: cueSize, color: cueColor, active: active)
                     .frame(width: cueWidth, height: cueSize)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
                     .accessibilityHidden(true)

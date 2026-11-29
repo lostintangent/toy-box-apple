@@ -83,9 +83,7 @@ private struct ManagementSheet: View {
                 }
             } else {
                 VStack(spacing: 16) {
-                    Text("Connect to Toy Box to manage channels.")
-                    Text(app.configurationError ?? "Set a server URL in Settings.")
-                        .foregroundStyle(.secondary)
+                    Text("This server is no longer connected.")
                     Button("Close") { presenter.flow = nil }
                         .keyboardShortcut(.cancelAction)
                 }
@@ -100,9 +98,10 @@ private struct ManagementSheet: View {
             store = connection
             app.hold(connection)
         }
-        // A channel's sheet closes when Settings removes its server or gives it a new address.
+        // A sheet closes when its server leaves. New Channel moves to another server, so it closes
+        // only once none is left.
         .onChange(of: catalog == nil) { _, isGone in
-            if isGone, !flow.isNewChannel { presenter.flow = nil }
+            if isGone { presenter.flow = nil }
         }
         .onDisappear { if let store { app.release(store) } }
     }

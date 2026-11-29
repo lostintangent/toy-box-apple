@@ -27,11 +27,10 @@ final class ArtifactOpener {
     @ObservationIgnored var webReadingStates: [String: ArtifactWebRenderer.Reading] = [:]
     @ObservationIgnored var scrollOffsets: [String: CGFloat] = [:]
 
-    var image: NSImage? {
-        guard let content = session.content, let bitmap = content.bitmap else { return nil }
-        if let renderedImage, renderedImage.bitmap === bitmap { return renderedImage.image }
-        let image = NSImage(cgImage: bitmap, size: content.imageSize ?? .zero)
-        renderedImage = (bitmap, image)
+    func image(_ decoded: ArtifactDecodedImage) -> NSImage {
+        if let renderedImage, renderedImage.bitmap === decoded.image { return renderedImage.image }
+        let image = NSImage(cgImage: decoded.image, size: decoded.size)
+        renderedImage = (decoded.image, image)
         return image
     }
 

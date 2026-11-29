@@ -276,16 +276,15 @@ struct ArtifactViewerTests {
                                        url: "/api/serve/test/drawing.svg")
         let loaded = try await ArtifactContent.load(artifact, api: ChannelAPI(baseURL: fixture.url("/")),
                                                     decodeImage: ArtifactImageDecoder.decode)
-        let bitmap = try #require(loaded.bitmap)
-        #expect(loaded.imageSize == CGSize(width: 120, height: 80))
+        guard case .svg(let drawing) = loaded.payload else { Issue.record("The SVG didn't decode"); return }
+        #expect(drawing.size == CGSize(width: 120, height: 80))
         let view = ArtifactImageScrollView()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),
                               styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = view
         defer { view.stop(); window.contentView = nil; window.close() }
-        view.configure(image: NSImage(cgImage: bitmap, size: try #require(loaded.imageSize)),
-                       file: loaded.file, isSVG: true)
+        view.configure(image: NSImage(cgImage: drawing.image, size: drawing.size), file: loaded.file, isSVG: true)
         view.layoutSubtreeIfNeeded()
         let imageView = view.imageView
         let representation = try #require(imageView.bitmapImageRepForCachingDisplay(in: imageView.bounds))
@@ -324,7 +323,8 @@ struct ArtifactViewerTests {
         #expect(opener.session.artifact?.id == plan.id)
         opener.select(drawing.id)
         try await waitUntil("the drawing loaded") { !opener.session.isLoading }
-        #expect(opener.image?.size == CGSize(width: 120, height: 80))
+        guard case .svg(let image) = opener.session.content?.payload else { Issue.record("The drawing didn't decode"); return }
+        #expect(opener.image(image).size == CGSize(width: 120, height: 80))
         #expect(fixture.requests.withLock { $0.filter { $0.path.hasSuffix("drawing.svg") }.count } == 1)
     }
 

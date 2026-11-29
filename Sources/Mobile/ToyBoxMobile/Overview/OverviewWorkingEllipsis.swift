@@ -4,13 +4,14 @@ import UIKit
 
 struct OverviewWorkingEllipsis: UIViewRepresentable {
     let size: CGFloat
+    let color: Color
     let active: Bool
 
     func makeUIView(context: Context) -> OverviewEllipsisView { OverviewEllipsisView() }
 
     func updateUIView(_ view: OverviewEllipsisView, context: Context) {
         view.configure(size: size, scale: context.environment.displayScale,
-                       color: UIColor(ChannelInk.secondary),
+                       color: UIColor(color),
                        active: active && context.environment.scenePhase == .active
                            && !context.environment.accessibilityReduceMotion)
     }
