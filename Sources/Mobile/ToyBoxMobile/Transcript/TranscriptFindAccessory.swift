@@ -99,7 +99,7 @@ struct TranscriptFindAccessory: View {
         TranscriptFindFieldLayout {
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(TranscriptInk.secondary)
+                    .foregroundStyle(ChannelInk.secondary)
                     .accessibilityHidden(true)
                 query
             }
@@ -254,7 +254,7 @@ struct TranscriptFindStatusView: View {
         case .result(let result):
             Text(result)
                 .font(.footnote.monospacedDigit())
-                .foregroundStyle(TranscriptInk.secondary)
+                .foregroundStyle(ChannelInk.secondary)
                 .lineLimit(1)
                 .accessibilityLabel("Matching messages: \(result)")
         case .incomplete(let error):
@@ -295,8 +295,8 @@ private struct TranscriptFindErrorPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Couldn't search older messages").font(.headline)
-            Text(error).foregroundStyle(TranscriptInk.secondary)
-            Text(found).foregroundStyle(TranscriptInk.secondary)
+            Text(error).foregroundStyle(ChannelInk.secondary)
+            Text(found).foregroundStyle(ChannelInk.secondary)
             Button("Retry", action: retry)
                 .buttonStyle(.glassProminent)
                 .frame(maxWidth: .infinity, alignment: .trailing)

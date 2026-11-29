@@ -93,7 +93,7 @@ struct TranscriptRule: View {
             if let day = divider.day {
                 Text(TranscriptDivider.dayLabel(for: day))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(TranscriptInk.secondary)
+                    .foregroundStyle(ChannelInk.secondary)
                     .layoutPriority(1)
                     .padding(.trailing, 8)
             }
@@ -175,7 +175,7 @@ struct TranscriptUserMessage: View {
         HStack(spacing: 6) {
             Text("You").fontWeight(.semibold)
             TranscriptTimestamp(timestamp: message.timestamp)
-            if let deliveryLabel { Text(deliveryLabel).foregroundStyle(TranscriptInk.secondary) }
+            if let deliveryLabel { Text(deliveryLabel).foregroundStyle(ChannelInk.secondary) }
         }
         .font(.footnote)
     }
@@ -308,20 +308,20 @@ struct TranscriptAgentMessage: View {
     private var headerItems: some View {
         if entry.startsRun {
             Text(agent.name).fontWeight(.semibold).italic(agent.deleted == true)
-                .foregroundStyle(agent.deleted == true ? TranscriptInk.secondary : Color.primary)
+                .foregroundStyle(agent.deleted == true ? ChannelInk.secondary : Color.primary)
         }
         if let addressee = entry.addressee {
-            Label(addressee, systemImage: "arrow.right").foregroundStyle(TranscriptInk.secondary).lineLimit(1)
+            Label(addressee, systemImage: "arrow.right").foregroundStyle(ChannelInk.secondary).lineLimit(1)
         }
         TranscriptTimestamp(timestamp: entry.message.timestamp)
         if let request = entry.request {
             Label {
                 Text(request == .pending ? "Needs your reply" : "Replied")
                     .fontWeight(request == .pending ? .medium : nil)
-                    .foregroundStyle(request == .pending ? Color.primary : TranscriptInk.secondary)
+                    .foregroundStyle(request == .pending ? Color.primary : ChannelInk.secondary)
             } icon: {
                 Image(systemName: request == .pending ? "questionmark.bubble.fill" : "checkmark")
-                    .foregroundStyle(request == .pending ? Color.orange : TranscriptInk.secondary)
+                    .foregroundStyle(request == .pending ? Color.orange : ChannelInk.secondary)
             }
         }
     }
@@ -450,22 +450,13 @@ struct TranscriptMentionInk: Equatable {
     }
 }
 
-/// Secondary label ink measures 3.4:1 on white, so metadata uses opaque grays that clear 4.5:1
-/// on the transcript, the gallery and Find's filled field in both appearances.
-enum TranscriptInk {
-    static let secondary = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 0xAE / 255, green: 0xAE / 255, blue: 0xB2 / 255, alpha: 1)
-            : UIColor(red: 0x63 / 255, green: 0x63 / 255, blue: 0x66 / 255, alpha: 1)
-    })
-}
-
 struct TranscriptTimestamp: View {
     let timestamp: String
 
     var body: some View {
         if let date = try? Date(timestamp, strategy: .iso8601) {
             Text(date, format: .dateTime.hour().minute())
-                .foregroundStyle(TranscriptInk.secondary)
+                .foregroundStyle(ChannelInk.secondary)
                 .monospacedDigit()
         }
     }
@@ -533,7 +524,7 @@ struct TranscriptSystemMessages: View {
         return HStack(spacing: 4) {
             Text("\(symbol) \(Text(sentence))")
                 .font(.footnote)
-                .foregroundStyle(TranscriptInk.secondary)
+                .foregroundStyle(ChannelInk.secondary)
                 .multilineTextAlignment(.center)
             if let avatar = messages.first?.system?.avatar {
                 ChannelMark(avatar, api: api, size: lineHeight).accessibilityHidden(true)

@@ -320,7 +320,7 @@ struct ArtifactViewerTests {
                          interaction: ChannelInteraction(), imageViewer: ImageViewer())
         defer { opener.close(animated: false) }
         opener.open(plan)
-        try await waitUntil("the plan and the drawing's thumbnail loaded") { !opener.session.isLoading && opener.thumbnail(for: drawing) != nil }
+        try await waitUntil("the plan and the drawing's thumbnail loaded") { !opener.session.isLoading && opener.session.thumbnails[drawing.id] != nil }
         #expect(opener.session.artifact?.id == plan.id)
         opener.select(drawing.id)
         try await waitUntil("the drawing loaded") { !opener.session.isLoading }

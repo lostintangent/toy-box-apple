@@ -5,6 +5,7 @@
 ### Bugs/Polish
 
 - Reopening a channel no longer briefly shows "Summarizing" when there's no catch-up summary to show.
+- The agents working in a conversation now show as one tidy stack of faces that always matches Working Now, so you can see who's busy at a glance.
 
 ## Mac 0.1.57
 
@@ -12,6 +13,8 @@
 
 - Reopening a channel no longer briefly shows "Summarizing" when there's no catch-up summary to show.
 - Copying your draft from a channel that was deleted now keeps the images you attached, not just your text, so nothing you wrote is lost.
+- A message with lots of reactions now wraps them onto another line instead of running past the edge, so you can see every one.
+- Paging through a channel's artifacts now works just like paging through images, so moving between files feels the same everywhere.
 
 ## iPhone 0.1.53
 

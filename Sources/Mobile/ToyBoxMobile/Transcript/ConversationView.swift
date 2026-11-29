@@ -183,7 +183,7 @@ struct ConversationView: View {
         .overlay(alignment: .top) {
             if store.isLoaded, let message = store.phase.message {
                 // It has no Retry, since the channel is already reconnecting.
-                ReconnectingNotice(subtitle: "Messages may be out of date", failure: message)
+                ReconnectingNotice(failure: message)
                     .padding(.top, 8)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -4)))
             } else if landsOnReveal {
@@ -390,7 +390,7 @@ private struct TranscriptPagingAccessory: View {
             if let error {
                 VStack(spacing: 4) {
                     Text("Couldn't load older messages").font(.footnote.weight(.semibold))
-                    Text(error).font(.caption).foregroundStyle(TranscriptInk.secondary).multilineTextAlignment(.center)
+                    Text(error).font(.caption).foregroundStyle(ChannelInk.secondary).multilineTextAlignment(.center)
                     Button("Retry", action: load).font(.footnote.weight(.semibold)).frame(minHeight: 44)
                 }
                 .padding(.top, 8)
@@ -461,10 +461,7 @@ private struct TranscriptFloatingAccessories: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var rises: AnyTransition { reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 4)) }
 
-    private var working: [ChannelAgent] {
-        guard !store.phase.isUnavailable else { return [] }
-        return store.roster.filter { store.presence[$0.id]?.state == "working" }
-    }
+    private var working: [ChannelAgent] { store.team.working }
 
     var body: some View {
         let working = working
@@ -498,9 +495,7 @@ private struct TranscriptFloatingAccessories: View {
         if !working.isEmpty {
             Button { showsWorkingNow.toggle() } label: {
                 HStack(spacing: 8) {
-                    HStack(spacing: -6) {
-                        ForEach(working.prefix(3)) { AgentAvatarView(agent: $0, size: 20) }
-                    }
+                    AgentAvatarStack(agents: working, size: 20, showsOverflow: false).accessibilityHidden(true)
                     switch form {
                     case .sentence: Text(summary(working)).font(.footnote).fixedSize(horizontal: false, vertical: true)
                     case .avatars: EmptyView()
@@ -594,14 +589,10 @@ private struct TranscriptWorkingNow: View {
     let store: ChannelStore
     @Environment(\.dismiss) private var dismiss
 
-    private var team: TranscriptWorkingNowAgents {
-        .init(roster: store.roster, presence: store.phase.isUnavailable ? [:] : store.presence)
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
-                let team = team
+                let team = store.team
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(team.working, content: row)
                     if !team.waiting.isEmpty {
@@ -661,11 +652,18 @@ private struct TranscriptPlaceholder: View {
             } else {
                 VStack(spacing: 12) {
                     DelayedProgressView()
-                    Text("Connecting").font(.footnote).foregroundStyle(TranscriptInk.secondary)
+                    Text("Connecting").font(.footnote).foregroundStyle(ChannelInk.secondary)
                 }
             }
         } else if isEmpty && !store.hasOlderMessages {
             TranscriptEmptyChannel()
         }
+    }
+}
+
+private extension ChannelStore {
+    /// Who's working and waiting. Presence outlives a dropped stream, so it reads as nobody while unavailable.
+    var team: TranscriptWorkingNowAgents {
+        .init(roster: roster, presence: phase.isUnavailable ? [:] : presence)
     }
 }
