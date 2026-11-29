@@ -326,6 +326,19 @@ public final class ChannelStore {
         await olderPage?.value
     }
 
+    /// Pages back until a page brings a row `showsNewRow` sees, history ends or a page fails, so a
+    /// filtered view carries on through pages it shows nothing from. Returns false when a page failed
+    /// or added nothing.
+    @discardableResult
+    public func loadOlder(until showsNewRow: () -> Bool) async -> Bool {
+        repeat {
+            let before = state?.messages.first?.sequence
+            await loadOlder()
+            if historyError != nil || state?.messages.first?.sequence == before { return false }
+        } while !showsNewRow() && hasOlderMessages && !Task.isCancelled
+        return true
+    }
+
     private func loadPage(before sequence: Int, generation historyToken: UUID) async {
         defer {
             isLoadingOlder = false

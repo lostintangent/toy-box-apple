@@ -684,14 +684,7 @@ struct ConversationTranscript: View {
         }
         // A filtered view keeps paging through pages it shows nothing from, since nothing moves to page again.
         let firstRow = rows.first?.id
-        repeat {
-            let before = store.state?.messages.first?.sequence
-            await store.loadOlder()
-            if store.historyError != nil || store.state?.messages.first?.sequence == before {
-                pagingAnchor = nil
-                break
-            }
-        } while rows.first?.id == firstRow && store.hasOlderMessages && !Task.isCancelled
+        if await !store.loadOlder(until: { rows.first?.id != firstRow }) { pagingAnchor = nil }
     }
 
     /// Until the older page lands, the place to keep is wherever the reader is now. Scrolling during the

@@ -22,43 +22,23 @@ struct TranscriptItemView: View, @MainActor Equatable {
     let isHighlighted: Bool
     var isExpanded = false
     var findHighlight: TranscriptFindHighlight?
-    /// The landing's summary, which only the New divider's item draws above itself.
-    var catchUp: (session: TranscriptCatchUpSession, store: ChannelStore)?
     /// The pending request's suggested replies, when it's this item.
     var choices: TranscriptRequestChoices?
     /// The message's bookmark, nil for system rows.
     var bookmark: TranscriptBookmark?
     var onChoose: (String) -> Void = { _ in }
     var setExpanded: (Bool) -> Void = { _ in }
-    @AppStorage(IntelligenceSettings.summarizesNewMessages) private var summarizes = true
-    @AccessibilityFocusState private var focusesDivider: Bool
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.item == rhs.item && lhs.channel == rhs.channel && lhs.statusReactions == rhs.statusReactions
             && lhs.isHighlighted == rhs.isHighlighted && lhs.isExpanded == rhs.isExpanded
-            && lhs.findHighlight == rhs.findHighlight && lhs.catchUp?.session === rhs.catchUp?.session
-            && lhs.choices == rhs.choices && lhs.bookmark == rhs.bookmark
+            && lhs.findHighlight == rhs.findHighlight && lhs.choices == rhs.choices && lhs.bookmark == rhs.bookmark
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let divider = item.divider {
-                if divider.unread, summarizes, let catchUp, catchUp.session.phase != .collapsed {
-                    TranscriptCatchUpCard(catchUp: catchUp.session, store: catchUp.store) {
-                        catchUp.session.dismiss()
-                        focusesDivider = true
-                    }
-                    .padding(.bottom, 12)
-                    .transition(.opacity)
-                }
-                TranscriptRule(divider: divider)
-                    .accessibilityFocused($focusesDivider)
-                    .padding(.bottom, TranscriptSpacing.divider)
-            }
-            content
-                .background(isHighlighted ? ChannelColors.sourceHighlight : .clear,
-                            in: .rect(cornerRadius: 12, style: .continuous))
-        }
+        content
+            .background(isHighlighted ? ChannelColors.sourceHighlight : .clear,
+                        in: .rect(cornerRadius: 12, style: .continuous))
     }
 
     @ViewBuilder
@@ -78,6 +58,30 @@ struct TranscriptItemView: View, @MainActor Equatable {
         case .system(let messages):
             TranscriptSystemMessages(messages: messages, agents: channel.agents, api: channel.api,
                                      findHighlight: findHighlight)
+        }
+    }
+}
+
+/// A divider's own row: the landing's summary, when it's New's, above the rule. Dismissing the
+/// summary moves VoiceOver to the rule it leaves.
+struct TranscriptDividerRow: View {
+    let divider: TranscriptDivider
+    var catchUp: (session: TranscriptCatchUpSession, store: ChannelStore)?
+    @AppStorage(IntelligenceSettings.summarizesNewMessages) private var summarizes = true
+    @AccessibilityFocusState private var focusesDivider: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if divider.unread, summarizes, let catchUp, catchUp.session.phase != .collapsed {
+                TranscriptCatchUpCard(catchUp: catchUp.session, store: catchUp.store) {
+                    catchUp.session.dismiss()
+                    focusesDivider = true
+                }
+                .padding(.bottom, 12)
+                .transition(.opacity)
+            }
+            TranscriptRule(divider: divider)
+                .accessibilityFocused($focusesDivider)
         }
     }
 }

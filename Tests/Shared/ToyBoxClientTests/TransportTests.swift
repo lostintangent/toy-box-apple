@@ -331,6 +331,26 @@ struct TransportTests {
         #expect(mock.requests.filter { $0.url?.path.hasSuffix("/messages") == true }.count == 3)
     }
 
+    /// A filtered view pages past pages it shows nothing from, and stops at the first that shows one.
+    @Test @MainActor func loadingOlderPagesUntilAPageShowsARow() async throws {
+        let initial = testState(revision: 10, messages: [testMessage(100)])
+        let mock = MockTransport { request, _ in
+            if request.url?.path.hasSuffix("/messages") == true {
+                let before = Int(request.url?.query?.replacingOccurrences(of: "before=", with: "") ?? "") ?? 0
+                return try .json(ChannelHistoryPage(revision: 10,
+                                                     messages: [testMessage(before - 2), testMessage(before - 1)]))
+            }
+            return try .stream([.snapshot(initial)])
+        }
+        let store = ChannelStore(id: "test", api: try mock.api())
+        store.connect()
+        defer { store.disconnect() }
+        try await eventually { store.phase.isConnected }
+        #expect(await store.loadOlder(until: { store.state?.messages.contains { $0.sequence == 95 } == true }))
+        #expect(store.state?.messages.first?.sequence == 94)
+        #expect(mock.requests.filter { $0.url?.path.hasSuffix("/messages") == true }.count == 3)
+    }
+
     @Test @MainActor func loadingHistoryThroughASequenceReturnsThePageFailureThatStoppedIt() async throws {
         let initial = testState(revision: 10, messages: [testMessage(100)])
         let mock = MockTransport { request, _ in

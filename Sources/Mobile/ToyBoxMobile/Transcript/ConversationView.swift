@@ -13,8 +13,7 @@ struct ConversationView: View {
     @Environment(\.channelIntelligence) private var intelligence
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var rowBuilder = TranscriptRowBuilder()
-    @ViewState private var scroll = TranscriptScroll()
-    @ViewState private var position = ScrollPosition()
+    @ViewState private var list = TranscriptListLink()
     @ViewState private var visit = TranscriptVisit()
     @ViewState private var showsJumpToLatest = false
     @ViewState private var showsWorkingNow = false
@@ -25,11 +24,7 @@ struct ConversationView: View {
     @ViewState private var landsOnReveal = false
     /// The request whose reveal is running, which a repeated change mustn't start twice.
     @ViewState private var startedReveal: UUID?
-    /// Whether the scroll view has reported its geometry, which a reveal needs before it can place a row.
-    @ViewState private var hasGeometry = false
     @ViewState private var expanded: Set<String> = []
-    /// A finger on the transcript, under which a page that arrives waits for it to lift.
-    @ViewState private var touch: TranscriptPlacement.Touch?
     @ViewState private var catchUp: TranscriptCatchUpSession?
     @ViewState private var find: TranscriptFind = {
         let find = TranscriptFind()
@@ -37,19 +32,15 @@ struct ConversationView: View {
         return find
     }()
 
-    nonisolated private static let space = "transcript-content"
-
     private var rows: [TranscriptRow] {
         guard let lead = store.roster.first else { return [] }
-        return rowBuilder.rows(touch?.shown(store.messages) ?? store.messages,
+        return rowBuilder.rows(store.messages,
                                lead: lead, members: Array(store.roster.dropFirst()),
                                unreadAfter: visit.unreadAfter(in: store),
                                filter: interaction.messageView, bookmarks: store.bookmarks)
     }
 
     private var items: [TranscriptItem] { TranscriptItem.items(rows) }
-
-    private var heldCount: Int { touch?.held(in: store.messages) ?? 0 }
 
     var body: some View {
         let items = items
@@ -61,108 +52,69 @@ struct ConversationView: View {
         let bookmarks = Set(store.bookmarks)
         let isConnected = store.phase.isConnected
         let findHighlights = find.highlights(TranscriptFindHighlight.phone)
-        let held = heldCount
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                // A waiting page keeps its progress, so nothing above the rows changes under the finger.
-                if (store.hasOlderMessages || held > 0) && !items.isEmpty {
-                    TranscriptPagingAccessory(isLoading: store.isLoadingOlder || held > 0, error: store.historyError) {
-                        Task { await store.loadOlder() }
-                    }
-                }
-                ForEach(items) { item in
-                    TranscriptItemView(item: item, channel: channel, statusReactions: statusReactions,
-                                       isHighlighted: item.messages.contains { $0.sequence == revealer.highlightedSequence },
-                                       isExpanded: expanded.contains(item.id),
-                                       findHighlight: item.messages.lazy.compactMap { findHighlights[$0.sequence] }.first,
-                                       catchUp: item.divider?.unread == true ? card : nil,
-                                       choices: item.messages.contains { $0.sequence == requestChoices?.sequence }
-                                           ? requestChoices : nil,
-                                       bookmark: item.bookmarkable
-                                           ? TranscriptBookmark(sequence: item.sequence, bookmarks: bookmarks,
-                                                                isConnected: isConnected, store: store)
-                                           : nil,
-                                       onChoose: { interaction.sendSuggestedReply($0, store: store) }) { expands in
-                        // Keep the tapped message's top where it is, or bring it back when it collapses.
-                        place(scroll.update(.toggledExpansion(item.id, expanded: expands)))
-                        if expands { expanded.insert(item.id) } else { expanded.remove(item.id) }
-                    }
-                        .equatable()
-                        .onGeometryChange(for: CGRect.self) { proxy in
-                            var frame = proxy.frame(in: .named(Self.space))
-                            frame.size.width = proxy.bounds(of: .named(Self.space))?.width ?? frame.width
-                            return frame
-                        } action: { frame in
-                            scroll.measure(item.id, frame: frame)
-                            place(scroll.update())
+        let sending = store.sending
+        let sendingDividers = TranscriptRowBuilder.pendingDividers(sending.map(\.message),
+                                                                   after: items.last?.messages.last, roster: store.roster)
+        let attempts = Dictionary(sending.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let listRows = TranscriptListRow.rows(items, sending: sending.map { ($0.id, sendingDividers[$0.id.uuidString]) },
+                                              showsOlderHistory: store.hasOlderMessages && !items.isEmpty)
+        let byID = Dictionary(listRows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // The whole column, like the Mac. Each message caps its own line length instead.
+        let edge = transcriptEdgeInset(sizeClass)
+        GeometryReader { proxy in
+            // The bars' insets reach the list in the layout pass that changes them, so the rows never
+            // settle under a bar that grew, or move once it has.
+            TranscriptList(rows: listRows.map(\.stackRow), viewID: interaction.messageView, insets: proxy.safeAreaInsets,
+                           isFinding: find.isPresented, link: list) { id in
+                if let row = byID[id] {
+                    Group {
+                        switch row.content {
+                        case .olderHistory:
+                            TranscriptPagingAccessory(isLoading: store.isLoadingOlder, error: store.historyError) {
+                                Task { await loadOlder(retrying: true) }
+                            }
+                        case .divider(let divider):
+                            TranscriptDividerRow(divider: divider, catchUp: divider.unread ? card : nil)
+                                .padding(.horizontal, edge)
+                        case .item(let item):
+                            TranscriptItemView(item: item, channel: channel, statusReactions: statusReactions,
+                                               isHighlighted: item.messages.contains { $0.sequence == revealer.highlightedSequence },
+                                               isExpanded: expanded.contains(item.id),
+                                               findHighlight: item.messages.lazy.compactMap { findHighlights[$0.sequence] }.first,
+                                               choices: item.messages.contains { $0.sequence == requestChoices?.sequence }
+                                                   ? requestChoices : nil,
+                                               bookmark: item.bookmarkable
+                                                   ? TranscriptBookmark(sequence: item.sequence, bookmarks: bookmarks,
+                                                                        isConnected: isConnected, store: store)
+                                                   : nil,
+                                               onChoose: { interaction.sendSuggestedReply($0, store: store) }) { expands in
+                                // Keep the tapped message's top where it is, or bring it back when it collapses.
+                                list.setExpanded(expands, forRow: item.id)
+                                if expands { expanded.insert(item.id) } else { expanded.remove(item.id) }
+                            }
+                                .equatable()
+                                .padding(.horizontal, edge)
+                        case .sending(let id):
+                            if let message = attempts[id] {
+                                TranscriptSending(message: message, outbox: store.outbox,
+                                                  isConnected: isConnected, channel: channel)
+                                    .padding(.horizontal, edge)
+                            }
+                        case .empty:
+                            Color.clear.frame(height: 0)
                         }
-                        .padding(.top, item.spacing)
-                        .id(item.id)
+                    }
+                    .padding(.bottom, row.gapBelow)
+                    .background { Color.clear.contentShape(.rect).onTapGesture(perform: dismissKeyboard) }
                 }
-                let sending = store.sending
-                let sendingDividers = TranscriptRowBuilder.pendingDividers(sending.map(\.message),
-                                                                           after: items.last?.messages.last, roster: store.roster)
-                ForEach(sending) { message in
-                    // The committed row takes the message's UUID, so keep the two identities apart.
-                    let divider = sendingDividers[message.id.uuidString]
-                    TranscriptSending(message: message, divider: divider, outbox: store.outbox,
-                                      isConnected: store.phase.isConnected, channel: channel)
-                        .padding(.top, items.isEmpty && message.id == sending.first?.id
-                                 ? 0 : TranscriptSpacing.above(divider))
-                        .id("attempt-\(message.id)")
-                }
-                // The stack's last view, so the end is a view it has to build rather than an offset
-                // inside an estimate. It's the end clearance, so its bottom is the content's end.
-                Color.clear.frame(height: TranscriptPlacement.endClearance).id(TranscriptScroll.endID)
             }
-            .padding(.top, 12)
+            // The rows scroll under the bars and keyboard, which reach them as the list's insets.
+            .ignoresSafeArea()
             .opacity(landsOnReveal ? 0 : 1)
-            // The whole column, like the Mac. Each message caps its own line length instead.
-            .padding(.horizontal, transcriptEdgeInset(sizeClass))
-            // Rows, links and controls sit above this, so only a tap on empty space reaches it.
-            .background {
-                Color.clear.contentShape(.rect).onTapGesture {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                }
-            }
-            .coordinateSpace(.named(Self.space))
         }
-        .scrollDismissesKeyboard(.interactively)
-        .accessibilityIdentifier("conversation-transcript")
         .transcriptBookmarkAlert(store)
-        .scrollPosition($position)
-        // The conversation owns the generation, so a card that leaves the lazy stack never cancels it.
+        // The conversation owns the generation, so a card that leaves the list never cancels it.
         .task(id: catchUp?.generation) { await catchUp?.run() }
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .onScrollGeometryChange(for: TranscriptScroll.Metrics.self) { geometry in
-            // The container size excludes the content insets, but the model's viewport spans them.
-            let top = max(0, geometry.contentInsets.top), bottom = max(0, geometry.contentInsets.bottom)
-            return TranscriptScroll.Metrics(
-                viewport: .init(width: geometry.containerSize.width,
-                                height: geometry.containerSize.height + top + bottom,
-                                topInset: top, bottomInset: bottom),
-                origin: geometry.contentOffset.y, documentEnd: geometry.contentSize.height)
-        } action: { _, metrics in
-            // A page above grows the content before `onChange(items)` runs, so its rows sync first.
-            let shown = store.messages.count - heldCount
-            if shown != scroll.messageCount {
-                scroll.messageCount = shown
-                scroll.sync(rowIdentities, pinsLanding: interaction.messageView == .all && catchUp != nil)
-            }
-            scroll.metrics = metrics
-            if !hasGeometry, scroll.layout != nil { hasGeometry = true }
-            place(scroll.update())
-        }
-        .onScrollPhaseChange { _, phase in
-            // Set at the touch, since rows built under the finger would already show the page.
-            let touching = phase == .tracking || phase == .interacting
-            touch = touching ? touch ?? .init(showing: store.messages) : nil
-            scroll.isReaderScrolling = touching || phase == .decelerating
-            scroll.isScrollIdle = phase == .idle
-            if touching { scroll.readerTouched() }
-            // Coming to rest releases Jump to Latest's hold and acts on rows measured without a scroll.
-            if phase == .idle, let placement = scroll.update() { place(placement) }
-        }
         // A bar rather than an overlay, so the end of the conversation settles clear of them, a
         // revealed match lands above Find, and the scroll edge effect reaches up behind them.
         .safeAreaBar(edge: .bottom, spacing: 0) {
@@ -197,15 +149,8 @@ struct ConversationView: View {
                 TranscriptPlaceholder(store: store, isEmpty: items.isEmpty && store.sending.isEmpty)
             }
         }
-        .onChange(of: items.map(\.id), initial: true) {
-            // A catch-up card holds its landing's top while its summary grows.
-            scroll.sync(rowIdentities, pinsLanding: interaction.messageView == .all && catchUp != nil)
-            land(items)
-        }
+        .onChange(of: items.map(\.id), initial: true) { land(items) }
         .onChange(of: store.phase.isConnected) { land(items) }
-        .onChange(of: scenePhase, initial: true) {
-            if scenePhase == .active { place(scroll.sceneBecameActive()) } else { scroll.isSceneActive = false }
-        }
         .onChange(of: store.sending.map(\.id)) { old, _ in
             if ChannelOutbox.Message.startsPost(in: store.sending, after: old) { jumpToLatest() }
         }
@@ -222,7 +167,6 @@ struct ConversationView: View {
         }
         .onDisappear {
             find.close()
-            _ = scroll.findChanged(isPresented: false)
             interaction.isFinding = false
         }
         .onChange(of: interaction.jumpToLatestRequest) { jumpToLatest() }
@@ -230,13 +174,19 @@ struct ConversationView: View {
         // for its first layout. A store that's already loaded would otherwise reveal before either.
         // SwiftUI can end the conversation's tasks as it opens without starting them again, so a
         // reveal belongs to its request and runs to its end, where it lands if it didn't reveal.
-        .onChange(of: store.isLoaded && hasGeometry ? interaction.revealRequestToken : nil, initial: true) {
-            guard store.isLoaded, hasGeometry, let request = interaction.revealRequest,
+        .onChange(of: store.isLoaded ? interaction.revealRequestToken : nil, initial: true) {
+            guard store.isLoaded, let request = interaction.revealRequest,
                   request.token != startedReveal else { return }
             startedReveal = request.token
             Task { await reveal(sequence: request.sequence, token: request.token) }
         }
-        .onChange(of: read.isLooking) { _, looking in visit.look(looking, hasLanded: scroll.hasLanded) }
+        .onChange(of: read.isLooking) { _, looking in visit.look(looking, hasLanded: list.hasLanded) }
+        // Jump to Latest shows once the reader is away from the end.
+        .onChange(of: list.isAtEnd) { _, isAtEnd in
+            withAnimation(.easeOut(duration: 0.2)) { showsJumpToLatest = !isAtEnd }
+        }
+        // Older history loads while the reader is near the top, a page at a time.
+        .task(id: list.wantsEarlierRows ? store.messages.first?.sequence : nil) { await loadOlder() }
         .onChange(of: read.sequence, initial: true) { _, sequence in
             if let sequence, visit.read(through: sequence, in: store) { catchUp = nil }
         }
@@ -247,6 +197,11 @@ struct ConversationView: View {
         swapFind(presented: true)
     }
 
+    /// A tap on empty space lowers the keyboard, while rows, links and controls take their own taps.
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     /// Find and the composer trade places in one transaction, so no frame shows both bars or neither.
     /// The leaving field keeps focus until its transition settles, so closing lowers the keyboard
     /// first, together with the swap.
@@ -255,7 +210,6 @@ struct ConversationView: View {
             if presented { find.present() }
             return
         }
-        place(scroll.findChanged(isPresented: presented))
         if !presented {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
@@ -279,15 +233,17 @@ struct ConversationView: View {
 
     private func jumpToLatest() {
         swapFind(presented: false)
-        place(scroll.update(.jumpToLatest))
+        list.scrollToEnd()
     }
 
     private func land(_ items: [TranscriptItem]) {
-        guard scroll.canLand(in: store, hasRows: !items.isEmpty) else { return }
+        // Lands once connected, like the Mac. A reopened store's cached messages predate its new
+        // unread boundary, which the next snapshot or resume captures.
+        guard !list.hasLanded, store.isLoaded, store.phase.isConnected, !items.isEmpty else { return }
         visit.capture(store.unreadAfter)
         let opening = TranscriptLanding.opening(unreadAfter: visit.unreadAfter(in: store), rows: rows)
         let divider = opening.flatMap { opening in items.first { $0.id == opening.rowID } }
-        // The summary sits in the New divider's item, so landing on that item holds the card's top.
+        // The summary sits in New's divider row.
         if divider != nil, catchUp == nil, let state = store.state {
             catchUp = TranscriptCatchUpSession.make(
                 server: store.api.baseURL, state: state, unreadAfter: visit.unreadAfter(in: store), filter: interaction.messageView,
@@ -298,44 +254,12 @@ struct ConversationView: View {
             landsOnReveal = true
             return
         }
-        let target = divider.map { TranscriptPlacement.Target.row($0.id, order: $0.order) } ?? .end
-        place(scroll.update(.land(target)))
+        // New's divider is its own row, and a catch-up card in it holds its top while its summary grows.
+        list.open(at: divider.map { "divider-\($0.id)" }, pinned: card(for: divider) != nil)
     }
 
-    private func place(_ placement: TranscriptPlacement?) {
-        // An explicit event while the scene isn't active, like a post confirmed in the background,
-        // still sets the intent, and the one placement on return carries it out.
-        guard scroll.isSceneActive else { return }
-        let isMoving = scroll.moves(placement)
-        if let origin = placement?.origin {
-            if isMoving, let metrics = scroll.metrics {
-                let endOrigin = metrics.documentEnd - metrics.viewport.height + metrics.viewport.bottomInset
-                // The end is asked for by its view, which SwiftUI builds with the rows above it. Our
-                // end comes from its content size, which can still be an estimate, and an offset
-                // alone can leave the rows there unbuilt, as when the keyboard leaves mid-landing.
-                if origin >= endOrigin - TranscriptScroll.settled {
-                    position.scrollTo(id: TranscriptScroll.endID, anchor: .bottom)
-                } else {
-                    position.scrollTo(y: origin + metrics.viewport.topInset)
-                }
-            } else {
-                scroll.holdsPlacementThroughInput = false
-            }
-        } else if let id = placement?.needsMeasurement, position.viewID(type: String.self) != id {
-            // Frames from the layout before the scroll lands ask again, and one scroll serves them all.
-            position.scrollTo(id: id, anchor: .top)
-        }
-        if let away = scroll.showsJumpToLatest(after: placement), away != showsJumpToLatest {
-            withAnimation(.easeOut(duration: 0.2)) { showsJumpToLatest = away }
-        }
-        if !isMoving {
-            // A reveal that opened the conversation shows its rows once they're in place.
-            if landsOnReveal, scroll.hasLanded { landsOnReveal = false }
-            if !store.isLoadingOlder, store.hasOlderMessages, store.historyError == nil,
-               scroll.loadsOlder(with: rowIdentities) {
-                Task { await loadOlder() }
-            }
-        }
+    private func card(for divider: TranscriptItem?) -> TranscriptCatchUpSession? {
+        divider != nil && interaction.messageView == .all ? catchUp : nil
     }
 
     private var read: TranscriptRead {
@@ -344,20 +268,19 @@ struct ConversationView: View {
               isConnected: store.phase.isConnected)
     }
 
-    private func loadOlder() async {
-        guard scroll.hasLanded, !store.isLoadingOlder, store.hasOlderMessages, store.historyError == nil,
-              heldCount == 0 else { return }
-        await store.loadOlder()
-    }
-
-    private var rowIdentities: [TranscriptPlacement.RowIdentity] {
-        items.map { .init(id: $0.id, order: $0.order) }
+    /// Loads pages until one shows a row, since a Message View can filter out a whole page. Retry
+    /// asks again after an error, and otherwise the list must still want rows once the last page laid out.
+    private func loadOlder(retrying: Bool = false) async {
+        guard !store.isLoadingOlder, store.hasOlderMessages,
+              retrying || (store.historyError == nil && list.layout.stack.wantsEarlierRows) else { return }
+        let first = items.first?.id
+        await store.loadOlder(until: { items.first?.id != first })
     }
 
     private func reveal(sequence: Int, token: UUID) async {
         // A reveal that couldn't open the conversation falls back to the usual landing.
         func landUnlessRevealed() {
-            guard !scroll.hasLanded else { return }
+            guard !list.hasLanded else { return }
             landsOnReveal = false
             land(items)
         }
@@ -372,8 +295,9 @@ struct ConversationView: View {
             guard let item = items.first(where: { $0.messages.contains { $0.id == message.id } }) else { return }
             // A match below a collapsed message's fold would otherwise stay hidden.
             if find.isPresented { expanded.insert(item.id) }
-            scroll.sync(rowIdentities)
-            place(scroll.update(.reveal(item.id)))
+            list.scrollTo(item.id, padding: TranscriptReveal.margin)
+            // A reveal that opened the conversation shows its rows once they're in place.
+            landsOnReveal = false
             landUnlessRevealed()
         })
     }
@@ -406,19 +330,11 @@ private struct TranscriptPagingAccessory: View {
 /// screen. A failed one adds only its red wash and Retry, with Delete in the bubble's menu.
 private struct TranscriptSending: View {
     let message: ChannelOutbox.Message
-    let divider: TranscriptDivider?
     let outbox: ChannelOutbox?
     let isConnected: Bool
     let channel: TranscriptRowChannel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let divider { TranscriptRule(divider: divider).padding(.bottom, TranscriptSpacing.divider) }
-            row
-        }
-    }
-
-    private var row: some View {
         VStack(alignment: .trailing, spacing: 6) {
             TranscriptDeliveryLabel(state: message.state) { label in
                 TranscriptUserMessage(message: message.message, channel: channel, deliveryLabel: label,
