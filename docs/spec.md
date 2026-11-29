@@ -2792,9 +2792,10 @@ and large detents instead. The sheet fills its width, never bounds the role and 
 Below the header ("Name" over "Lead · @handle" or "@handle"), a trailing-keyed grid shows Status,
 Wake command, Checks again (the time alone today, otherwise the abbreviated date and time) and
 Model: the model and provider names exactly as Edit Agent's picker shows them, such as "Claude
-Opus 5.5 · GitHub Copilot", selectable, then "[effort] reasoning" in secondary with Edit Agent's
-labels. The names come from the server's model catalog, so the value is a small spinner while it
-loads and the raw IDs if it fails. At accessibility sizes the header stacks, the role
+Opus 5.5 · GitHub Copilot", selectable, then in secondary the reasoning and context the model
+sets, in Edit Agent's words, such as "High reasoning · 1M context", or the tier's name alone
+when its window is unknown. The names come from the server's model catalog, so the value is a
+small spinner while it loads and the raw IDs if it fails. At accessibility sizes the header stacks, the role
 is unbounded, each key sits above its value, and the popover takes the system's width and
 scrolls as one.
 VoiceOver reads the header as "Name, Lead, @handle" and each fact as one element. It updates live
