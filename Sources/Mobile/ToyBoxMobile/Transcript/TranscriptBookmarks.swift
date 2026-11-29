@@ -60,7 +60,7 @@ struct TranscriptBookmarks: View {
         .animation(reduceMotion ? nil : .default, value: entries.map(\.sequence))
         .task(id: [entries.last?.sequence, loadAttempt]) {
             guard let oldest = store.bookmarkList.last?.sequence else { return }
-            loadError = await store.loadHistory(through: oldest)
+            loadError = await store.loadOlder(until: { store.hasLoaded(through: oldest) })
         }
     }
 

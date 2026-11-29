@@ -81,7 +81,7 @@ struct HistoryFixtureTests {
         defer { store.disconnect() }
         try await eventually { store.phase.isConnected }
         #expect(store.bookmarks == [250, 466])
-        #expect(await store.loadHistory(through: 250) == nil)
+        #expect(await store.loadOlder(until: { store.hasLoaded(through: 250) }) == nil)
         #expect(store.state?.messages.contains { $0.sequence == 250 } == true)
         #expect(store.state?.messages.first?.sequence == 181)
         let revision = try #require(store.state?.revision)

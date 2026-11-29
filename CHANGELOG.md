@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.57
+
+### Bugs/Polish
+
+- Scrolling back through a long conversation is now smooth, with no stutter as older messages load, and Show More or a change of Message View keeps you on what you were reading instead of sliding the conversation away.
+
 ## Mac 0.1.59
 
 ### Bugs/Polish

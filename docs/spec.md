@@ -488,7 +488,7 @@ overtake the first.
 toward its visibility. Each `ChannelBookmark` carries its message once that page of history
 loads, and until then the row draws a placeholder. `preview(agents:)` is its first line of plain
 text, or the attachment count, without an agent's leading mentions, since the transcript shows
-those as routing. Opening the list calls `loadHistory(through:)` with its last entry, the oldest.
+those as routing. Opening the list pages back with `loadOlder(until:)` through its oldest entry.
 
 Screens are owned by Toy Box's Screens feature (`src/features/screens/AGENTS.md`):
 
@@ -2374,12 +2374,12 @@ closes the list, and focus returns where it was. VoiceOver reads each row as one
 today at 4:55 PM, Where should the shared library sit…", with a Remove Bookmark action, and the
 highlighted row is selected.
 
-**States.** Opening either list calls `loadHistory(through:)` with the oldest bookmark. A row whose
-message isn't loaded yet shows a static placeholder at its final size, a quaternary circle for the
-avatar and two rounded bars for the name and preview, with no shimmer and no actions. If loading
-fails, a footer under the placeholders reads "Couldn't load older messages" with Try Again.
-Removing the last bookmark while the list is open shows "No Bookmarks" in a
-`ContentUnavailableView` with `bookmark`, and the button leaves when the list closes.
+**States.** Opening either list pages back with `loadOlder(until:)` through the oldest bookmark. A
+row whose message isn't loaded yet shows a static placeholder at its final size, a quaternary circle
+for the avatar and two rounded bars for the name and preview, with no shimmer and no actions. If
+loading fails, a footer under the placeholders reads "Couldn't load older messages" with Try Again.
+Removing the last bookmark while the list is open shows "No Bookmarks" in a `ContentUnavailableView`
+with `bookmark`, and the button leaves when the list closes.
 
 ### Composer and tray
 

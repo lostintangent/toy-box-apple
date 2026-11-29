@@ -44,7 +44,7 @@ Edit only what you own, and ask the owner in the channel for anything else. App 
 | Core | `Sources/Shared/ToyBoxKit/` and `ToyBoxClient/`, `Tests/` except the files below, `scripts/`, `Package.swift` and `package.json`. On the Mac, `Sources/Desktop/ToyBoxControlIntents/` and `Sources/Desktop/Extensions/ToyBoxDesktopShare/`. On the phone, `Sources/Mobile/ToyBoxMobileIntegrations/`, the app's `Automation`, `Sources/Mobile/Extensions/ToyBoxMobileNotification/` and `ToyBoxMobileShare/`, and `Resources/Mobile/` |
 | Core, with the surface's owner | `Sources/Shared/ToyBoxUI/` and `ToyBoxTerminal/`, and each surface's folder in `ToyBoxClient/` |
 | Shell | `App`, `Shell`, `Sidebar`, `Channel`, `Notifications`, `Intents`, `Settings` and `Shared` in both apps, and the Mac's `MenuBar` and `QuickSend` |
-| Transcript | `Transcript` in both apps |
+| Transcript | `Transcript` in both apps, `Sources/Shared/TranscriptKit/` and `Tests/Shared/TranscriptKitTests/` |
 | Composer | `Composer`, the composer and its tray, in both apps, and the phone's `Cards` (the list's talk and Needs You cards) |
 | Overview | `Overview`, `Artifacts`, `Management`, `Screens` and `Terminal` in both apps, the phone's `LiveActivities`, and the widgets: `Sources/Shared/ToyBoxWidgetViews/`, `Sources/Desktop/Extensions/ToyBoxDesktopWidget/`, `Sources/Mobile/Extensions/ToyBoxMobileWidget/` and `Tests/Mobile/Extensions/ToyBoxMobileWidgetTests/` |
 | Intelligence | `Sources/Shared/ToyBoxIntelligence/` and `Tests/Shared/ToyBoxIntelligenceTests/` |
@@ -114,8 +114,8 @@ Surfaces meet at these seams:
 
 ### Swift
 
-- **Use `@ViewState`, never `@State`.** The macOS 27 Command Line Tools SDK exports an unusable
-  `@State` macro, so `@ViewState` aliases `SwiftUI.State` once in `ToyBoxUI/Design`.
+- **Use `@ViewState`, never `@State`.** Command Line Tools export an unusable `@State` macro, so
+  `@ViewState` aliases `SwiftUI.State` once in `ToyBoxUI/Design`.
 - **Declare environment values with an `EnvironmentKey`,** not `@Entry`, in code that builds for
   the Mac. Command Line Tools lack the SwiftUIMacros plugin.
 - **Put rules on their nouns, as pure functions of current state.** Write members such as

@@ -90,7 +90,7 @@ struct BookmarkTests {
         await store.setBookmarked(true, sequence: 5)
         #expect(store.bookmarkList.map(\.id) == [6, 5, 2])
         let oldest = try #require(store.bookmarkList.last)
-        #expect(await store.loadHistory(through: oldest.sequence) == nil)
+        #expect(await store.loadOlder(until: { store.hasLoaded(through: oldest.sequence) }) == nil)
         #expect(store.bookmarkList.map(\.message?.sequence) == [6, 5, 2])
         #expect(store.bookmarkList.map { $0.preview(agents: store.roster) } == ["Newest", "Progress", "Progress"])
     }

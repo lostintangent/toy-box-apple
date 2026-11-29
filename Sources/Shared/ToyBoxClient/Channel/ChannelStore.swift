@@ -70,7 +70,7 @@ public final class ChannelStore {
     /// its way to the server.
     public private(set) var bookmarks: [Int] = []
     /// The bookmarks list, newest first, each with its message once that page of history loads.
-    /// Opening the list loads through its last entry, the oldest, with `loadHistory(through:)`.
+    /// Opening the list pages back with `loadOlder(until:)` through its last entry, the oldest.
     public private(set) var bookmarkList: [ChannelBookmark] = []
 
     /// Whether a snapshot has arrived, without observing anything that changes after it.
@@ -326,6 +326,26 @@ public final class ChannelStore {
         await olderPage?.value
     }
 
+    /// Whether history is loaded back through `sequence`, where Reveal and the bookmarks list stop paging.
+    public func hasLoaded(through sequence: Int) -> Bool { (messages.first?.sequence ?? 0) <= sequence }
+
+    /// The one paging loop behind Load Older, scrolling up and Reveal. Pages back until `isDone` holds,
+    /// history ends, a page fails or adds nothing, or a snapshot replaces the history it started paging,
+    /// so no caller can spin. Paging stops at a page that brings a row the view shows, so a filtered view
+    /// carries on through pages it shows nothing from, and Reveal stops once its message loads. Returns
+    /// the failure of the page that stopped it.
+    @discardableResult
+    public func loadOlder(until isDone: () -> Bool) async -> String? {
+        let generation = historyGeneration
+        while !isDone(), hasOlderMessages, !Task.isCancelled, let first = state?.messages.first?.sequence {
+            await loadOlder()
+            guard historyGeneration == generation else { return nil }
+            if let historyError { return historyError }
+            if state?.messages.first?.sequence == first { return nil }
+        }
+        return nil
+    }
+
     private func loadPage(before sequence: Int, generation historyToken: UUID) async {
         defer {
             isLoadingOlder = false
@@ -342,21 +362,6 @@ public final class ChannelStore {
         } catch {
             if historyGeneration == historyToken { historyError = error.localizedDescription }
         }
-    }
-
-    /// Pages back until `sequence` is loaded. Stops when history ends, a page fails, a page adds
-    /// nothing or a snapshot replaces the history it started paging, so a reveal can never spin.
-    /// Returns the failure of the page that stopped it.
-    @discardableResult
-    public func loadHistory(through sequence: Int) async -> String? {
-        let generation = historyGeneration
-        while let first = state?.messages.first, first.sequence > sequence && hasOlderMessages {
-            await loadOlder()
-            guard !Task.isCancelled, historyGeneration == generation else { return nil }
-            if let historyError { return historyError }
-            if state?.messages.first?.sequence == first.sequence { return nil }
-        }
-        return nil
     }
 
     /// Returns once the read through `sequence`, and any later read raised meanwhile, is written or a
