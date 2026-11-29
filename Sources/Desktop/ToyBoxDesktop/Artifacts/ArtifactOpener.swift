@@ -12,7 +12,6 @@ final class ArtifactOpener {
     private(set) var animates = true
     var imageZoomRevision = 0
     @ObservationIgnored private var renderedImage: (bitmap: CGImage, image: NSImage)?
-    @ObservationIgnored private var renderedThumbnails: [String: (bitmap: CGImage, image: NSImage)] = [:]
     @ObservationIgnored private var token = UUID()
     @ObservationIgnored private weak var interaction: ChannelInteraction?
     @ObservationIgnored private weak var imageViewer: ImageViewer?
@@ -98,7 +97,6 @@ final class ArtifactOpener {
         for state in webReadingStates.values { state.position.cancel() }
         webReadingStates = [:]
         renderedImage = nil
-        renderedThumbnails = [:]
         nativeImageView?.stop()
         nativeImageView = nil
         scrollOffsets = [:]
@@ -123,14 +121,6 @@ final class ArtifactOpener {
             webReadingStates[artifact.id] = nil
         }
         session.reload()
-    }
-
-    func thumbnail(for artifact: ChannelArtifact) -> NSImage? {
-        guard let bitmap = session.thumbnails[artifact.id] else { return nil }
-        if let rendered = renderedThumbnails[artifact.id], rendered.bitmap === bitmap { return rendered.image }
-        let image = NSImage(cgImage: bitmap, size: .zero)
-        renderedThumbnails[artifact.id] = (bitmap, image)
-        return image
     }
 
     var zoomActions: ImageZoomActions? {

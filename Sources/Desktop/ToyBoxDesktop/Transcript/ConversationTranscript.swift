@@ -388,7 +388,7 @@ struct ConversationTranscript: View {
                     .padding(.top, TranscriptSpacing.above(divider))
                     .id("attempt-\(message.id)")
             }
-            Color.clear.frame(height: 16).id("transcript-end")
+            Color.clear.frame(height: TranscriptPlacement.endClearance).id(TranscriptScroll.endID)
         }
         .scrollTargetLayout()
         .coordinateSpace(name: "transcript-content")
@@ -511,7 +511,7 @@ struct ConversationTranscript: View {
     /// Before landing, clears an anchor a user scroll left, which would pull the viewport back toward it.
     func scrollToLatest(using proxy: ScrollViewProxy, animation: Animation? = nil) {
         scrollPosition = nil
-        withAnimation(animation) { proxy.scrollTo("transcript-end", anchor: .bottom) }
+        withAnimation(animation) { proxy.scrollTo(TranscriptScroll.endID, anchor: .bottom) }
     }
 
     /// Hides the rows of a transcript opening on its first unread message until the first layout

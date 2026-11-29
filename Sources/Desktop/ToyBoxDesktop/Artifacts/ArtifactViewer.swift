@@ -81,8 +81,21 @@ struct ArtifactViewerStage: View {
             }
         }
         .safeAreaBar(edge: .bottom, spacing: 0) {
-            if hasStrip {
-                ArtifactNavigationCapsule(opener: opener)
+            if hasStrip, let pages = opener.session.pages {
+                PagerCapsule(noun: "Artifact", ids: pages.artifacts.map(\.id), selection: pages.selectedID,
+                             canShowPrevious: pages.canShowPrevious, canShowNext: pages.canShowNext,
+                             move: { opener.move(by: $0) }, select: opener.select,
+                             name: { pages.artifacts[$0].title }) { index in
+                    let artifact = pages.artifacts[index]
+                    Group {
+                        if let bitmap = opener.session.thumbnails[artifact.id] {
+                            Image(decorative: bitmap, scale: 1).resizable()
+                        } else {
+                            Image(nsImage: NSWorkspace.shared.icon(for: artifact.fileType)).resizable()
+                        }
+                    }
+                    .aspectRatio(contentMode: .fit)
+                }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 16)
                     .frame(maxWidth: .infinity)
@@ -410,75 +423,6 @@ final class ArtifactImageScrollView: NSScrollView {
                 self?.onError?("The drawing is still visible, but its zoom detail could not be refreshed. \(error.localizedDescription)")
             }
         }
-    }
-}
-
-private struct ArtifactNavigationCapsule: View {
-    let opener: ArtifactOpener
-
-    var body: some View {
-        if let pages = opener.session.pages {
-            let count = pages.artifacts.count
-            let stripWidth = CGFloat(min(count, 9)) * 32 + CGFloat(max(0, min(count, 9) - 1)) * 6
-            HStack(spacing: 12) {
-                arrow("chevron.backward", title: "Previous Artifact", enabled: pages.canShowPrevious) { opener.move(by: -1) }
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 6) {
-                            ForEach(Array(pages.artifacts.enumerated()), id: \.element.id) { index, artifact in
-                                cell(artifact, index: index, count: count).id(artifact.id)
-                            }
-                        }
-                        .padding(4)
-                    }
-                    .scrollIndicators(.never)
-                    .scrollDisabled(count <= 9)
-                    .frame(width: stripWidth + 8, height: 40)
-                    .padding(-4)
-                    .onAppear { proxy.scrollTo(pages.selectedID, anchor: .center) }
-                    .onChange(of: pages.selectedID) { _, id in
-                        withAnimation(.smooth(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }
-                    }
-                }
-                arrow("chevron.forward", title: "Next Artifact", enabled: pages.canShowNext) { opener.move(by: 1) }
-            }
-            .padding(8)
-            .glassEffect(.regular.interactive(), in: .capsule)
-        }
-    }
-
-    private func arrow(_ symbol: String, title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
-                .frame(width: 28, height: 28).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .help(title)
-        .accessibilityLabel(title)
-    }
-
-    private func cell(_ artifact: ChannelArtifact, index: Int, count: Int) -> some View {
-        let selected = artifact.id == opener.session.artifact?.id
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        return Button { opener.select(artifact.id) } label: {
-            Image(nsImage: opener.thumbnail(for: artifact) ?? NSWorkspace.shared.icon(for: artifact.fileType))
-                .resizable().aspectRatio(contentMode: .fit)
-                .frame(width: 32, height: 32)
-                .clipShape(shape)
-                .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .opacity(selected ? 1 : 0.7)
-        .overlay {
-            if selected {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 2).padding(-4)
-            }
-        }
-        .help(artifact.title)
-        .accessibilityLabel("\(artifact.title), \(selected ? "selected, " : "")\(index + 1) of \(count)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

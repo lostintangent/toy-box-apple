@@ -759,7 +759,18 @@ private struct ImageViewerStage: View {
                                 imageFrame: viewer.frame(at: viewer.index, in: layout), showsButton: !viewer.isZoomed)
             status(layout: layout)
             if session.images.count > 1 {
-                ImageViewerCapsule(viewer: viewer, session: session, hairline: hairline)
+                PagerCapsule(noun: "Image", ids: Array(session.images.indices), selection: viewer.index,
+                             canShowPrevious: viewer.canShowPrevious, canShowNext: viewer.canShowNext,
+                             move: { viewer.show(viewer.index + $0) }, select: viewer.show,
+                             name: { session.names[$0] }, hairline: hairline) { position in
+                    if let image = ChannelThumbnails.remembered(for: session.images[position], api: session.api) {
+                        Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
+                    } else if let image = viewer.items[position]?.image {
+                        Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        Rectangle().fill(.quaternary.opacity(0.3))
+                    }
+                }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .local) } action: { capsuleFrame = $0 }
                     .padding(.bottom, 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -909,101 +920,6 @@ private struct ImageViewerStage: View {
         } completion: {
             viewer.finishClosing(id)
         }
-    }
-}
-
-private struct ImageViewerCapsule: View {
-    let viewer: ImageViewer
-    let session: ImageViewer.Session
-    let hairline: Color
-
-    private static let thumbnail: CGFloat = 32
-    private static let spacing: CGFloat = 6
-    private static let visibleThumbnails = 9
-
-    private var stripWidth: CGFloat {
-        let count = CGFloat(min(session.images.count, Self.visibleThumbnails))
-        return count * Self.thumbnail + (count - 1) * Self.spacing
-    }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            arrow("chevron.backward", help: "Previous Image", enabled: viewer.canShowPrevious) {
-                viewer.showPrevious()
-            }
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(spacing: Self.spacing) {
-                        ForEach(session.images.indices, id: \.self) { position in
-                            thumbnail(position).id(position)
-                        }
-                    }
-                    // Room for the current thumbnail's ring inside the scroll view's clip.
-                    .padding(4)
-                }
-                .scrollIndicators(.never)
-                .scrollDisabled(session.images.count <= Self.visibleThumbnails)
-                .frame(width: stripWidth + 8, height: Self.thumbnail + 8)
-                .padding(-4)
-                .onAppear { proxy.scrollTo(viewer.index, anchor: .center) }
-                .onChange(of: viewer.index) { _, index in
-                    withAnimation(.smooth(duration: 0.3)) { proxy.scrollTo(index, anchor: .center) }
-                }
-            }
-            arrow("chevron.forward", help: "Next Image", enabled: viewer.canShowNext) {
-                viewer.showNext()
-            }
-        }
-        .padding(8)
-        .glassEffect(.regular.interactive(), in: .capsule)
-    }
-
-    private func arrow(_ symbol: String, help: String, enabled: Bool,
-                       action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(enabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-        .disabled(!enabled)
-        .help(help)
-        .accessibilityLabel(help)
-    }
-
-    private func thumbnail(_ position: Int) -> some View {
-        let isCurrent = position == viewer.index
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        return Button { viewer.show(position) } label: {
-            ZStack {
-                if let image = ChannelThumbnails.remembered(for: session.images[position], api: session.api) {
-                    Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
-                } else if let image = viewer.items[position]?.image {
-                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    shape.fill(.quaternary.opacity(0.3))
-                }
-            }
-            .frame(width: Self.thumbnail, height: Self.thumbnail)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(hairline, lineWidth: 1))
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .opacity(isCurrent ? 1 : 0.7)
-        .overlay {
-            if isCurrent {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
-                    .padding(-4)
-            }
-        }
-        .help(session.names[position])
-        .accessibilityLabel("Image \(position + 1) of \(session.images.count)"
-                            + (session.images[position].filename.map { ", \($0)" } ?? ""))
-        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }
 

@@ -228,7 +228,7 @@ struct TranscriptGalleryView: View {
                         Text(parts.sent == nil ? position : " · \(position)").fixedSize()
                     }
                 }
-                .font(.caption).foregroundStyle(TranscriptInk.secondary)
+                .font(.caption).foregroundStyle(ChannelInk.secondary)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)

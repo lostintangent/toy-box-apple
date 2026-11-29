@@ -653,18 +653,14 @@ struct TranscriptReactions: View {
     }
 
     var body: some View {
+        let groups = groups
         if !groups.isEmpty {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) { chips }
-                VStack(alignment: .leading, spacing: 4) { chips }
+            TranscriptReactionFlow(spacing: 4, lineSpacing: 4) {
+                ForEach(groups, id: \.reaction) { group in
+                    let presentation = group.presentation
+                    TranscriptReactionChip(emoji: presentation.emoji, label: presentation.label, reactors: group.agents)
+                }
             }
-        }
-    }
-
-    private var chips: some View {
-        ForEach(groups, id: \.reaction) { group in
-            let presentation = group.presentation
-            TranscriptReactionChip(emoji: presentation.emoji, label: presentation.label, reactors: group.agents)
         }
     }
 }
