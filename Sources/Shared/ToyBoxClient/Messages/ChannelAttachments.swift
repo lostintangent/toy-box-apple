@@ -95,6 +95,27 @@ public actor ChannelAttachmentCache {
         defer { inFlight[key] = nil }
         return try await task.value
     }
+
+    /// Links a cached file under the attachment's own name, so Share, Quick Look, Preview and
+    /// drag-out show that name rather than the cache's digest. An existing link stays unless
+    /// `replacing`, because a reload swaps the cached file while another page may share the link.
+    public static func export(_ file: URL, named name: String, replacing: Bool = false) throws -> URL {
+        var filename = name.replacing("/", with: "-").replacing(":", with: "-")
+        if (filename as NSString).pathExtension.isEmpty, !file.pathExtension.isEmpty, file.pathExtension != "data" {
+            filename += ".\(file.pathExtension)"
+        }
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory
+            .appending(path: "ToyBox-Exports", directoryHint: .isDirectory)
+            .appending(path: file.deletingPathExtension().lastPathComponent, directoryHint: .isDirectory)
+        let destination = folder.appending(path: filename)
+        if replacing { try? manager.removeItem(at: destination) }
+        if manager.fileExists(atPath: destination.path) { return destination }
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        do { try manager.linkItem(at: file, to: destination) }
+        catch { try manager.copyItem(at: file, to: destination) }
+        return destination
+    }
 }
 
 /// One ImageIO path for sizes and bounded thumbnails. Thumbnails apply the image's orientation and
@@ -185,7 +206,8 @@ public enum ChannelImageDecoder {
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixelSize),
-            kCGImageSourceCreateThumbnailWithTransform: true
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
         ] as CFDictionary) else { return nil }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         return ArtifactDecodedImage(image: image, size: properties.flatMap(orientedPixelSize))

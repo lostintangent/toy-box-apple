@@ -128,6 +128,35 @@ struct ChannelAttachmentTests {
             try await ChannelAttachmentCache.shared.file(for: .init(base64: "not valid base64!"), api: api)
         }
     }
+
+    @Test func exportsLinkTheCachedFileUnderASafeFilenameAndKeepItUnlessReplacing() throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent("attachment-export-\(UUID().uuidString)")
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("\(UUID().uuidString).png")
+        try Data("pixels".utf8).write(to: file)
+        let exported = try ChannelAttachmentCache.export(file, named: "Q3/plan: final")
+        defer {
+            try? manager.removeItem(at: exported.deletingLastPathComponent())
+            try? manager.removeItem(at: directory)
+        }
+        #expect(exported.lastPathComponent == "Q3-plan- final.png")
+        #expect(try Data(contentsOf: exported) == Data("pixels".utf8))
+        #expect(try ChannelAttachmentCache.export(file, named: "photo.jpeg").lastPathComponent == "photo.jpeg")
+
+        // A reload writes a new file, so only a replacing export links the new content.
+        try manager.removeItem(at: file)
+        try Data("reloaded".utf8).write(to: file)
+        #expect(try Data(contentsOf: ChannelAttachmentCache.export(file, named: "Q3/plan: final")) == Data("pixels".utf8))
+        #expect(try Data(contentsOf: ChannelAttachmentCache.export(file, named: "Q3/plan: final", replacing: true))
+                == Data("reloaded".utf8))
+
+        let unknown = directory.appendingPathComponent("\(UUID().uuidString).data")
+        try Data("bytes".utf8).write(to: unknown)
+        let untyped = try ChannelAttachmentCache.export(unknown, named: "notes")
+        defer { try? manager.removeItem(at: untyped.deletingLastPathComponent()) }
+        #expect(untyped.lastPathComponent == "notes")
+    }
 }
 
 /// An image of random pixels, so no two tests share a cache entry.

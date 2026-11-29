@@ -2,7 +2,6 @@ import AppKit
 import ToyBoxClient
 import ToyBoxIntelligence
 import ToyBoxKit
-import ImageIO
 import OSLog
 import SwiftUI
 import ToyBoxUI
@@ -148,7 +147,7 @@ final class ImageViewer {
         pan = .zero
         focusReturn = nil
         items = Dictionary(uniqueKeysWithValues: images.indices.map { position in
-            (position, Item(pixelSize: Self.knownPixelSize(of: images[position], api: api),
+            (position, Item(pixelSize: ChannelImageDecoder.pixelSize(for: images[position], api: api),
                             isVector: images[position].contentType?.conforms(to: .svg) == true))
         })
         loadAround(index)
@@ -541,7 +540,7 @@ final class ImageViewer {
                 item.cornerTone = tone
                 item.pixelSize = vectorSize ?? item.pixelSize ?? CGSize(width: image.width, height: image.height)
                 item.isVector = vectorSize != nil
-                item.export = Self.export(file, named: name, replacing: reload)
+                item.export = try? ChannelAttachmentCache.export(file, named: name, replacing: reload)
                 item.failure = nil
                 self.items[position] = item
                 if position == self.index {
@@ -561,22 +560,11 @@ final class ImageViewer {
         loads = [:]
     }
 
-    /// An inline image's size from its header, or a downloaded image's from its cached file.
-    static func knownPixelSize(of attachment: ChannelAttachment, api: ChannelAPI) -> CGSize? {
-        ChannelImageDecoder.pixelSize(for: attachment, api: api)
-    }
-
+    /// A raster image at up to 8192 pixels, which ImageIO never upscales, or an SVG rasterized at
+    /// `maximumPixelSize` with its own size.
     nonisolated static func decoded(_ file: URL, maximumPixelSize: Int) throws
         -> (image: CGImage, vectorSize: CGSize?) {
-        if let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let size = ChannelImageDecoder.orientedPixelSize(properties),
-           let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: min(8192, max(size.width, size.height)),
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-        ] as CFDictionary) { return (image, nil) }
+        if let raster = ChannelImageDecoder.thumbnail(file: file, maxPixelSize: 8192) { return (raster.image, nil) }
         let decoded = try TranscriptSVGImage.decode(file, maximumPixelSize: maximumPixelSize)
         return (decoded.image, decoded.size)
     }
@@ -637,29 +625,6 @@ final class ImageViewer {
                 self.vectorRasterTask = nil
                 self.vectorRasterPixels = 0
             }
-        }
-    }
-
-    /// Links the cached file under the attachment's name, so Share, drag-out and Preview see it.
-    nonisolated static func export(_ file: URL, named name: String, replacing: Bool = false) -> URL? {
-        var filename = name.replacing("/", with: "-").replacing(":", with: "-")
-        if (filename as NSString).pathExtension.isEmpty, !file.pathExtension.isEmpty, file.pathExtension != "data" {
-            filename += ".\(file.pathExtension)"
-        }
-        let manager = FileManager.default
-        let directory = manager.temporaryDirectory
-            .appending(path: "ToyBoxDesktop-Exports", directoryHint: .isDirectory)
-            .appending(path: file.deletingPathExtension().lastPathComponent, directoryHint: .isDirectory)
-        let destination = directory.appending(path: filename)
-        if replacing { try? manager.removeItem(at: destination) }
-        if manager.fileExists(atPath: destination.path) { return destination }
-        do {
-            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-            do { try manager.linkItem(at: file, to: destination) }
-            catch { try manager.copyItem(at: file, to: destination) }
-            return destination
-        } catch {
-            return nil
         }
     }
 }

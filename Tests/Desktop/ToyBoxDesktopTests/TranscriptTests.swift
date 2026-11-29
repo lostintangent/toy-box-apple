@@ -1671,7 +1671,7 @@ struct ImageViewerTests {
         let single = try openViewer([Self.photo])
         defer { single.close(animated: false) }
         #expect(single.availableRect(in: Self.layout).height == 708)
-        #expect(ImageViewer.knownPixelSize(of: try #require(single.session?.images.first),
+        #expect(ChannelImageDecoder.pixelSize(for: try #require(single.session?.images.first),
                                            api: try #require(single.session?.api)) == Self.photo)
     }
 
@@ -1791,23 +1791,6 @@ struct ImageViewerTests {
         #expect(viewer.accessibilityLabel == "Image 2 of 2 from Lead")
         viewer.show(0)
         #expect(viewer.accessibilityLabel == "Image 1 of 2 from Lead, plan.png")
-    }
-
-    @Test func exportsLinkTheCachedFileUnderASafeFilename() throws {
-        let manager = FileManager.default
-        let directory = manager.temporaryDirectory.appendingPathComponent("viewer-export-\(UUID().uuidString)")
-        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let file = directory.appendingPathComponent("\(UUID().uuidString).png")
-        try Data("pixels".utf8).write(to: file)
-        let exported = try #require(ImageViewer.export(file, named: "Q3/plan: final"))
-        defer {
-            try? manager.removeItem(at: exported.deletingLastPathComponent())
-            try? manager.removeItem(at: directory)
-        }
-        #expect(exported.lastPathComponent == "Q3-plan- final.png")
-        #expect(try Data(contentsOf: exported) == Data("pixels".utf8))
-        #expect(ImageViewer.export(file, named: "Q3/plan: final") == exported)
-        #expect(ImageViewer.export(file, named: "photo.jpeg")?.lastPathComponent == "photo.jpeg")
     }
 
     @Test func onlyTheCurrentImageItsNeighborsAndTheOneJustLeftKeepABitmap() async throws {
