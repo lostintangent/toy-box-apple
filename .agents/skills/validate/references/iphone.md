@@ -88,7 +88,9 @@ or presentation is in flight.
 ### Duo posture
 
 - Posture needs Computer Use on Device Hub while the driver holds the lease. Confirm its window and
-  selected device identify the leased simulator before using the native posture controls.
+  selected device identify the leased simulator before using the native posture controls. If it
+  refuses for want of a safe window to restore focus to, ask Lead to have the user click into
+  Device Hub's simulator window and leave the Mac alone, since it can't count Finder.
 - The SDK 27.1 fixture waits for settled **466x678-point folded** and **669x951-point unfolded**
   proof scenes, not general device or hinge detection. Timeouts report the expected and measured
   scenes and stop without retrying.
