@@ -515,9 +515,9 @@ Management routes (documented in Toy Box's Channels `AGENTS.md`):
 | `POST /api/v1/channels` | Create `{name, purpose?, directory?, model}`. 201 returns the Channel |
 | `PATCH /api/v1/channels/:id` | Edit `{name?, purpose? (null clears), model?}`. Returns the Channel |
 | `DELETE /api/v1/channels/:id` | Delete the channel (204). The stream then sends `deleted` |
-| `POST /api/v1/channels/:id/members` | Create a member `{name, role?, model?}`. 201 returns the member |
-| `PATCH /api/v1/channels/:id/members/:agentId` | Edit `{name?, role?, model?}`. Returns the member. `model: null` clears the explicit override and is always allowed, even when the workspace default uses another provider. It never changes an established session's provider or history: a compatible default is followed, otherwise the existing provider's model is retained. After clearing, the returned member and its event omit `model`. Only an explicit model from another provider returns 422 |
-| `GET /api/v1/channels/:id/members/:agentId/models` | `{provider, models, defaultModel}` for the Edit Agent picker: models limited to the member's provider (session, else configured, else unrestricted when null). `defaultModel: null` means no compatible workspace default exists. It describes a model choice, not permission, so clearing the override stays available even when `models` is empty |
+| `POST /api/v1/channels/:id/members` | Create a member `{name, role?, model?}`. 201 returns the member. Without `model`, the member takes the workspace default's model and effort at creation and keeps them when the default later changes |
+| `PATCH /api/v1/channels/:id/members/:agentId` | Edit `{name?, role?, model?}`. Returns the member. Every member carries a model, so `model: null` is a validation error. A model from another provider returns 422 |
+| `GET /api/v1/channels/:id/members/:agentId/models` | `{provider, models, defaultModel}` for the Edit Agent picker: models limited to the member's provider (session, else configured, else unrestricted when null). `defaultModel: null` means no compatible workspace default exists |
 | `DELETE /api/v1/channels/:id/members/:agentId` | Remove a member (204) |
 | `POST /api/v1/channels/:id/routines/:routineId/run` | Run a routine now (204) |
 | `DELETE /api/v1/channels/:id/routines/:routineId` | Delete a routine (204) |
@@ -2792,7 +2792,7 @@ and large detents instead. The sheet fills its width, never bounds the role and 
 Below the header ("Name" over "Lead · @handle" or "@handle"), a trailing-keyed grid shows Status,
 Wake command, Checks again (the time alone today, otherwise the abbreviated date and time) and
 Model: "name · provider", selectable, then "[effort] reasoning" in secondary with Edit Agent's
-labels, or "Workspace default". At accessibility sizes the header stacks, the role is unbounded,
+labels. At accessibility sizes the header stacks, the role is unbounded,
 each key sits above its value, and the popover takes the system's width and scrolls as one.
 VoiceOver reads the header as "Name, Lead, @handle" and each fact as one element. It updates live
 and never shows private session contents.
@@ -3142,10 +3142,10 @@ All management uses the approved v1 endpoints, not browser RPC or filesystem wri
 channel name (required, server's 100-character limit), purpose (optional, multiline, server's
 12,000-character limit) and lead model. Neither app's New Channel asks for a working directory,
 because either app may run on another machine than its server and the lead sets the folder. It
-omits the directory from its request and creates a discussion-only channel. For a member, always offer clearing the model override, even when
-there is no compatible workspace default or the catalog has no choices. Never describe the
-workspace default's provider as forbidding it. Restrict explicit model choices to the current
-provider where required. Never invent a model when the catalog is unavailable. Cancel and the
+omits the directory from its request and creates a discussion-only channel. Every member has its own model, so Add Agent and Edit Agent choose one like the lead's picker,
+with no Workspace Default choice and never sending `model: null`. Add Agent opens on the
+workspace default, and Edit Agent on the member's model. Restrict model choices to the
+member's provider. Never invent a model when the catalog is unavailable. Cancel and the
 default button sit trailing. Command-Return submits a valid sheet, Escape cancels. A failed mutation
 shows its error and leaves all fields and the sheet intact.
 
@@ -3197,9 +3197,8 @@ New Channel, Edit Channel, Add Agent and Edit Agent share one sheet language:
   value is secondary "Couldn't Load" with a small Retry button, and the section footer gives the
   reason. A catalog 404 instead shows "Not Available" without Retry. The global catalog's footer
   explains that models aren't available on this server; a member catalog keeps the server's
-  missing-resource details visible. Existing current-model and inheritance choices stay usable.
-  Don't stack a warning, a message and a Reload button under the picker. A member's first choice
-  reads "Workspace Default (Model Name)" when the default is known. Reasoning and Context contain
+  missing-resource details visible. An existing current model stays usable.
+  Don't stack a warning, a message and a Reload button under the picker. Reasoning and Context contain
   only the server's real choices, with no synthetic Default row. Reasoning names match the pane,
   including "Extra High"; Context shows compact token windows such as "200K", "1M" and "936K",
   or the tier name when its window is unavailable. An absent reasoning value displays the model's
