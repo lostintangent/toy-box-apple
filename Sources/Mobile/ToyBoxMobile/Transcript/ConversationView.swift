@@ -57,7 +57,7 @@ struct ConversationView: View {
                                                                    after: items.last?.messages.last, roster: store.roster)
         let attempts = Dictionary(sending.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let listRows = TranscriptListRow.rows(items, sending: sending.map { ($0.id, sendingDividers[$0.id.uuidString]) },
-                                              showsOlderHistory: store.hasOlderMessages && !items.isEmpty)
+                                              showsOlderHistory: store.hasOlderMessages)
         let byID = Dictionary(listRows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // The whole column, like the Mac. Each message caps its own line length instead.
         let edge = transcriptEdgeInset(sizeClass)
