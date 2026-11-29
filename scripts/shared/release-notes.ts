@@ -2,13 +2,13 @@ import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { main, root } from "./lib/index.ts";
 
-export function releaseContext(tag: string) {
+function releaseContext(tag: string) {
     const match = /^(mobile-)?v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(tag);
     if (!match) throw new Error("Release tag must be vX.Y.Z (Mac) or mobile-vX.Y.Z (iPhone).");
     return { platform: match[1] ? "iPhone" : "Mac", version: match.slice(2).join(".") };
 }
 
-export function changelogEntry(source: string, tag: string) {
+function changelogEntry(source: string, tag: string) {
     const { platform, version } = releaseContext(tag);
     const lines = source.replaceAll("\r\n", "\n").split("\n");
     const heading = `## ${platform} ${version}`;

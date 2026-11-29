@@ -3,7 +3,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { command, executable, root, text } from "./index.ts";
 
 /** One module's App Intents extraction, over the const values SwiftPM already emitted. */
-export type AppIntentsModule = {
+type AppIntentsModule = {
     module: string;
     /** The module's source folder, relative to the repository. */
     sources: string;
@@ -15,11 +15,9 @@ export type AppIntentsModule = {
     output: string;
     /** `extract.actionsdata` files of modules this one depends on. */
     dependencies: string[];
-    /** Lets a module without App Intents write no metadata instead of failing. */
-    optional?: boolean;
 };
 
-export type AppIntentsPlatform = {
+type AppIntentsPlatform = {
     family: "macOS" | "iOS";
     sdk: string;
     deploymentTarget: string;
@@ -34,8 +32,7 @@ export function swiftBuildObjects(scratch: string, variant: string, target: stri
 
 /**
  * Finds Xcode's `appintentsmetadataprocessor` once, and returns an extraction that writes a module's
- * `Metadata.appintents` and returns its `extract.actionsdata`, which must be nonempty unless the
- * module is optional.
+ * `Metadata.appintents` and returns its `extract.actionsdata`, which must be nonempty.
  */
 export async function appIntentsExtractor(platform: AppIntentsPlatform, scratch: string) {
     const env = platform.environment;
@@ -56,9 +53,7 @@ export async function appIntentsExtractor(platform: AppIntentsPlatform, scratch:
         ? await text(["xcrun", "--sdk", platform.sdk, "--show-sdk-build-version"], { env })
         : buildVersion.stdout.toString().trim();
 
-    function extract(target: AppIntentsModule & { optional: true }): Promise<string | undefined>;
-    function extract(target: AppIntentsModule): Promise<string>;
-    async function extract(target: AppIntentsModule) {
+    return async (target: AppIntentsModule) => {
         const intents = join(scratch, "appintents", target.module);
         await mkdir(intents, { recursive: true });
         await mkdir(target.output, { recursive: true });
@@ -94,11 +89,7 @@ export async function appIntentsExtractor(platform: AppIntentsPlatform, scratch:
         }
         for (const line of log.split("\n").filter(line => /warning|error/i.test(line))) console.error(line);
         const metadata = join(target.output, "Metadata.appintents/extract.actionsdata");
-        if (!Bun.file(metadata).size) {
-            if (target.optional) return undefined;
-            throw new Error(`${log}\nNo ${target.module} App Intents metadata was written.`);
-        }
+        if (!Bun.file(metadata).size) throw new Error(`${log}\nNo ${target.module} App Intents metadata was written.`);
         return metadata;
-    }
-    return extract;
+    };
 }

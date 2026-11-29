@@ -8,7 +8,7 @@ import {
     reportMobileSimulatorLoss, seconds, shutDownMobileSimulator, type SimulatorLogMark,
 } from "./dogfood/boot.ts";
 
-export const mobileTestProducts = [
+const mobileTestProducts = [
     "ToyBoxClientTests", "ToyBoxUITests",
     "ToyBoxMobileIntegrationsTests", "ToyBoxMobileWidgetTests", "ToyBoxMobileTests",
 ];
@@ -28,7 +28,7 @@ const ciDisabledJobs = ["com.apple.chronod", "com.apple.apsd", "com.apple.intell
 
 /** Fails unless every run in a suite's log printed its summary and Swift Testing's passed with at least one test.
  * The log comes straight from `xctest`, not through `swift test`'s relay, which can drop lines. */
-export function checkMobileTestCompletion(log: string) {
+function checkMobileTestCompletion(log: string) {
     const count = (pattern: RegExp) => [...log.matchAll(pattern)].length;
     const started = count(/Test run started\./g);
     const finished = count(/Test run with [0-9]+ tests? .*(passed|failed) after /g);

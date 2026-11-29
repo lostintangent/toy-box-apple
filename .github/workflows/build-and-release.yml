@@ -179,19 +179,6 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Require the Mac changelog entry
         run: bun run release-notes "$RELEASE_TAG" dist/release-notes.md
-      - name: Bundle with Siri and Shortcuts metadata
-        env:
-          CONFIGURATION: release
-          SCRATCH_PATH: ${{ runner.temp }}/toy-box-release
-        run: |
-          app="$(bun run build --no-open | tail -n 1)"
-          actions="$app/Contents/Resources/Metadata.appintents/extract.actionsdata"
-          for intent in CatchMeUpIntent OpenChannelIntent SendMessageIntent CatchUpSnippetIntent ReplyIntent \
-            OpenToyBoxControlIntent OpenRequestIntent ReplyToRequestIntent; do
-            grep -q "\"$intent\"" "$actions"
-          done
-          grep -q '"WaitingRequestEntity"' "$actions"
-          grep -q '"com.apple.appintents.entity.Indexed"' "$actions"
       - name: Check update signing configuration and build number
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
@@ -203,21 +190,14 @@ jobs:
           : "${SPARKLE_ED_PUBLIC_KEY:?Missing SPARKLE_ED_PUBLIC_KEY repository variable}"
           url="$(gh release view --repo "$GITHUB_REPOSITORY" --json assets \
             --jq '.assets[] | select(.name == "appcast.xml") | .url')"
-          args=("$BUILD_NUMBER")
-          if [[ -n "$url" ]]; then
-            previous="$RUNNER_TEMP/previous-appcast.xml"
-            curl --fail --silent --show-error --location "$url" -o "$previous"
-            printf 'PREVIOUS_APPCAST=%s\n' "$previous" >> "$GITHUB_ENV"
-            args+=("$previous")
-          else
-            latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
-            if [[ "$latest" != v0.1.0 ]]; then
-              echo "The latest release is missing its update feed. Refusing to bypass build ordering." >&2
-              exit 1
-            fi
-            echo "Bootstrapping updates from v0.1.0, which shipped without Sparkle."
+          if [[ -z "$url" ]]; then
+            echo "The latest release is missing its update feed. Refusing to bypass build ordering." >&2
+            exit 1
           fi
-          bun scripts/desktop/release/appcast.ts --check-build "${args[@]}"
+          previous="$RUNNER_TEMP/previous-appcast.xml"
+          curl --fail --silent --show-error --location "$url" -o "$previous"
+          printf 'PREVIOUS_APPCAST=%s\n' "$previous" >> "$GITHUB_ENV"
+          bun scripts/desktop/release/appcast.ts --check-build "$BUILD_NUMBER" "$previous"
       - name: Import the signing identity and notarization credentials
         env:
           CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}

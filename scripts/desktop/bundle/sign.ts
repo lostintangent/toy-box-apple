@@ -1,25 +1,20 @@
 import { join } from "node:path";
 import { command, main, root } from "../../shared/lib/index.ts";
-import { configureShareExtension, shareExtension } from "./share-extension.ts";
-import { configureWidgetExtension, widgetExtension } from "./widget-extension.ts";
+import { configureExtension, desktopExtensions, extensionBundle } from "./extensions.ts";
 
 export async function signApp(app: string, options = ["--force", "--timestamp=none", "--sign", "-"], entitlements?: string) {
-    const widget = widgetExtension(app);
-    const hasWidget = await Bun.file(join(widget, "Contents/Info.plist")).exists();
-    const productionWidget = hasWidget && options[options.indexOf("--sign") + 1] !== "-";
-    if (hasWidget) {
-        await configureWidgetExtension(app, productionWidget);
-        const widgetOptions = options.includes("--options") ? options : [...options, "--options", "runtime"];
-        await command(["codesign", ...widgetOptions, "--entitlements",
-            join(root, productionWidget ? "Resources/Desktop/Widget.entitlements" : "Resources/Desktop/Share.entitlements"), widget]);
-        await command(["codesign", "--verify", "--strict", widget]);
-    }
-    const extension = shareExtension(app);
-    if (await Bun.file(join(extension, "Contents/Info.plist")).exists()) {
-        await configureShareExtension(app);
-        const extensionOptions = options.includes("--options") ? options : [...options, "--options", "runtime"];
-        await command(["codesign", ...extensionOptions, "--entitlements", join(root, "Resources/Desktop/Share.entitlements"), extension]);
-        await command(["codesign", "--verify", "--strict", extension]);
+    const production = options[options.indexOf("--sign") + 1] !== "-";
+    const extensionOptions = options.includes("--options") ? options : [...options, "--options", "runtime"];
+    let productionWidget = false;
+    for (const extension of Object.values(desktopExtensions)) {
+        const bundle = extensionBundle(app, extension);
+        if (!await Bun.file(join(bundle, "Contents/Info.plist")).exists()) continue;
+        await configureExtension(app, extension, production);
+        const grouped = production && extension === desktopExtensions.widget;
+        productionWidget ||= grouped;
+        await command(["codesign", ...extensionOptions, "--entitlements",
+            join(root, `Resources/Desktop/${grouped ? "Widget" : "Share"}.entitlements`), bundle]);
+        await command(["codesign", "--verify", "--strict", bundle]);
     }
     const framework = join(app, "Contents/Frameworks/Sparkle.framework");
     for (const component of [

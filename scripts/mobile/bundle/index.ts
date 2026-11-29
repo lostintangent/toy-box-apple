@@ -45,7 +45,7 @@ export function mobileEntitlements(bundleID: string, distribution = false) {
     };
 }
 
-export function mobileSimulatorEntitlements(bundleID: string) {
+function mobileSimulatorEntitlements(bundleID: string) {
     return { ...mobileEntitlements(bundleID), "application-identifier": bundleID };
 }
 
@@ -65,7 +65,7 @@ const mobileWorkspaceLinks = [
     ["Tests", "Tests"],
 ] as const;
 
-export async function linkMobileWorkspace(sourceRoot: string, workspace: string) {
+async function linkMobileWorkspace(sourceRoot: string, workspace: string) {
     await mkdir(workspace, { recursive: true });
     for (const [source, name] of mobileWorkspaceLinks) {
         const target = join(sourceRoot, source);
@@ -86,7 +86,7 @@ export async function linkMobileWorkspace(sourceRoot: string, workspace: string)
     }
 }
 
-export function mobileBuildConfiguration(device: boolean, tests: boolean, requested = process.env.CONFIGURATION) {
+function mobileBuildConfiguration(device: boolean, tests: boolean, requested = process.env.CONFIGURATION) {
     if (device) return "release";
     if (tests) return "debug";
     const configuration = requested || "debug";
@@ -131,7 +131,7 @@ export async function buildMobile(device = false, tests = false) {
     return { bin, scratch, version, sdk, configuration };
 }
 
-export function checkMobileBuildVersion(output: string, device: boolean, minimumOS: string, sdkVersion: string) {
+function checkMobileBuildVersion(output: string, device: boolean, minimumOS: string, sdkVersion: string) {
     if (output.match(/^\s*cmd LC_BUILD_VERSION\s*$/gm)?.length !== 1) {
         throw new Error("Toy Box Mobile must have exactly one LC_BUILD_VERSION command.");
     }
@@ -150,7 +150,7 @@ export function checkMobileBuildVersion(output: string, device: boolean, minimum
     }
 }
 
-export function checkMobileExtensionEntryPoint(commands: string, symbols: string) {
+function checkMobileExtensionEntryPoint(commands: string, symbols: string) {
     const loads = commands.split(/(?=Load command \d+)/);
     const text = loads.filter(load => /^\s*segname __TEXT$/m.test(load) && /^\s*cmd LC_SEGMENT_64$/m.test(load));
     const main = loads.filter(load => /^\s*cmd LC_MAIN$/m.test(load));

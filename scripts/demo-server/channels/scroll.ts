@@ -6,7 +6,7 @@ import { deflateSync } from "node:zlib";
 import { remapChannel, type Response, type Snapshot } from "./types.ts";
 
 export const scrollChannelID = "scroll-demo";
-export const scrollMessageCount = 300;
+const scrollMessageCount = 300;
 const pageSize = 100;
 
 const topics = ["transcript", "composer", "sidebar", "inspector", "catalog", "reducer", "stream", "release"];

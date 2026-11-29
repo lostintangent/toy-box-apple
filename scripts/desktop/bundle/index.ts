@@ -4,8 +4,7 @@ import { command, main, plist, root, scratchPath, text } from "../../shared/lib/
 import { embedSparkle } from "./sparkle.ts";
 import { signApp } from "./sign.ts";
 import { embedAppIcon } from "../../shared/lib/app-icon.ts";
-import { embedShareExtension } from "./share-extension.ts";
-import { embedWidgetExtension } from "./widget-extension.ts";
+import { embedExtensions } from "./extensions.ts";
 import { extractAppIntents } from "./app-intents.ts";
 
 export async function buildApp(configuration = process.env.CONFIGURATION || "debug", scratch = scratchPath()) {
@@ -33,16 +32,15 @@ export async function buildApp(configuration = process.env.CONFIGURATION || "deb
     await command(["xcrun", "vtool", "-set-build-version", "macos", minimumOS, sdkVersion,
         "-replace", "-output", binary, binary]);
     await embedSparkle(join(bin, "Sparkle.framework"), app, join(scratch, "checkouts/Sparkle/LICENSE"));
-    await embedShareExtension(bin, app, sdkVersion, minimumOS);
-    await embedWidgetExtension(bin, app, sdkVersion, minimumOS);
+    await embedExtensions(bin, app, sdkVersion, minimumOS);
 
     await extractAppIntents(app, scratch, configuration, sdk, minimumOS);
-    await signApp(app);
     return app;
 }
 
 if (import.meta.main) await main(async () => {
     const app = await buildApp();
+    await signApp(app);
     console.log(app);
     if (process.argv[2] !== "--no-open") await command(["open", "-n", app]);
 });
