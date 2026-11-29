@@ -2710,11 +2710,12 @@ private struct TranscriptKeyWindow: ViewModifier {
 /// a test makes it, so the transcript must otherwise never acknowledge what it shows.
 @MainActor
 private final class TranscriptHarness {
-    let host: String
     let store: ChannelStore
     let interaction: ChannelInteraction
     let capture: TranscriptLayoutCapture
     private(set) var scrollView = NSScrollView()
+    private let server: TranscriptServer
+    private let transport: MockTransport
     private let session: URLSession
     private let outbox: ChannelOutbox
     /// Delivers the outbox's messages to this server, as the app's catalog does.
@@ -2737,20 +2738,16 @@ private final class TranscriptHarness {
          slowSendDelay: Duration = .seconds(1),
          observesKeyWindow: Bool = false,
          onTurn: (@MainActor (TranscriptHarness) -> Void)? = nil) async throws {
-        let host = "transcript-\(UUID().uuidString.lowercased()).invalid"
         let latest = messages.last?.sequence ?? 0
         let channel = Channel(id: "harness", name: "Harness", model: .init(provider: "test", name: "test"),
                               latestSequence: latest, seenThrough: seenThrough ?? latest,
                               updatedAt: "2026-10-22T12:00:00Z")
-        let snapshot = try TranscriptServerProtocol.event(.snapshot(ChannelState(
+        let snapshot = try TranscriptServer.event(.snapshot(ChannelState(
             revision: 1, channel: channel, lead: .lead(id: "lead"), members: members, messages: messages)))
-        TranscriptServerProtocol.fixtures.withLock {
-            $0[host] = .init(snapshot: snapshot, history: history, holdsHistory: holdsHistory)
-        }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [TranscriptServerProtocol.self]
-        let session = URLSession(configuration: configuration)
-        let store = ChannelStore(id: "harness", api: try ChannelAPI(serverURL: "https://\(host)", session: session))
+        let server = TranscriptServer(snapshot: snapshot, history: history, holdsHistory: holdsHistory)
+        let transport = MockTransport { request, _ in try server.response(to: request) }
+        let session = MockTransport.session()
+        let store = ChannelStore(id: "harness", api: try ChannelAPI(serverURL: transport.address(), session: session))
         let outbox = ChannelOutbox(folder: FileManager.default.temporaryDirectory
             .appending(path: "tbm-transcript-outbox-\(UUID())", directoryHint: .isDirectory), retryWindow: 120)
         let catalog = ChannelCatalogStore(api: store.api)
@@ -2782,8 +2779,8 @@ private final class TranscriptHarness {
                                              styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = view
-        (self.host, self.store, self.interaction, self.capture) = (host, store, interaction, capture)
-        (self.session, self.window, self.outbox, self.catalog) = (session, window, outbox, catalog)
+        (self.server, self.transport, self.store, self.interaction) = (server, transport, store, interaction)
+        (self.capture, self.session, self.window, self.outbox, self.catalog) = (capture, session, window, outbox, catalog)
         if let onTurn {
             self.onTurn = onTurn
             // After Core Animation's commit, so it sees each pass as drawn.
@@ -2820,17 +2817,17 @@ private final class TranscriptHarness {
     /// server replays one event at a time, a display frame apart, before `resumed`.
     func reopen(replaying events: [ChannelSubscriptionEvent]) async throws {
         store.disconnect()
-        let previous = TranscriptServerProtocol.fixtures.withLock { fixtures in
-            fixtures[host]?.snapshot = Data()
-            return fixtures[host]?.stream
-        }
+        server.state.withLock { $0.snapshot = Data() }
+        let previous = streamRequests
         capture.frames = [:]
         capture.hasLanded = false
         let view = makeView()
         window.contentView = view
         store.captureUnreadBoundary()
         store.connect()
-        try await waitUntil { TranscriptServerProtocol.fixtures.withLock { $0[host]?.stream } !== previous }
+        try await waitUntil {
+            streamRequests > previous && transport.pendingCount(for: TranscriptServer.streamPath) == 1
+        }
         try await waitUntil { Self.findScrollView(in: view)?.documentView != nil }
         try await waitUntil { !self.capture.frames.isEmpty }
         scrollView = try #require(Self.findScrollView(in: view))
@@ -2845,12 +2842,12 @@ private final class TranscriptHarness {
             + scrollView.contentInsets.bottom
     }
 
-    var streamRequests: Int {
-        TranscriptServerProtocol.fixtures.withLock { $0[host]?.requests.filter { $0.hasSuffix("/channels/harness") }.count ?? 0 }
-    }
+    var streamRequests: Int { requests { $0.path == TranscriptServer.streamPath } }
 
-    var readRequests: Int {
-        TranscriptServerProtocol.fixtures.withLock { $0[host]?.requests.filter { $0.hasSuffix("/read") }.count ?? 0 }
+    var readRequests: Int { requests { $0.path.hasSuffix("/read") } }
+
+    private func requests(_ matching: (URL) -> Bool) -> Int {
+        transport.requests.filter { $0.url.map(matching) ?? false }.count
     }
 
     /// Brings the window forward offscreen and reports it key or not, as AppKit does.
@@ -2861,14 +2858,10 @@ private final class TranscriptHarness {
     }
 
     var sendRequests: Int {
-        TranscriptServerProtocol.fixtures.withLock {
-            $0[host]?.requests.filter { $0.hasPrefix("POST") && $0.hasSuffix("/messages") }.count ?? 0
-        }
+        transport.requests.filter { $0.httpMethod == "POST" && $0.url?.path == TranscriptServer.messagesPath }.count
     }
 
-    var historyRequests: Int {
-        TranscriptServerProtocol.fixtures.withLock { $0[host]?.requests.filter { $0.hasSuffix("/messages") }.count ?? 0 }
-    }
+    var historyRequests: Int { requests { $0.path == TranscriptServer.messagesPath } }
 
     var frames: [String: TranscriptMessageFrame] {
         let top = scrollView.contentView.bounds.minY + scrollView.contentInsets.top
@@ -3018,9 +3011,9 @@ private final class TranscriptHarness {
     }
 
     func deliver(_ event: ChannelSubscriptionEvent) {
-        let data = try? TranscriptServerProtocol.event(event)
-        let stream = TranscriptServerProtocol.fixtures.withLock { $0[host]?.stream }
-        if let data { stream?.deliver(data) }
+        if let data = try? TranscriptServer.event(event) {
+            transport.sendPendingBody(data, path: TranscriptServer.streamPath)
+        }
     }
 
     /// Sends through the outbox, as the composer does. Unless held, the server refuses it.
@@ -3031,37 +3024,27 @@ private final class TranscriptHarness {
 
     /// Holds every send until `confirmSend(_:)` answers it with the server's copy.
     func holdSends() {
-        TranscriptServerProtocol.fixtures.withLock { $0[host]?.holdsSends = true }
+        server.state.withLock { $0.holdsSends = true }
     }
 
-    var heldSends: Int {
-        TranscriptServerProtocol.fixtures.withLock { $0[host]?.heldSends.count ?? 0 }
-    }
+    // A held send and a held page share a path, so no test holds both at once.
+    var heldSends: Int { transport.pendingCount(for: TranscriptServer.messagesPath) }
 
     func confirmSend(_ message: ChannelMessage) throws {
-        let body = try JSONEncoder().encode(message)
-        let held = TranscriptServerProtocol.fixtures.withLock { fixtures in
-            defer { fixtures[host]?.heldSends = [] }
-            return fixtures[host]?.heldSends ?? []
-        }
-        for request in held { request.finish(with: body) }
+        transport.sendPendingBody(try JSONEncoder().encode(message), path: TranscriptServer.messagesPath)
+        transport.finishPendingResponses(path: TranscriptServer.messagesPath)
     }
 
+    /// Answers the held page with the one it asked for. The store loads one page at a time.
     func releaseHistory() {
-        let held = TranscriptServerProtocol.fixtures.withLock { fixtures in
-            defer { fixtures[host]?.held = [] }
-            return fixtures[host]?.held ?? []
-        }
-        for response in held { response.request.finish(with: response.body) }
+        transport.sendPendingBody(server.state.withLock { $0.heldPage }, path: TranscriptServer.messagesPath)
+        transport.finishPendingResponses(path: TranscriptServer.messagesPath)
     }
 
-    /// Fails the held pages as an unavailable server does, and answers every page after them.
+    /// Fails the held pages with an empty answer the store can't read, and answers every page after them.
     func failHistory() {
-        let held = TranscriptServerProtocol.fixtures.withLock { fixtures in
-            defer { fixtures[host]?.held = []; fixtures[host]?.holdsHistory = false }
-            return fixtures[host]?.held ?? []
-        }
-        for response in held { response.request.failUnavailable() }
+        server.state.withLock { $0.holdsHistory = false }
+        transport.finishPendingResponses(path: TranscriptServer.messagesPath)
     }
 
     func close() async {
@@ -3072,123 +3055,55 @@ private final class TranscriptHarness {
         try? FileManager.default.removeItem(at: outbox.folder)
         window.close()
         session.invalidateAndCancel()
-        TranscriptServerProtocol.fixtures.withLock { _ = $0.removeValue(forKey: host) }
     }
 }
 
-/// An in-memory channel server: a snapshot stream that stays open for pushed events, history pages
-/// that can be held until released, sends that can be held until confirmed or are otherwise refused,
-/// and a 503 for every other write, like an unavailable server.
-private final class TranscriptServerProtocol: URLProtocol, @unchecked Sendable {
-    struct HeldResponse: Sendable {
-        var request: TranscriptServerProtocol
-        var body: Data
-    }
-
-    struct Fixture: Sendable {
+/// An in-memory channel server on `MockTransport`: a snapshot stream that stays open for pushed events,
+/// history pages that can be held until released, sends that can be held until confirmed or are
+/// otherwise refused, and a 503 for every other request, like an unavailable server.
+private final class TranscriptServer: Sendable {
+    struct State {
         var snapshot: Data
         var history: [ChannelMessage]
         var holdsHistory: Bool
-        var stream: TranscriptServerProtocol?
-        var held: [HeldResponse] = []
         var holdsSends = false
-        var heldSends: [TranscriptServerProtocol] = []
-        var requests: [String] = []
+        var heldPage = Data()
     }
 
-    static let fixtures = Mutex<[String: Fixture]>([:])
+    static let streamPath = "/api/v1/channels/harness"
+    static let messagesPath = streamPath + "/messages"
+
+    let state: Mutex<State>
+
+    init(snapshot: Data, history: [ChannelMessage], holdsHistory: Bool) {
+        state = Mutex(State(snapshot: snapshot, history: history, holdsHistory: holdsHistory))
+    }
 
     static func event(_ event: ChannelSubscriptionEvent) throws -> Data {
         Data(("data: " + String(decoding: try JSONEncoder().encode(event), as: UTF8.self) + "\n\n").utf8)
     }
 
-    private var thread: Thread?
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        thread = .current
-        guard let url = request.url, let host = url.host else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
-            return
-        }
+    func response(to request: URLRequest) throws -> MockResponse {
         let method = request.httpMethod ?? "GET"
-        let streaming = method == "GET" && request.value(forHTTPHeaderField: "Accept") == "text/event-stream"
-        let before = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+        let path = request.url?.path
+        let before = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }?
             .first { $0.name == "before" }?.value.flatMap { Int($0) }
-        let page: Data? = Self.fixtures.withLock { fixtures in
-            guard let before, let history = fixtures[host]?.history else { return nil }
-            let messages = Array(history.filter { $0.sequence < before }.suffix(30))
-            let encoded = String(decoding: (try? JSONEncoder().encode(messages)) ?? Data(), as: UTF8.self)
-            return Data(#"{"revision":1,"messages":\#(encoded)}"#.utf8)
-        }
-        let sends = method == "POST" && url.lastPathComponent == "messages"
-        enum Reply { case stream(Data), page(Data), held, refused, unavailable, missing }
-        let reply = Self.fixtures.withLock { fixtures -> Reply in
-            guard var fixture = fixtures[host] else { return .missing }
-            defer { fixtures[host] = fixture }
-            fixture.requests.append("\(method) \(url.path)")
-            if streaming {
-                fixture.stream = self
-                return .stream(fixture.snapshot)
+        return try state.withLock { state in
+            if method == "GET", request.value(forHTTPHeaderField: "Accept") == "text/event-stream" {
+                return MockResponse(contentType: "text/event-stream", body: state.snapshot, keepOpen: true)
             }
-            if sends, fixture.holdsSends {
-                fixture.heldSends.append(self)
-                return .held
+            if method == "POST", path == Self.messagesPath {
+                return state.holdsSends ? MockResponse(keepOpen: true)
+                    : try .json(["error": "The message was refused."], status: 422)
             }
-            if sends { return .refused }
-            guard method == "GET", url.lastPathComponent == "messages", let page else { return .unavailable }
-            guard fixture.holdsHistory else { return .page(page) }
-            fixture.held.append(.init(request: self, body: page))
-            return .held
-        }
-        switch reply {
-        case .missing: client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-        case .stream(let snapshot):
-            respond(status: 200, type: "text/event-stream")
-            client?.urlProtocol(self, didLoad: snapshot)
-        case .page(let body): respond(status: 200, body: body)
-        case .held: break
-        case .refused: respond(status: 422, body: Data(#"{"error":"The message was refused."}"#.utf8))
-        case .unavailable: respond(status: 503, body: Data(#"{"error":"The server is unavailable."}"#.utf8))
-        }
-    }
-
-    override func stopLoading() {}
-
-    /// Loading callbacks must arrive on the thread that started loading.
-    func deliver(_ data: Data) {
-        guard let thread else { return }
-        perform(#selector(load(_:)), on: thread, with: data as NSData, waitUntilDone: false,
-                modes: [RunLoop.Mode.common.rawValue])
-    }
-
-    func finish(with body: Data) {
-        guard let thread else { return }
-        perform(#selector(finishLoading(_:)), on: thread, with: body as NSData, waitUntilDone: false,
-                modes: [RunLoop.Mode.common.rawValue])
-    }
-
-    func failUnavailable() {
-        guard let thread else { return }
-        perform(#selector(failLoading), on: thread, with: nil, waitUntilDone: false, modes: [RunLoop.Mode.common.rawValue])
-    }
-
-    @objc private func load(_ data: NSData) { client?.urlProtocol(self, didLoad: data as Data) }
-    @objc private func finishLoading(_ body: NSData) { respond(status: 200, body: body as Data) }
-    @objc private func failLoading() {
-        respond(status: 503, body: Data(#"{"error":"The server is unavailable."}"#.utf8))
-    }
-
-    private func respond(status: Int, type: String = "application/json", body: Data? = nil) {
-        guard let url = request.url, let response = HTTPURLResponse(
-            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type])
-        else { return }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        if let body {
-            client?.urlProtocol(self, didLoad: body)
-            client?.urlProtocolDidFinishLoading(self)
+            guard method == "GET", path == Self.messagesPath, let before else {
+                return try .json(["error": "The server is unavailable."], status: 503)
+            }
+            let messages = Array(state.history.filter { $0.sequence < before }.suffix(30))
+            let page = Data(#"{"revision":1,"messages":"#.utf8) + (try JSONEncoder().encode(messages)) + Data("}".utf8)
+            guard state.holdsHistory else { return MockResponse(body: page) }
+            state.heldPage = page
+            return MockResponse(keepOpen: true)
         }
     }
 }
