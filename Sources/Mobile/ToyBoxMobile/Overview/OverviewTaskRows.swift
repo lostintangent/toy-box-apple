@@ -32,10 +32,6 @@ struct OverviewTaskListRow: Identifiable {
         return "View \(count) \(count == 1 ? "subtask" : "subtasks")"
     }
 
-    static func visibleChildren(of task: ChannelTask, showsOnlyInProgress: Bool) -> [ChannelTask] {
-        showsOnlyInProgress ? (task.children ?? []).holdingWorkInProgress : task.children ?? []
-    }
-
     static func visibleRows(
         tasks: [ChannelTask], disclosure: ChannelTask.Disclosure,
         showsOnlyInProgress: Bool = false,
@@ -44,7 +40,7 @@ struct OverviewTaskListRow: Identifiable {
         var rows: [Self] = []
         func append(_ task: ChannelTask, depth: Int, layout: OverviewTaskReadingLayout) {
             rows.append(.init(task: task, depth: depth, layout: layout))
-            let children = visibleChildren(of: task, showsOnlyInProgress: showsOnlyInProgress)
+            let children = task.visibleChildren(onlyInProgress: showsOnlyInProgress)
             guard !children.isEmpty, disclosure.isExpanded(task, key: task.id) else { return }
             guard layout.canInlineChildren(ofDepth: depth, haveOwner: children.contains { $0.owner != nil }) else {
                 rows.append(.init(task: task, depth: depth, layout: layout, isSubtasks: true, subtaskCount: children.count))

@@ -144,6 +144,6 @@ struct OverviewSectionHeader: View {
 
     private var spoken: String {
         guard let diff else { return summary.spoken }
-        return "\(summary.spoken), \(ChannelOverviewTaskDiff.spoken(diff))"
+        return "\(summary.spoken), \(diff.spoken)"
     }
 }

@@ -113,13 +113,12 @@ struct ManagementConfirmButton: View {
 
 struct ManagementError: View {
     let message: String
-    var systemImage = "exclamationmark.triangle"
 
     var body: some View {
         Label {
             Text(message).foregroundStyle(.primary)
         } icon: {
-            Image(systemName: systemImage).foregroundStyle(.red)
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
         }
         .font(.footnote)
         .fixedSize(horizontal: false, vertical: true)

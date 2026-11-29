@@ -19,14 +19,11 @@ final class ChannelFollowController {
                 && lhs.isRegistrationReady == rhs.isRegistrationReady && lhs.registrationError == rhs.registrationError
         }
 
-        @MainActor fileprivate var address: String? {
-            ChannelTarget.normalizedServer(catalog.api.baseURL.absoluteString)
-        }
+        @MainActor fileprivate var address: String { ChannelTarget.normalizedServer(catalog.api.baseURL) }
 
         /// The registration, once it's this server's.
         @MainActor fileprivate var current: MobilePushRegistration? {
-            guard let registration, let address,
-                  ChannelTarget.normalizedServer(registration.serverURL) == address else { return nil }
+            guard let registration, ChannelTarget.normalizedServer(registration.serverURL) == address else { return nil }
             return registration
         }
 
@@ -43,7 +40,8 @@ final class ChannelFollowController {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let registerActivity: @MainActor (ChannelStore, String, PushSubscription) async throws -> Void
     @ObservationIgnored private let unregisterActivity: @MainActor (ChannelStore, String) async throws -> Void
-    @ObservationIgnored private var writes: [ChannelTarget: Task<Void, Error>] = [:]
+    /// Each channel's latest registration write, until it finishes.
+    @ObservationIgnored private var writes: [ChannelTarget: (id: UUID, task: Task<Void, Error>)] = [:]
     @ObservationIgnored private let logger = Logger(subsystem: "dev.toybox.mobile", category: "Follow")
 
     private final class Follow {
@@ -91,8 +89,8 @@ final class ChannelFollowController {
     func configure(servers list: [Server]) {
         var next: [String: Server] = [:]
         for server in list {
-            guard let address = server.address, next[address] == nil else { continue }
-            next[address] = server
+            guard next[server.address] == nil else { continue }
+            next[server.address] = server
         }
         let previous = servers
         guard next != previous else { return }
@@ -164,7 +162,7 @@ final class ChannelFollowController {
             guard let server = servers[target.serverURL], server.isReady, server.current == registration,
                   server.catalog.api.baseURL == store.api.baseURL,
                   starting.contains(target), store.phase.isConnected, let state = store.state,
-                  state.channel.tasks.progress.done < state.channel.tasks.count
+                  case let progress = state.channel.tasks.progress, progress.total > progress.done
             else { throw Failure.obsolete }
             let date = now()
             let activity = try client.request(
@@ -342,12 +340,14 @@ final class ChannelFollowController {
 
     private func enqueueWrite(target: ChannelTarget,
                               operation: @escaping @MainActor () async throws -> Void) -> Task<Void, Error> {
-        let previous = writes[target]
+        let previous = writes[target]?.task
+        let id = UUID()
         let task = Task {
+            defer { if writes[target]?.id == id { writes[target] = nil } }
             if let previous { _ = await previous.result }
             try await operation()
         }
-        writes[target] = task
+        writes[target] = (id, task)
         return task
     }
 

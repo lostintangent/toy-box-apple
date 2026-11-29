@@ -104,18 +104,10 @@ struct OverviewTaskRow: View {
     private var isExpanded: Bool { disclosure.isExpanded(task, key: key) }
 
     private var children: [ChannelTask] { task.children ?? [] }
-    /// The children this row shows. Progress and the diff still count every child.
-    private var visibleChildren: [ChannelTask] {
-        showsOnlyInProgress ? children.holdingWorkInProgress : children
-    }
+    private var visibleChildren: [ChannelTask] { task.visibleChildren(onlyInProgress: showsOnlyInProgress) }
     private var owner: ChannelTask.Owner? { task.owner(in: agents) }
-    private var progress: (done: Int, total: Int)? {
-        guard task.showsChildProgress else { return nil }
-        let progress = children.progress
-        return (progress.done, progress.total)
-    }
-
-    private var diff: DiffStats? { task.status == "pending" ? nil : [task].diff }
+    private var progress: ChannelTask.Progress? { task.showsChildProgress ? children.progress : nil }
+    private var diff: DiffStats? { task.visibleDiff }
     private var linkedArtifact: (id: String, artifact: ChannelArtifact?)? {
         task.artifactId.map { id in (id, artifacts.first { $0.id == id }) }
     }
@@ -149,7 +141,7 @@ struct OverviewTaskRow: View {
 
     @ViewBuilder
     private var timedHeader: some View {
-        if task.startedAt.flatMap({ try? Date($0, strategy: .iso8601) }) != nil {
+        if task.hasTiming {
             TimelineView(ChannelTaskMinuteSchedule(isVisible: isTimingVisible)) { context in
                 header(timing: task.timing(now: context.date))
             }
@@ -242,17 +234,9 @@ struct OverviewTaskRow: View {
     }
 
     private func accessibilityLabel(timing: ChannelTask.Timing?) -> String {
-        var parts = [task.title, task.statusDescription]
-        if let timing { parts.append(timing.spoken) }
-        if let progress {
-            parts.append("\(progress.done) of \(progress.total) subtasks done")
-        }
-        if let diff { parts.append(ChannelOverviewTaskDiff.spoken(diff)) }
-        if let owner { parts.append("owner \(owner.name)") }
-        if let linkedArtifact {
-            parts.append(linkedArtifact.artifact.map { "artifact \($0.title)" } ?? "artifact unavailable")
-        }
-        return parts.joined(separator: ", ")
+        let spoken = task.spoken(timing: timing, agents: agents)
+        guard let linkedArtifact else { return spoken }
+        return spoken + ", " + (linkedArtifact.artifact.map { "artifact \($0.title)" } ?? "artifact unavailable")
     }
 }
 

@@ -89,6 +89,28 @@ extension ChannelTask {
 
     public var showsChildProgress: Bool { children?.isEmpty == false }
 
+    /// The diff a task row shows, its own and every descendant's, once the task has started.
+    public var visibleDiff: DiffStats? { status == "pending" ? nil : [self].diff }
+
+    /// The children a row shows. Its progress and diff still count every child.
+    public func visibleChildren(onlyInProgress: Bool) -> [ChannelTask] {
+        onlyInProgress ? (children ?? []).holdingWorkInProgress : children ?? []
+    }
+
+    /// A task row's spoken label: "Build the workshop, in progress, 1 of 2 subtasks done, 5 minutes
+    /// elapsed, 1,522 additions, 114 deletions, owner Pixel".
+    public func spoken(timing: Timing?, agents: [ChannelAgent]) -> String {
+        var parts = [title, statusDescription]
+        if showsChildProgress {
+            let progress = (children ?? []).progress
+            parts.append("\(progress.done) of \(progress.total) subtasks done")
+        }
+        if let timing { parts.append(timing.spoken) }
+        if let visibleDiff { parts.append(visibleDiff.spoken) }
+        if let owner = owner(in: agents) { parts.append("owner \(owner.name)") }
+        return parts.joined(separator: ", ")
+    }
+
     public var statusDescription: String {
         switch status {
         case "in_progress": "in progress"

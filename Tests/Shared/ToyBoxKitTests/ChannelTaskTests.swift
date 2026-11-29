@@ -40,6 +40,21 @@ struct ChannelTaskTests {
         #expect(tasks[3].owner(in: team) == nil)
     }
 
+    @Test func aRowSpeaksTitleStatusSubtasksTimingDiffThenOwner() {
+        let task = ChannelTask(id: "build", title: "Build the workshop", status: "in_progress", owner: .agent("pixel"),
+                               diff: .init(added: 10, removed: 4), children: [
+            .init(id: "plan", title: "Plan", status: "done", diff: .init(added: 2, removed: 0)),
+            .init(id: "ship", title: "Ship", status: "pending"),
+        ])
+        #expect(task.spoken(timing: .init(elapsedMinutes: 5), agents: [ChannelAgent(id: "pixel", name: "Pixel")])
+                == "Build the workshop, in progress, 1 of 2 subtasks done, 5 minutes elapsed, "
+                    + "12 additions, 4 deletions, owner Pixel")
+        #expect(DiffStats(added: 1, removed: 1).spoken == "1 addition, 1 deletion")
+        #expect(ChannelTask(id: "next", title: "Next", diff: .init(added: 1, removed: 0)).visibleDiff == nil)
+        #expect(task.visibleChildren(onlyInProgress: true).isEmpty)
+        #expect(task.visibleChildren(onlyInProgress: false).count == 2)
+    }
+
     @Test func taskTimingFloorsElapsedCeilsCheckInAndHandlesAbsentOrInvalidDates() throws {
         let now = try #require(try? Date("2026-10-24T11:26:59Z", strategy: .iso8601))
         var task = ChannelTask(id: "task", title: "Task", status: "in_progress",

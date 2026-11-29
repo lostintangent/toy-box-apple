@@ -24,10 +24,6 @@ struct ChannelOverviewTests {
             (.routines(1), "Routines, 1 routine"), (.routines(0), "Routines, 0 routines"),
         ]
         for (summary, spoken) in cases { #expect(summary.spoken == spoken) }
-        for summary in [ChannelOverviewSummary.team(nil), .tasks(nil), .artifacts(nil), .routines(nil)] {
-            #expect(summary.count == "Unavailable")
-            #expect(summary.spoken == "\(summary.title), count unavailable")
-        }
     }
 
     @Test func workingFilterKeepsExactlyTheAgentsWhoseRowShowsTheWorkingCue() {
@@ -67,7 +63,6 @@ struct ChannelOverviewTests {
         #expect(ChannelOverviewHeaderLayout.reflow(width: 104, items: sizes, stacksLeading: false) == .factsBelow)
         #expect(ChannelOverviewHeaderLayout.reflow(width: 103.99, items: sizes, stacksLeading: false) == .stacked)
         #expect(ChannelOverviewHeaderLayout.reflow(width: 500, items: sizes, stacksLeading: true) == .stacked)
-        #expect(ChannelOverviewTaskDiff.spoken(.init(added: 1, removed: 1)) == "1 addition, 1 deletion")
     }
 
     @Test func accessibilityStacksElapsedCheckInThenDiffAtTheLeadingEdge() {

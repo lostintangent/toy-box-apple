@@ -241,7 +241,12 @@ struct OverviewAgentAbout: View {
                     Text("Model").foregroundStyle(.secondary)
                     Group {
                         if let model {
-                            Text("\(model.name) · \(model.provider)").textSelection(.enabled)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(model.name) · \(model.provider)").textSelection(.enabled)
+                                if let reasoning = model.reasoningLabel {
+                                    Text("\(reasoning) reasoning").foregroundStyle(.secondary)
+                                }
+                            }
                         } else {
                             Text("Workspace default")
                         }

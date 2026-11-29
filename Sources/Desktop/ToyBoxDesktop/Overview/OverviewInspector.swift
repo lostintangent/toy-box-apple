@@ -122,7 +122,7 @@ private struct OverviewTasksSection: View {
         let progress = tasks.progress
         let diff = tasks.diff
         OverviewSection(id: .tasks, summary: .tasks(progress),
-                        accessibilityDetail: diff.map(ChannelOverviewTaskDiff.spoken),
+                        accessibilityDetail: diff?.spoken,
                         filter: tasks.isEmpty ? nil : ChannelOverviewFilter.inProgressTasks($showsOnlyInProgress),
                         collapsed: $collapsed) {
             // The filter sits after the count it changes. The diff keeps the trailing facts slot.

@@ -109,8 +109,6 @@ struct TaskRowsTests {
             .init(id: "first", title: "First", status: "done"),
             .init(id: "second", title: "Second", status: "done"),
         ])
-        #expect(OverviewTaskListRow.visibleChildren(of: parent, showsOnlyInProgress: true).isEmpty)
-        #expect(OverviewTaskListRow.visibleChildren(of: parent, showsOnlyInProgress: false).count == 2)
         #expect(project([parent], accessibility: true, showsOnlyInProgress: true).map(\.id) == [.task("parent")])
         #expect(project([parent], showsOnlyInProgress: true).map(\.id) == [.task("parent")])
     }
