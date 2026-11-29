@@ -24,7 +24,7 @@ public final class TranscriptReveal {
                     isCurrent: () -> Bool, shows: (ChannelMessage) -> Bool,
                     place: (ChannelMessage) async -> Void) async -> Bool {
         guard await store.catchUp(toReveal: sequence), isCurrent() else { return false }
-        let failure = await store.loadHistory(through: sequence)
+        let failure = await store.loadOlder(until: { store.hasLoaded(through: sequence) })
         guard isCurrent() else { return false }
         guard let message = store.messages.first(where: { $0.sequence == sequence }) else {
             interaction.finishReveal(token, failure.map { .failed($0) } ?? .revealed)

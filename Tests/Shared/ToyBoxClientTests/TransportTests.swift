@@ -294,7 +294,7 @@ struct TransportTests {
         #expect(mock.requests.last?.url?.query == "before=100")
     }
 
-    @Test @MainActor func loadingHistoryThroughASequenceStopsWhenAPageAddsNothing() async throws {
+    @Test @MainActor func loadingOlderStopsWhenAPageAddsNothing() async throws {
         let initial = testState(revision: 10, messages: [testMessage(100)])
         let mock = MockTransport { request, _ in
             if request.url?.path.hasSuffix("/messages") == true {
@@ -306,29 +306,10 @@ struct TransportTests {
         store.connect()
         defer { store.disconnect() }
         try await eventually { store.phase.isConnected }
-        await store.loadHistory(through: 5)
+        await store.loadOlder(until: { store.hasLoaded(through: 5) })
         #expect(store.hasOlderMessages)
         #expect(store.state?.messages.map(\.sequence) == [100])
         #expect(mock.requests.filter { $0.url?.path.hasSuffix("/messages") == true }.count == 1)
-    }
-
-    @Test @MainActor func loadingHistoryThroughASequencePagesUntilItIsLoaded() async throws {
-        let initial = testState(revision: 10, messages: [testMessage(100)])
-        let mock = MockTransport { request, _ in
-            if request.url?.path.hasSuffix("/messages") == true {
-                let before = Int(request.url?.query?.replacingOccurrences(of: "before=", with: "") ?? "") ?? 0
-                return try .json(ChannelHistoryPage(revision: 10,
-                                                     messages: [testMessage(before - 2), testMessage(before - 1)]))
-            }
-            return try .stream([.snapshot(initial)])
-        }
-        let store = ChannelStore(id: "test", api: try mock.api())
-        store.connect()
-        defer { store.disconnect() }
-        try await eventually { store.phase.isConnected }
-        #expect(await store.loadHistory(through: 95) == nil)
-        #expect(store.state?.messages.first?.sequence == 94)
-        #expect(mock.requests.filter { $0.url?.path.hasSuffix("/messages") == true }.count == 3)
     }
 
     /// A filtered view pages past pages it shows nothing from, and stops at the first that shows one.
@@ -346,12 +327,12 @@ struct TransportTests {
         store.connect()
         defer { store.disconnect() }
         try await eventually { store.phase.isConnected }
-        #expect(await store.loadOlder(until: { store.state?.messages.contains { $0.sequence == 95 } == true }))
+        #expect(await store.loadOlder(until: { store.state?.messages.contains { $0.sequence == 95 } == true }) == nil)
         #expect(store.state?.messages.first?.sequence == 94)
         #expect(mock.requests.filter { $0.url?.path.hasSuffix("/messages") == true }.count == 3)
     }
 
-    @Test @MainActor func loadingHistoryThroughASequenceReturnsThePageFailureThatStoppedIt() async throws {
+    @Test @MainActor func loadingOlderReturnsThePageFailureThatStoppedIt() async throws {
         let initial = testState(revision: 10, messages: [testMessage(100)])
         let mock = MockTransport { request, _ in
             if request.url?.path.hasSuffix("/messages") == true {
@@ -363,12 +344,12 @@ struct TransportTests {
         store.connect()
         defer { store.disconnect() }
         try await eventually { store.phase.isConnected }
-        let failure = await store.loadHistory(through: 95)
+        let failure = await store.loadOlder(until: { store.hasLoaded(through: 95) })
         #expect(failure != nil && failure == store.historyError)
         #expect(mock.requests.filter { $0.url?.path.hasSuffix("/messages") == true }.count == 1)
     }
 
-    @Test @MainActor func loadingHistoryThroughASequenceStopsWhenASnapshotReplacesItsHistory() async throws {
+    @Test @MainActor func loadingOlderStopsWhenASnapshotReplacesItsHistory() async throws {
         let mock = MockTransport { _, count in
             var page = try MockResponse.json(ChannelHistoryPage(
                 revision: 10, messages: count == 1 ? [testMessage(98), testMessage(99)] : []))
@@ -377,7 +358,7 @@ struct TransportTests {
         }
         let store = ChannelStore(id: "test", api: try mock.api())
         _ = try store.apply(.snapshot(testState(revision: 10, messages: [testMessage(100)])))
-        let reveal = Task { await store.loadHistory(through: 5) }
+        let reveal = Task { await store.loadOlder(until: { store.hasLoaded(through: 5) }) }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
         _ = try store.apply(.snapshot(testState(revision: 11, messages: [testMessage(200)])))
         #expect(mock.finishPendingResponses() == 1)
@@ -386,7 +367,7 @@ struct TransportTests {
         #expect(mock.requests.count == 1)
     }
 
-    @Test @MainActor func loadingHistoryThroughASequenceJoinsAPageAlreadyLoading() async throws {
+    @Test @MainActor func loadingOlderJoinsAPageAlreadyLoading() async throws {
         let mock = MockTransport { _, count in
             var page = try MockResponse.json(ChannelHistoryPage(revision: 10, messages: [testMessage(100)]))
             page.keepOpen = count == 1
@@ -399,9 +380,9 @@ struct TransportTests {
         let (started, start) = AsyncStream<Void>.makeStream()
         let reveal = Task {
             start.finish()
-            await store.loadHistory(through: 5)
+            await store.loadOlder(until: { store.hasLoaded(through: 5) })
         }
-        // The main actor runs the reveal until it suspends inside loadHistory before this resumes.
+        // The main actor runs the reveal until it suspends inside loadOlder(until:) before this resumes.
         for await _ in started {}
         #expect(store.isLoadingOlder)
         #expect(mock.requests.count == 1)
@@ -422,7 +403,7 @@ struct TransportTests {
         }
         let store = ChannelStore(id: "test", api: try mock.api())
         _ = try store.apply(.snapshot(testState(revision: 10, messages: [testMessage(100)])))
-        let reveal = Task { await store.loadHistory(through: 99) }
+        let reveal = Task { await store.loadOlder(until: { store.hasLoaded(through: 99) }) }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
         reveal.cancel()
         #expect(mock.finishPendingResponses() == 1)
