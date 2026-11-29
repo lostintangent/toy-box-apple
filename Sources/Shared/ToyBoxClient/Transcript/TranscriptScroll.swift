@@ -257,6 +257,9 @@ public final class TranscriptScroll {
     var reachesOlder: Bool {
         guard hasLanded, let metrics, metrics.top < metrics.viewport.height, let layout else { return false }
         if case .reading = intent, !holdsPlacementThroughInput { return true }
+        // Rows can land before the stack reports them, when the geometry is still the empty list's,
+        // which a landing at the end already rests on. It's there once the last row is measured.
+        if intent == .landing(.end), let last = rows.last, frames[last.id] == nil { return false }
         guard let origin = Model.placement(for: intent, layout: layout).origin else { return false }
         return abs(origin - layout.origin) <= Self.settled
     }
