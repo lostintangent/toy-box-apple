@@ -4,11 +4,12 @@ import Testing
 
 /// Draws into the test's own bitmap before returning. `uiImage` returns an image-provider CGImage
 /// that rasterizes through an IOSurface when first drawn, which once returned a correctly sized blank
-/// image on CI (t465 and t510).
+/// image on CI (t465 and t510). `scale` is also the display scale, so layout snaps to its pixels.
 @MainActor
 func render(_ content: some View, scale: CGFloat = 1, width: CGFloat? = nil) throws -> CGImage {
     let renderer = ImageRenderer(content: content)
     renderer.proposedSize = ProposedViewSize(width: width, height: nil)
+    renderer.scale = scale
     let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
     var image: CGImage?
     renderer.render(rasterizationScale: scale) { size, draw in

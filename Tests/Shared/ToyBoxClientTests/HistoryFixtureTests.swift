@@ -2,6 +2,7 @@ import ToyBoxKit
 import Foundation
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 /// Both tests change the fixture, so they take turns.
 @Suite(.serialized, .timeLimit(.minutes(1)))

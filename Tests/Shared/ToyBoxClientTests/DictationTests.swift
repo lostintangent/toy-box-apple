@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 /// Dictation's rules both composers share, with scripted recognizers instead of audio. See Dictation
 /// in docs/spec.md.

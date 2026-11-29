@@ -5,6 +5,7 @@ import Network
 import Synchronization
 import Testing
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 @Suite("SVG attachments", .serialized)
 struct SVGAttachmentTests {
