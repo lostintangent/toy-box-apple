@@ -1289,11 +1289,10 @@ struct ShellTests {
             let model = AppModel(arguments: ["--server", "https://fixture.example"], environment: [:],
                                  defaults: defaults, session: fixtureSession())
             let interaction = model.interaction(for: "first")
-            let previousFocus = interaction.composerFocusRequest
             let request = NeedsYouRequestLink(serverURL: model.serverURL, channelID: "first", sequence: 42)
             await model.openExternalURL(try #require(request.replyURL))
             #expect(model.selectedChannelID == "first")
-            #expect(interaction.composerFocusRequest != previousFocus)
+            #expect(interaction.pendingComposerFocusRequest != nil)
             #expect(interaction.revealRequest?.sequence == 42)
             await model.openExternalURL(NeedsYouSnapshot.mainURL)
             #expect(model.selectedChannelID == nil)

@@ -96,18 +96,8 @@ public final class ComposerDraft {
     private var restoring = true
 
     public static func storageKey(serverURL: URL, channelID: String, scope: Scope = .conversation) -> String {
-        var components = URLComponents(url: serverURL, resolvingAgainstBaseURL: false)
-        let scheme = components?.scheme?.lowercased()
-        let host = components?.host?.lowercased()
-        components?.scheme = scheme
-        components?.host = host
-        if (components?.scheme == "http" && components?.port == 80)
-            || (components?.scheme == "https" && components?.port == 443) {
-            components?.port = nil
-        }
-        let normalized = (components?.string ?? serverURL.absoluteString)
-            .replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
-        let identity = "\(normalized)\n\(channelID)" + (scope.storageComponent.map { "\n\($0)" } ?? "")
+        let identity = "\(ChannelTarget.normalizedServer(serverURL))\n\(channelID)"
+            + (scope.storageComponent.map { "\n\($0)" } ?? "")
         return SHA256.hash(data: Data(identity.utf8))
             .map { String(format: "%02x", $0) }.joined()
     }

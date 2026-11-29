@@ -1,9 +1,6 @@
 import AppKit
 import ToyBoxClient
-
-extension ComposerImage {
-    var image: NSImage? { NSImage(data: data) }
-}
+import UniformTypeIdentifiers
 
 extension ComposerDraft {
     convenience init(fileURL: URL? = nil) {
@@ -14,6 +11,23 @@ extension ComposerDraft {
     static func shared(serverURL: URL, channelID: String, scope: Scope = .conversation) -> ComposerDraft {
         shared(serverURL: serverURL, channelID: channelID, scope: scope,
                imageIsReadable: isReadableComposerImage, rasterizeImage: rasterizeComposerImage)
+    }
+
+    /// Copy Draft: the text, then each image as its own item in its original bytes and type.
+    func copy(to pasteboard: NSPasteboard) {
+        var items: [NSPasteboardItem] = []
+        if !text.isEmpty {
+            let item = NSPasteboardItem()
+            item.setString(text, forType: .string)
+            items.append(item)
+        }
+        for image in images {
+            let item = NSPasteboardItem()
+            item.setData(image.data, forType: .init((UTType(mimeType: image.mimeType) ?? .data).identifier))
+            items.append(item)
+        }
+        pasteboard.clearContents()
+        pasteboard.writeObjects(items)
     }
 }
 

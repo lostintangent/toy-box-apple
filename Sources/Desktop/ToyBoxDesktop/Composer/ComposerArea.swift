@@ -16,18 +16,6 @@ struct ComposerArea: View {
     }
 }
 
-extension ChannelConnectionPhase {
-    /// Why Send is off once the channel is unavailable, for its help and accessibility hint.
-    /// A quiet connect says nothing, since Send is a spinner then.
-    var sendUnavailableReason: String? {
-        switch self {
-        case .failed: "The channel isn't connected"
-        case .deleted: "This channel was deleted"
-        case .connecting, .connected: nil
-        }
-    }
-}
-
 /// Stands in for Send, in its frame, while the channel connects quietly.
 struct ComposerConnectingIndicator: View {
     var body: some View {
@@ -152,8 +140,6 @@ private struct ChannelComposer: View {
     private var draft: ComposerDraft { session.draft }
     private var draftID: ObjectIdentifier { ObjectIdentifier(draft) }
 
-    private var explainsDeletion: Bool { store.phase == .deleted }
-
     private var canSend: Bool {
         session.canSend(hasAdditionalContent: dictation.hasWords)
     }
@@ -166,7 +152,7 @@ private struct ChannelComposer: View {
     }
 
     private var hasNotices: Bool {
-        draft.error != nil || explainsDeletion || draft.isOverLimit || dictation.notice != nil
+        draft.error != nil || draft.isOverLimit || dictation.notice != nil
     }
 
     var body: some View {
@@ -179,7 +165,11 @@ private struct ChannelComposer: View {
             case .failure(let error): draft.error = "Images could not be attached: \(error.localizedDescription)"
             }
         }
-        .onChange(of: interaction.composerFocusRequest) { _, _ in focusRequest = UUID() }
+        .onChange(of: interaction.pendingComposerFocusRequest, initial: true) { _, token in
+            guard let token else { return }
+            interaction.consumeComposerFocusRequest(token)
+            focusRequest = UUID()
+        }
         .onChange(of: interaction.replyRequest?.token) { _, _ in
             guard let reply = interaction.replyRequest else { return }
             dictation.commitNow()
@@ -203,7 +193,6 @@ private struct ChannelComposer: View {
             adoptDraft()
         }
         .onChange(of: draft.revision) { _, revision in
-            registerDraft()
             dictation.draftChanged(to: revision)
         }
         .snapshotPose(pose)
@@ -317,9 +306,6 @@ private struct ChannelComposer: View {
                     composerError(notice.text) { dictation.dismissNotice() }
                 }
             }
-            if explainsDeletion {
-                deletionNotice
-            }
             if draft.isOverLimit {
                 composerError("Messages are limited to 12,000 characters.")
             }
@@ -365,8 +351,7 @@ private struct ChannelComposer: View {
             }
             HStack(spacing: 8) {
                 AttachImagesButton { showPicker = true }
-                ComposerAudienceView(text: draft.text, agents: store.roster,
-                                     acknowledgesRequest: store.requestSequence != nil)
+                AudiencePill(text: draft.text, agents: store.roster, acknowledgesRequest: store.requestSequence != nil)
                 if let request = store.request { inputNeeded(request) }
                 Spacer(minLength: 0)
                 if draft.isLoadingImages {
@@ -388,7 +373,7 @@ private struct ChannelComposer: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!canSend)
-                    .help(store.phase.sendUnavailableReason ?? "Send message (Return)")
+                    .help(store.phase.isUnavailable ? "The channel isn't connected" : "Send message (Return)")
                     .accessibilityLabel("Send message")
                 }
             }
@@ -467,20 +452,6 @@ private struct ChannelComposer: View {
         }
     }
 
-    private var deletionNotice: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "trash")
-            Text("This channel was deleted. \(draft.isSavedLocally ? "Your draft is saved locally." : "Copy your draft somewhere safe.")")
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if draft.hasContent {
-                Button("Copy Draft", action: copyDraft).buttonStyle(.link)
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-    }
-
     private func composerError(_ error: String, dismiss: (() -> Void)? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Label {
@@ -508,19 +479,8 @@ private struct ChannelComposer: View {
         }
     }
 
-    /// Points the window's interaction and dictation at the draft being composed.
+    /// Points dictation at the draft being composed.
     private func adoptDraft() {
-        registerDraft()
         dictation.draftRevision = { [draft] in draft.revision }
-    }
-
-    private func registerDraft() {
-        interaction.hasDraft = draft.hasContent
-        interaction.copyDraft = copyDraft
-    }
-
-    private func copyDraft() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(draft.text, forType: .string)
     }
 }

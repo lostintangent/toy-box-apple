@@ -596,8 +596,8 @@ private struct TalkHalo: Shape {
     func path(in rect: CGRect) -> Path {
         let grow = rect.width * (scale - 1) / 2
         let outer = rect.insetBy(dx: -grow, dy: -grow)
-        var path = Path(roundedRect: outer, cornerRadius: outer.width * CardMark.corners, style: .continuous)
-        path.addPath(Path(roundedRect: rect, cornerRadius: rect.width * CardMark.corners, style: .continuous))
+        var path = ChannelMark.shape(size: outer.width).path(in: outer)
+        path.addPath(ChannelMark.shape(size: rect.width).path(in: rect))
         return path
     }
 }

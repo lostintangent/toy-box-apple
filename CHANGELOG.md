@@ -11,6 +11,7 @@
 ### Bugs/Polish
 
 - Reopening a channel no longer briefly shows "Summarizing" when there's no catch-up summary to show.
+- Copying your draft from a channel that was deleted now keeps the images you attached, not just your text, so nothing you wrote is lost.
 
 ## iPhone 0.1.53
 

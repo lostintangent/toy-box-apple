@@ -34,7 +34,7 @@ struct ComposerSurface: View {
     }
     private var canRestoreReaderFocus: Bool {
         scenePhase == .active && model.isActive && model.selectedStore === store
-            && model.visibleChannel == store.target && store.phase != .deleted
+            && model.visibleChannel == store.target
             && !model.isCovered && management.flow == nil && !showPhotos && !showFiles
             && !(sizeClass == .compact && interaction.isInspectorPresented)
     }
@@ -44,9 +44,7 @@ struct ComposerSurface: View {
     private var mentionQuery: AgentMentions.Query? { session.mentionQuery }
     private var choices: [AgentMentions.Choice] { session.mentionChoices }
     private var hasNotices: Bool {
-        draft.error != nil || draft.isOverLimit || session.isLoadingImages
-            || store.phase == .deleted
-            || dictation.notice != nil
+        draft.error != nil || draft.isOverLimit || session.isLoadingImages || dictation.notice != nil
     }
 
     var body: some View {
@@ -106,7 +104,6 @@ struct ComposerSurface: View {
             session.reply(to: reply.agent)
         }
         .onChange(of: draft.revision) { _, revision in
-            registerDraft()
             dictation.draftChanged(to: revision)
         }
         .onChange(of: store.roster.map(\.name), initial: true) { _, names in
@@ -114,9 +111,6 @@ struct ComposerSurface: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { dictation.deactivate() }
-        }
-        .onAppear {
-            registerDraft()
         }
         .onDisappear {
             reattachment?.cancel()
@@ -284,9 +278,6 @@ struct ComposerSurface: View {
                 case .noMicrophone: Label(notice.text, systemImage: "mic.slash")
                 }
             }
-            if store.phase == .deleted {
-                Label("This channel was deleted. Copy your draft somewhere safe.", systemImage: "trash")
-            }
         }
         .font(.footnote)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -311,10 +302,6 @@ struct ComposerSurface: View {
         if scenePhase == .active { Task { await dictation.refreshLanguageSupport() } }
         if session.restoresFocusAfterPresentation && canPresentRequestPreview { editor.focus() }
         session.restoresFocusAfterPresentation = false
-    }
-    private func registerDraft() {
-        interaction.hasDraft = draft.hasContent
-        interaction.copyDraft = { UIPasteboard.general.string = draft.text }
     }
 }
 
