@@ -2,39 +2,46 @@ import ToyBoxKit
 import Foundation
 import Observation
 import Synchronization
-import Testing
-@testable import ToyBoxClient
+import ToyBoxClient
 
-struct MockResponse: Sendable {
-    var status = 200
-    var contentType = "application/json"
-    var body = Data()
-    var keepOpen = false
+package struct MockResponse: Sendable {
+    package var status = 200
+    package var contentType = "application/json"
+    package var body = Data()
+    package var keepOpen = false
 
-    static func json<Value: Encodable>(_ value: Value, status: Int = 200) throws -> MockResponse {
+    package init(status: Int = 200, contentType: String = "application/json", body: Data = Data(),
+                 keepOpen: Bool = false) {
+        self.status = status
+        self.contentType = contentType
+        self.body = body
+        self.keepOpen = keepOpen
+    }
+
+    package static func json<Value: Encodable>(_ value: Value, status: Int = 200) throws -> MockResponse {
         MockResponse(status: status, body: try JSONEncoder().encode(value))
     }
 
-    static func stream(_ events: [ChannelSubscriptionEvent], keepOpen: Bool = true) throws -> MockResponse {
+    package static func stream(_ events: [ChannelSubscriptionEvent], keepOpen: Bool = true) throws -> MockResponse {
         let data = try events.map { "data: " + String(decoding: try JSONEncoder().encode($0), as: UTF8.self) + "\n\n" }
             .joined()
         return MockResponse(contentType: "text/event-stream", body: Data(data.utf8), keepOpen: keepOpen)
     }
 
     /// A catalog stream as the server opens one: its reconnect hint, then the catalog.
-    static func catalogStream(_ catalog: ChannelCatalog, keepOpen: Bool = true) throws -> MockResponse {
+    package static func catalogStream(_ catalog: ChannelCatalog, keepOpen: Bool = true) throws -> MockResponse {
         catalogStream(body: Data("retry: 1000\n\n".utf8) + (try catalogFrame("snapshot", ("catalog", catalog))),
                       keepOpen: keepOpen)
     }
 
     /// A catalog stream that sends only `body`.
-    static func catalogStream(body: Data = Data("retry: 1000\n\n".utf8), keepOpen: Bool = true) -> MockResponse {
+    package static func catalogStream(body: Data = Data("retry: 1000\n\n".utf8), keepOpen: Bool = true) -> MockResponse {
         MockResponse(contentType: "text/event-stream", body: body, keepOpen: keepOpen)
     }
 }
 
 /// One catalog stream event, framed the way the server sends it.
-func catalogFrame(_ type: String, _ fields: (String, any Encodable)...) throws -> Data {
+package func catalogFrame(_ type: String, _ fields: (String, any Encodable)...) throws -> Data {
     var members = [#""type":"\#(type)""#]
     for (key, value) in fields {
         members.append(#""\#(key)":"# + String(decoding: try JSONEncoder().encode(value), as: UTF8.self))
@@ -42,10 +49,10 @@ func catalogFrame(_ type: String, _ fields: (String, any Encodable)...) throws -
     return Data(("data: {" + members.joined(separator: ",") + "}\n\n").utf8)
 }
 
-let catalogKeepalive = Data(": keepalive\n\n".utf8)
+package let catalogKeepalive = Data(": keepalive\n\n".utf8)
 
-final class MockTransport: Sendable {
-    typealias Handler = @Sendable (URLRequest, Int) throws -> MockResponse
+package final class MockTransport: Sendable {
+    package typealias Handler = @Sendable (URLRequest, Int) throws -> MockResponse
     struct State {
         var requests: [URLRequest] = []
         var stops = 0
@@ -60,17 +67,17 @@ final class MockTransport: Sendable {
     /// A catalog reads `/api/v1/server` each time it connects, so a transport for a test of the
     /// catalog alone answers that read itself with a 404, which leaves the catalog as it was, and
     /// leaves it out of `requests`, `stops`, the handler's count and held responses.
-    init(catalogOnly: Bool = false, handler: @escaping Handler) {
+    package init(catalogOnly: Bool = false, handler: @escaping Handler) {
         self.handler = handler
         self.catalogOnly = catalogOnly
         host = UUID().uuidString.lowercased() + ".example"
     }
 
-    var requests: [URLRequest] { state.withLock { $0.requests } }
-    var stops: Int { state.withLock { $0.stops } }
-    var pendingResponseCount: Int { state.withLock { $0.pending.count } }
+    package var requests: [URLRequest] { state.withLock { $0.requests } }
+    package var stops: Int { state.withLock { $0.stops } }
+    package var pendingResponseCount: Int { state.withLock { $0.pending.count } }
 
-    func pendingCount(for path: String) -> Int {
+    package func pendingCount(for path: String) -> Int {
         state.withLock { state in state.pending.values.filter { $0.request.url?.path == path }.count }
     }
 
@@ -103,9 +110,9 @@ final class MockTransport: Sendable {
         changed()
     }
 
-    @discardableResult
     /// Finishes every held response, or only those for `path`.
-    func finishPendingResponses(path: String? = nil) -> Int {
+    @discardableResult
+    package func finishPendingResponses(path: String? = nil) -> Int {
         let pending = state.withLock { state in
             let pending = state.pending.filter { path == nil || $0.value.request.url?.path == path }
             for key in pending.keys { state.pending[key] = nil }
@@ -118,9 +125,9 @@ final class MockTransport: Sendable {
         return pending.count
     }
 
-    @discardableResult
     /// Sends `data` to every held response, or only to those for `path`.
-    func sendPendingBody(_ data: Data, path: String? = nil) -> Int {
+    @discardableResult
+    package func sendPendingBody(_ data: Data, path: String? = nil) -> Int {
         let pending = state.withLock { Array($0.pending.values) }
             .filter { path == nil || $0.request.url?.path == path }
         for response in pending {
@@ -145,18 +152,18 @@ final class MockTransport: Sendable {
         return try handler(request, count)
     }
 
-    func api() throws -> ChannelAPI {
+    package func api() throws -> ChannelAPI {
         try ChannelAPI(serverURL: address(), session: Self.session())
     }
 
     /// This transport's address, for code that connects by address through `session()`.
-    func address() -> String {
+    package func address() -> String {
         MockURLProtocol.registry.withLock { $0[host] = self }
         return "http://\(host)"
     }
 
     /// A session that reaches every transport by its host, and fails for any other host.
-    static func session() -> URLSession {
+    package static func session() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]
         return URLSession(configuration: configuration)
@@ -202,9 +209,9 @@ final class MockURLProtocol: URLProtocol, @unchecked Sendable {
     }
 }
 
-func requestBody(_ request: URLRequest) throws -> Data {
+package func requestBody(_ request: URLRequest) throws -> Data {
     if let data = request.httpBody { return data }
-    let stream = try #require(request.httpBodyStream)
+    guard let stream = request.httpBodyStream else { throw URLError(.zeroByteResource) }
     stream.open()
     defer { stream.close() }
     var data = Data()
@@ -218,24 +225,28 @@ func requestBody(_ request: URLRequest) throws -> Data {
     return data
 }
 
-let testLeadProfile = ChannelLeadProfile(name: "Lead", role: "Test channel coordinator.",
-                                         avatar: .init(mark: "M4 12H20", color: "#123456"))
+package let testLeadProfile = ChannelLeadProfile(name: "Lead", role: "Test channel coordinator.",
+                                                 avatar: .init(mark: "M4 12H20", color: "#123456"))
 
-func testState(revision: Int = 0, messages: [ChannelMessage] = []) -> ChannelState {
+extension ChannelAgent {
+    package static func lead(id: String) -> ChannelAgent { .lead(id: id, profile: testLeadProfile) }
+}
+
+package func testState(revision: Int = 0, messages: [ChannelMessage] = []) -> ChannelState {
     let channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
                           latestSequence: messages.last?.sequence ?? 0, updatedAt: "2026-10-01T00:00:00Z")
     return .init(revision: revision, channel: channel,
-                 lead: .lead(id: "test", profile: testLeadProfile), messages: messages)
+                 lead: .lead(id: "test"), messages: messages)
 }
 
-func testMessage(_ sequence: Int, text: String = "Progress") -> ChannelMessage {
+package func testMessage(_ sequence: Int, text: String = "Progress") -> ChannelMessage {
     .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-01T00:00:00Z",
           sender: .agent("test"), content: .text(text))
 }
 
-@MainActor
 /// Reads observable main-actor state. Supply the transport when reading its locked counters.
-func eventually(observing transport: MockTransport? = nil, _ condition: () -> Bool) async throws {
+@MainActor
+package func eventually(observing transport: MockTransport? = nil, _ condition: () -> Bool) async throws {
     let changes = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     let observer = transport?.observeChanges(changes.continuation)
     defer {

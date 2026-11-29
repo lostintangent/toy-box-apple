@@ -3,6 +3,7 @@ import Observation
 import Synchronization
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 @MainActor
 struct StoreSliceTests {

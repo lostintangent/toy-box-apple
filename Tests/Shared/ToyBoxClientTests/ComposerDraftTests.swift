@@ -6,6 +6,7 @@ import ImageIO
 import Synchronization
 import Testing
 import UniformTypeIdentifiers
+import ToyBoxTesting
 
 @MainActor @Suite(.timeLimit(.minutes(1)))
 struct ComposerDraftTests {

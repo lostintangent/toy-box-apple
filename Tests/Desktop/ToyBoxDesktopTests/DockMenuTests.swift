@@ -3,6 +3,7 @@ import ToyBoxKit
 import Foundation
 import Testing
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 @MainActor
 @Suite("Dock requests and attention")

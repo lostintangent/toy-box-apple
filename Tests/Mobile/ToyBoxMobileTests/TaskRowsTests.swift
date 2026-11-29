@@ -5,6 +5,7 @@ import ToyBoxUI
 import UIKit
 @testable import ToyBoxClient
 @testable import ToyBoxMobile
+import ToyBoxTesting
 
 @Suite("Mobile task rows")
 @MainActor

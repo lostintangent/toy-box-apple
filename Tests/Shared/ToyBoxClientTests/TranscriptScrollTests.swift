@@ -2,6 +2,7 @@ import ToyBoxClient
 import ToyBoxKit
 import Foundation
 import Testing
+import ToyBoxTesting
 
 @Suite("Transcript reading and following")
 struct TranscriptScrollTests {
@@ -230,13 +231,6 @@ struct TranscriptPagingTests {
         #expect(restored(measured))
         #expect(restored(measured, bottom: 79.5))
         #expect(!restored(measured, bottom: 79.51))
-    }
-}
-
-private extension ChannelAgent {
-    static func lead(id: String) -> ChannelAgent {
-        .lead(id: id, profile: .init(name: "Lead", role: "Test channel coordinator.",
-                                   avatar: .init(mark: "M4 12H20", color: "#123456")))
     }
 }
 

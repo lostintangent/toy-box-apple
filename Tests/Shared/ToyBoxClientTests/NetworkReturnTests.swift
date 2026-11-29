@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 /// A stream response that stays open without sending anything.
 private let heldStream = MockResponse(contentType: "text/event-stream", keepOpen: true)

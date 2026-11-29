@@ -6,6 +6,7 @@ import SwiftUI
 import ToyBoxUI
 import Testing
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 @MainActor
 @Suite("Management validation and presentation", .serialized)
@@ -508,7 +509,7 @@ struct ManagementTests {
 
         func waitForDisclosure(expanded: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
             try await waitUntil(expanded ? "the children are drawn" : "only the parent is drawn", in: view,
-                                sourceLocation: sourceLocation) {
+                                fileID: sourceLocation.fileID, line: sourceLocation.line) {
                 guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
                 view.cacheDisplay(in: view.bounds, to: bitmap)
                 guard let image = bitmap.cgImage else { return false }
@@ -527,7 +528,8 @@ struct ManagementTests {
 
         /// Waits until no status icon is drawn, so a hidden parent and its expanded children are both gone.
         func waitForNoStatusIcons(sourceLocation: SourceLocation = #_sourceLocation) async throws {
-            try await waitUntil("no status icon is drawn", in: view, sourceLocation: sourceLocation) {
+            try await waitUntil("no status icon is drawn", in: view,
+                                fileID: sourceLocation.fileID, line: sourceLocation.line) {
                 guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
                 view.cacheDisplay(in: view.bounds, to: bitmap)
                 guard let image = bitmap.cgImage else { return false }

@@ -13,6 +13,7 @@ import UserNotifications
 @testable import ToyBoxClient
 @testable import ToyBoxMobile
 @testable import ToyBoxMobileIntegrations
+import ToyBoxTesting
 
 @Suite("Mobile Shell")
 @MainActor
@@ -407,7 +408,7 @@ struct ShellTests {
         var shown: [String] = []
         var state = ""
         try await waitUntil("\(expected) show, not \(shown) in split views \(state). \(comment?.rawValue ?? "")",
-                            in: window, sourceLocation: sourceLocation) {
+                            in: window, fileID: sourceLocation.fileID, line: sourceLocation.line) {
             // The inspector's split view holds the channel's, so the channel's is the innermost.
             let all = window.rootViewController.map(splits) ?? []
             if let split = all.last {
@@ -735,16 +736,24 @@ struct ShellTests {
 
     @Test(.timeLimit(.minutes(1)))
     func theIconBadgeUsesFreshWidgetWaitingCountsWithoutWaitingForAuthorization() async throws {
-        let host = "\(UUID().uuidString.lowercased()).badge.test"
-        let otherHost = "other-\(host)"
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BadgeFixtureProtocol.self]
-        let session = URLSession(configuration: configuration)
-        defer {
-            session.invalidateAndCancel()
-            BadgeFixtureProtocol.responses.withLock { $0[host] = nil; $0[otherHost] = nil }
-            BadgeFixtureProtocol.peers.withLock { $0[host] = nil }
+        // Each server answers its catalog as last served, its info with the peers it lists, and
+        // nothing else.
+        let catalogs = Mutex<[String: MockResponse]>([:])
+        let peers = Mutex<[String: [String]]>([:])
+        let handler: MockTransport.Handler = { request, _ in
+            let server = "http://\(request.url?.host ?? "")"
+            switch request.url?.path {
+            case "/api/v1/channels": return try #require(catalogs.withLock { $0[server] })
+            case "/api/v1/server":
+                var request = request
+                request.setValue(peers.withLock { $0[server] ?? [] }.joined(separator: " "),
+                                 forHTTPHeaderField: ServerInfo.fixturePeers)
+                return MockResponse(body: try ServerInfo.fixture(answering: request))
+            default: return MockResponse(status: 503, body: Data(#"{"error":"Request history unavailable."}"#.utf8))
+            }
         }
+        let address = MockTransport(handler: handler).address()
+        let otherAddress = MockTransport(handler: handler).address()
         let channels = (0..<4).map { index in
             Channel(id: "\(index)", name: "Channel \(index)", model: .init(provider: "test", name: "test"),
                     latestSequence: 20, seenThrough: index == 0 ? 20 : 0,
@@ -756,7 +765,7 @@ struct ShellTests {
                 lead: .init(name: "Lead", role: "Coordinator", avatar: .init(mark: "M4 12H20", color: "#123456")),
                 channels: channels)
             let data = try JSONEncoder().encode(catalog)
-            BadgeFixtureProtocol.responses.withLock { $0[server ?? host] = .init(status: status, data: data) }
+            catalogs.withLock { $0[server ?? address] = .init(status: status, body: data) }
         }
         let badges = BadgeRecorder()
         var authorization: CheckedContinuation<UNAuthorizationStatus, Never>?
@@ -767,8 +776,8 @@ struct ShellTests {
                 beganAuthorization?()
             }
         }, setBadgeCount: { badges.counts.append($0) }) { defaults, _, notifications in
-            let model = AppModel(arguments: ["--server", "https://\(host)"], environment: [:],
-                                 defaults: defaults, session: session, notifications: notifications)
+            let model = AppModel(arguments: ["--server", address], environment: [:],
+                                 defaults: defaults, session: MockTransport.session(), notifications: notifications)
             let startup = Task { await model.startIntegrations() }
             defer {
                 authorization?.resume(returning: .authorized)
@@ -808,13 +817,13 @@ struct ShellTests {
             await badges.waitForCalls(4)
             #expect(badges.counts == [2, 2, 0, 0], "Disconnect clears the badge.")
             try serve([channels[0]])
-            try await model.connect("https://\(host)")
+            try await model.connect(address)
             await badges.waitForCalls(5)
             #expect(badges.counts == [2, 2, 0, 0, 1])
 
-            try serve(channels, on: otherHost)
-            BadgeFixtureProtocol.peers.withLock { $0[host] = ["https://\(otherHost)"] }
-            let other = try await model.peer("https://\(otherHost)")
+            try serve(channels, on: otherAddress)
+            peers.withLock { $0[address] = [otherAddress] }
+            let other = try await model.peer(otherAddress)
             await other.refresh()
             await badges.waitForCalls(6)
             #expect(badges.counts == [2, 2, 0, 0, 1, 3])
@@ -2106,42 +2115,6 @@ private final class BadgeRecorder {
             if calls >= count { return }
         }
     }
-}
-
-private final class BadgeFixtureProtocol: URLProtocol, @unchecked Sendable {
-    struct Response: Sendable { var status: Int; var data: Data }
-    static let responses = Mutex<[String: Response]>([:])
-    /// The peers each host lists.
-    static let peers = Mutex<[String: [String]]>([:])
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        do {
-            let url = try #require(request.url)
-            let result = if url.path == "/api/v1/channels" {
-                try #require(Self.responses.withLock { $0[url.host ?? ""] })
-            } else if url.path == "/api/v1/server" {
-                try Response(status: 200, data: ServerInfo.fixture(answering: {
-                    var request = request
-                    let peers = Self.peers.withLock { $0[url.host ?? ""] } ?? []
-                    request.setValue(peers.joined(separator: " "), forHTTPHeaderField: ServerInfo.fixturePeers)
-                    return request
-                }()))
-            } else {
-                Response(status: 503, data: Data(#"{"error":"Request history unavailable."}"#.utf8))
-            }
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: result.status, httpVersion: nil,
-                headerFields: ["Content-Type": "application/json"]))
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: result.data)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch { client?.urlProtocol(self, didFailWithError: error) }
-    }
-
-    override func stopLoading() {}
 }
 
 extension MobileNotificationRegistration {

@@ -2,6 +2,7 @@ import ToyBoxKit
 import Foundation
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 @Suite(.timeLimit(.minutes(1)))
 struct TransportTests {

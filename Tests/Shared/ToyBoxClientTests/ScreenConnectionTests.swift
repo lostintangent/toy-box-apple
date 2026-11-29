@@ -6,6 +6,7 @@ import Synchronization
 import Testing
 @testable import ToyBoxClient
 @testable import ToyBoxKit
+import ToyBoxTesting
 
 @Suite(.timeLimit(.minutes(1)))
 struct ScreenConnectionTests {

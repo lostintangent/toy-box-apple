@@ -2,6 +2,7 @@ import ToyBoxKit
 import Foundation
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 @MainActor
 @Suite("Waiting requests", .timeLimit(.minutes(1)))

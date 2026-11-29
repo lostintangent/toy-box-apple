@@ -6,6 +6,7 @@ import SwiftUI
 import ToyBoxUI
 import Testing
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 @MainActor
 @Suite("Channel message Find")

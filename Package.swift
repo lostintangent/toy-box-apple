@@ -43,6 +43,8 @@ let package = Package(
         // Only the apps link the terminal, keeping Thrush out of every extension.
         .target(name: "ToyBoxTerminal", dependencies: ["ToyBoxKit", "ToyBoxClient", .product(name: "Thrush", package: "thrush")],
                 path: "Sources/Shared/ToyBoxTerminal"),
+        // Test helpers only test targets link. It can't import Testing, which `swift build` can't expand.
+        .target(name: "ToyBoxTesting", dependencies: ["ToyBoxKit", "ToyBoxClient"], path: "Tests/Shared/ToyBoxTesting"),
     ] + (mobile ? [
         .target(name: "ToyBoxMobileIntegrations", dependencies: ["ToyBoxKit", "ToyBoxClient", "ToyBoxUI"],
                 path: "Sources/Mobile/ToyBoxMobileIntegrations",
@@ -74,9 +76,9 @@ let package = Package(
             linkerSettings: [.unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])]
                 + simulatedEntitlements("dev.toybox.mobile.share")
         ),
-        .testTarget(name: "ToyBoxMobileTests", dependencies: ["ToyBoxMobile"], path: "Tests/Mobile/ToyBoxMobileTests"),
+        .testTarget(name: "ToyBoxMobileTests", dependencies: ["ToyBoxMobile", "ToyBoxTesting"], path: "Tests/Mobile/ToyBoxMobileTests"),
         .testTarget(name: "ToyBoxMobileIntegrationsTests",
-                    dependencies: ["ToyBoxClient", "ToyBoxKit", "ToyBoxMobileIntegrations"],
+                    dependencies: ["ToyBoxClient", "ToyBoxKit", "ToyBoxMobileIntegrations", "ToyBoxTesting"],
                     path: "Tests/Mobile/ToyBoxMobileIntegrationsTests"),
         .testTarget(name: "ToyBoxMobileWidgetTests", dependencies: ["ToyBoxMobileWidget"],
                     path: "Tests/Mobile/Extensions/ToyBoxMobileWidgetTests"),
@@ -108,7 +110,7 @@ let package = Package(
             swiftSettings: [.define("TOY_BOX_BENCHMARK", .when(configuration: .debug))],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
-        .testTarget(name: "ToyBoxDesktopTests", dependencies: ["ToyBoxDesktop"], path: "Tests/Desktop/ToyBoxDesktopTests"),
+        .testTarget(name: "ToyBoxDesktopTests", dependencies: ["ToyBoxDesktop", "ToyBoxTesting"], path: "Tests/Desktop/ToyBoxDesktopTests"),
         .testTarget(name: "ToyBoxDesktopShareTests", dependencies: ["ToyBoxDesktopShare"],
                     path: "Tests/Desktop/Extensions/ToyBoxDesktopShareTests"),
         .testTarget(name: "ToyBoxDesktopWidgetTests", dependencies: ["ToyBoxDesktopWidget"],
@@ -120,8 +122,8 @@ let package = Package(
             path: "Tests/Shared/ToyBoxKitTests",
             resources: [.copy("Fixtures")]
         ),
-        .testTarget(name: "ToyBoxClientTests", dependencies: ["ToyBoxClient"], path: "Tests/Shared/ToyBoxClientTests"),
-        .testTarget(name: "ToyBoxUITests", dependencies: ["ToyBoxUI"], path: "Tests/Shared/ToyBoxUITests"),
+        .testTarget(name: "ToyBoxClientTests", dependencies: ["ToyBoxClient", "ToyBoxTesting"], path: "Tests/Shared/ToyBoxClientTests"),
+        .testTarget(name: "ToyBoxUITests", dependencies: ["ToyBoxUI", "ToyBoxTesting"], path: "Tests/Shared/ToyBoxUITests"),
         .testTarget(name: "ToyBoxTerminalTests", dependencies: ["ToyBoxTerminal"], path: "Tests/Shared/ToyBoxTerminalTests"),
         .testTarget(
             name: "ToyBoxIntelligenceTests",

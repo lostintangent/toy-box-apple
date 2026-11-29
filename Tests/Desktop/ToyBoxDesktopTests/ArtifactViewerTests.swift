@@ -8,6 +8,7 @@ import Synchronization
 import Testing
 import WebKit
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 @MainActor
 @Suite("Artifact viewer", .serialized)

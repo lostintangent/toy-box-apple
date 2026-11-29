@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 @MainActor
 @Suite("Connection grace", .timeLimit(.minutes(1)))

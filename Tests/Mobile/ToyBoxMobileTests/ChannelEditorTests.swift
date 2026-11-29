@@ -2,6 +2,7 @@ import ToyBoxClient
 import ToyBoxKit
 import SwiftUI
 import Testing
+import ToyBoxTesting
 import ToyBoxUI
 import UIKit
 @testable import ToyBoxMobile
@@ -131,12 +132,11 @@ struct ChannelEditorTests {
         let suite = "phone-channel-editor-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [ChannelEditorFixtureProtocol.self]
-        let transport = URLSession(configuration: configuration)
-        defer { transport.invalidateAndCancel() }
-        let app = AppModel(arguments: ["--server", "https://channel-editor.invalid"],
-                           environment: [:], defaults: defaults, session: transport)
+        let transport = MockTransport { _, _ in
+            MockResponse(status: 404, body: Data(#"{"error":"Fixture has no model catalog."}"#.utf8))
+        }
+        let app = AppModel(arguments: ["--server", transport.address()],
+                           environment: [:], defaults: defaults, session: MockTransport.session())
         let presenter = ManagementPresenter()
         let catalog = try #require(app.catalog)
         let flow: ManagementFlow = try editing
@@ -150,23 +150,4 @@ struct ChannelEditorTests {
         }
         return try await body(app, presenter, ChannelEditor(flow: flow, store: nil, presenter: presenter, host: nil))
     }
-}
-
-private final class ChannelEditorFixtureProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        guard let url = request.url,
-              let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil,
-                                             headerFields: ["Content-Type": "application/json"]) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
-            return
-        }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(#"{"error":"Fixture has no model catalog."}"#.utf8))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
 }

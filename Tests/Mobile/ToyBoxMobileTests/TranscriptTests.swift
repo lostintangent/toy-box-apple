@@ -8,6 +8,7 @@ import Testing
 @testable import ToyBoxMobile
 import ToyBoxUI
 import UIKit
+import ToyBoxTesting
 
 @Suite("Mobile Transcript")
 @MainActor
@@ -384,14 +385,22 @@ struct TranscriptTests {
         let suite = "transcript-switch-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let server = "https://switch-\(UUID().uuidString.lowercased()).invalid"
+        // Answers every read with the sequence it asked for and records it as "channel sequence".
+        let recorded = Mutex<[String]>([])
+        let transport = MockTransport { request, _ in
+            guard let url = request.url, request.httpMethod == "POST", url.lastPathComponent == "read" else {
+                throw URLError(.unsupportedURL)
+            }
+            let sequence = try JSONDecoder().decode([String: Int].self, from: requestBody(request))["sequence"] ?? 0
+            recorded.withLock { $0.append("\(url.deletingLastPathComponent().lastPathComponent) \(sequence)") }
+            return try .json(["seenThrough": sequence])
+        }
+        let server = transport.address()
         let model = AppModel(arguments: ["--server", server], environment: [:], defaults: defaults,
                              session: fixtureSession())
         model.setScenePhase(.active)
         defer { model.setScenePhase(.background) }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [ReadRecordingProtocol.self]
-        let api = try ChannelAPI(serverURL: server, session: URLSession(configuration: configuration))
+        let api = try transport.api()
         func store(_ id: String, through latest: Int, seen: Int) throws -> ChannelStore {
             let store = ChannelStore(id: id, api: api)
             _ = try store.apply(.init(type: "snapshot", state: ChannelState(
@@ -422,8 +431,8 @@ struct TranscriptTests {
         defer { window.isHidden = true }
 
         func reads(_ expected: [String]) async throws {
-            try await waitUntil("reads \(expected), got \(ReadRecordingProtocol.reads(on: server))", in: host.view) {
-                ReadRecordingProtocol.reads(on: server) == expected
+            try await waitUntil("reads \(expected), got \(recorded.withLock { $0 })", in: host.view) {
+                recorded.withLock { $0 } == expected
             }
         }
         try await reads(["busy 400"])
@@ -453,55 +462,5 @@ private struct SwitchingChannelScreen: View {
         .environment(model.interaction(for: store.target!))
         .environment(model.artifactSession(for: store))
         .environment(model.gallery(for: store))
-    }
-}
-
-/// Answers every read with the sequence it asked for and records it, per server, as "channel sequence".
-private final class ReadRecordingProtocol: URLProtocol, @unchecked Sendable {
-    private static let recorded = Mutex<[String: [String]]>([:])
-
-    static func reads(on server: String) -> [String] {
-        recorded.withLock { $0[URL(string: server)?.host ?? ""] ?? [] }
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        guard let url = request.url,
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
-                                             headerFields: ["Content-Type": "application/json"]) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
-            return
-        }
-        let components = url.pathComponents
-        guard request.httpMethod == "POST", components.last == "read", components.count >= 2,
-              let body = Self.body(of: request),
-              let sequence = (try? JSONSerialization.jsonObject(with: body) as? [String: Int])?["sequence"] else {
-            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
-            return
-        }
-        let channel = components[components.count - 2]
-        Self.recorded.withLock { $0[url.host ?? "", default: []].append("\(channel) \(sequence)") }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(#"{"seenThrough":\#(sequence)}"#.utf8))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
-
-    private static func body(of request: URLRequest) -> Data? {
-        if let body = request.httpBody { return body }
-        guard let stream = request.httpBodyStream else { return nil }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 1024)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            guard count > 0 else { break }
-            data.append(buffer, count: count)
-        }
-        return data
     }
 }
