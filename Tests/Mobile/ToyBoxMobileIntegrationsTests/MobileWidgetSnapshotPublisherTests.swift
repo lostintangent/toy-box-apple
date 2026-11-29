@@ -4,6 +4,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import ToyBoxMobileIntegrations
+import ToyBoxTesting
 
 struct MobileWidgetSnapshotPublisherTests {
     @Test @MainActor func aNewPublisherFetchesWaitingAndThenAnsweredRequestsWithoutTheApp() async throws {
@@ -195,79 +196,39 @@ struct MobileWidgetSnapshotPublisherTests {
 }
 
 private final class WidgetHTTPFixture: Sendable {
-    struct Response: Sendable { var status: Int; var data: Data }
-    struct State: Sendable { var responses: [String: Response]; var paths: [String] = [] }
-    private final class Storage: Sendable {
-        let value: Mutex<State>
-        init(_ state: State) { value = Mutex(state) }
+    private final class Responses: Sendable {
+        let value: Mutex<[String: MockResponse]>
+        init(_ responses: [String: MockResponse]) { value = Mutex(responses) }
     }
 
     let serverURL: String
-    let session: URLSession
-    private let host: String
-    private let state: Storage
-    var paths: [String] { state.value.withLock { $0.paths } }
+    let session = MockTransport.session()
+    private let transport: MockTransport
+    private let responses: Responses
+    var paths: [String] { transport.requests.compactMap(\.url?.path) }
 
     init(catalog: ChannelCatalog, beforeResponse: @escaping @Sendable (URLRequest) throws -> Void = { _ in }) throws {
-        host = "\(UUID().uuidString.lowercased()).widget.test"
-        serverURL = "http://\(host)"
-        let state = Storage(State(responses: [
-            "/api/v1/channels": .init(status: 200, data: try JSONEncoder().encode(catalog)),
-        ]))
-        self.state = state
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [WidgetHTTPProtocol.self]
-        session = URLSession(configuration: configuration)
-        WidgetHTTPProtocol.handlers.withLock { handlers in
-            handlers[host] = { request in
-                try beforeResponse(request)
-                let url = try #require(request.url)
-                #expect(request.httpMethod == "GET")
-                return state.value.withLock {
-                    $0.paths.append(url.path)
-                    guard let response = $0.responses[url.path] else {
-                        Issue.record("Unexpected widget request: \(url.path)")
-                        return Response(status: 404, data: Data())
-                    }
-                    return response
-                }
+        let responses = Responses(["/api/v1/channels": try .json(catalog)])
+        self.responses = responses
+        transport = MockTransport { request, _ in
+            try beforeResponse(request)
+            #expect(request.httpMethod == "GET")
+            let path = request.url?.path ?? ""
+            guard let response = responses.value.withLock({ $0[path] }) else {
+                Issue.record("Unexpected widget request: \(path)")
+                return MockResponse(status: 404)
             }
+            return response
         }
-    }
-
-    deinit {
-        session.invalidateAndCancel()
-        WidgetHTTPProtocol.handlers.withLock { $0[host] = nil }
+        serverURL = transport.address()
     }
 
     func replaceCatalog(_ catalog: ChannelCatalog) throws {
-        let data = try JSONEncoder().encode(catalog)
-        state.value.withLock { $0.responses["/api/v1/channels"] = .init(status: 200, data: data) }
+        let response = try MockResponse.json(catalog)
+        responses.value.withLock { $0["/api/v1/channels"] = response }
     }
 
     func fail(_ path: String) {
-        state.value.withLock { $0.responses[path] = .init(status: 503, data: Data()) }
+        responses.value.withLock { $0[path] = MockResponse(status: 503) }
     }
-}
-
-private final class WidgetHTTPProtocol: URLProtocol, @unchecked Sendable {
-    typealias Handler = @Sendable (URLRequest) throws -> WidgetHTTPFixture.Response
-    static let handlers = Mutex<[String: Handler]>([:])
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        do {
-            let url = try #require(request.url)
-            let handler = try #require(Self.handlers.withLock { $0[url.host ?? ""] })
-            let result = try handler(request)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: result.status, httpVersion: nil,
-                headerFields: ["Content-Type": "application/json"]))
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: result.data)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch { client?.urlProtocol(self, didFailWithError: error) }
-    }
-    override func stopLoading() {}
 }

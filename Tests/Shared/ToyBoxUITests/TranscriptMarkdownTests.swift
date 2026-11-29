@@ -9,6 +9,7 @@ import AppKit
 #else
 import UIKit
 #endif
+import ToyBoxTesting
 
 @Suite("Shared transcript rendering inputs")
 struct TranscriptMarkdownTests {

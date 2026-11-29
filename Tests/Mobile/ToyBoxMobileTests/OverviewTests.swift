@@ -8,6 +8,7 @@ import UIKit
 @testable import ToyBoxClient
 @testable import ToyBoxMobile
 @testable import ToyBoxMobileIntegrations
+import ToyBoxTesting
 
 @Suite("Mobile Overview")
 @MainActor
@@ -183,7 +184,7 @@ struct OverviewTests {
         let description: String
 
         init(_ image: CGImage, size: DynamicTypeSize) throws {
-            let pixels = try OverviewTests.rgba(image)
+            let pixels = try rgba(image)
             var text = Set<Int>(), cue = Set<Int>(), opaque = 0
             for y in 0..<image.height {
                 for x in 0..<image.width {
@@ -564,7 +565,8 @@ struct OverviewTests {
                 .max { $0.convert($0.bounds, to: window).maxX < $1.convert($1.bounds, to: window).maxX }
         }
         func expectToolbarClose(sourceLocation: SourceLocation = #_sourceLocation) async throws {
-            try await waitUntil("the bar shows Close Overview", in: host.view, sourceLocation: sourceLocation) {
+            try await waitUntil("the bar shows Close Overview", in: host.view,
+                                fileID: sourceLocation.fileID, line: sourceLocation.line) {
                 close() != nil && trailingBarControl() != nil
             }
             let control = try #require(trailingBarControl())
@@ -977,10 +979,8 @@ struct OverviewTests {
     }
 
     @Test func workingFilterKeepsWorkingAgentsAndExplainsWhenNoneAre() async throws {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [FollowUnreachableProtocol.self]
-        let api = try ChannelAPI(serverURL: "https://working-filter.invalid",
-                                 session: URLSession(configuration: configuration))
+        // No transport answers this server, so every request fails.
+        let api = try ChannelAPI(serverURL: "https://working-filter.invalid", session: MockTransport.session())
         let store = ChannelStore(id: "channel", api: api,
                                  reconnectPolicy: .init(initialDelay: 60, maximumDelay: 60, grace: 3), sleep: { _ in })
         defer { store.disconnect() }
@@ -1059,7 +1059,7 @@ struct OverviewTests {
             .environment(\.colorScheme, scheme),
             scale: 1, width: 220)
         #expect(cgImage.height < 44)
-        let pixels = try Self.rgba(cgImage)
+        let pixels = try rgba(cgImage)
         var inkRows: [Int] = []
         var tintedPixels = 0
         let background = scheme == .dark ? 0 : 255
@@ -1284,7 +1284,7 @@ struct OverviewTests {
         let image = try #require(UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { context in
             window.layer.render(in: context.cgContext)
         }.cgImage)
-        let pixels = try Self.rgba(image)
+        let pixels = try rgba(image)
         for (path, shouldBeVisible) in visible.map({ ($0, true) }) + hidden.map({ ($0, false) }) {
             let frame = try #require(list.layoutAttributesForItem(at: path)).frame
             let bottom = list.convert(frame, to: window).maxY
@@ -1302,30 +1302,10 @@ struct OverviewTests {
         }
     }
 
-    /// Draws into the test's own bitmap before returning. `uiImage` returns an image-provider CGImage
-    /// that rasterizes through an IOSurface when first drawn, the path both CI pixel failures read
-    /// (t465 and t510).
-    private func render(_ content: some View, scale: CGFloat, width: CGFloat? = nil) throws -> CGImage {
-        let renderer = ImageRenderer(content: content)
-        renderer.proposedSize = ProposedViewSize(width: width, height: nil)
-        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        var image: CGImage?
-        renderer.render(rasterizationScale: scale) { size, draw in
-            guard let context = CGContext(
-                data: nil, width: Int((size.width * scale).rounded(.up)),
-                height: Int((size.height * scale).rounded(.up)), bitsPerComponent: 8, bytesPerRow: 0,
-                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-            context.scaleBy(x: scale, y: scale)
-            draw(context)
-            image = context.makeImage()
-        }
-        return try #require(image)
-    }
-
     /// The first primary-ink pixel column after a row label's symbol and a gap of at least 6 points:
     /// where its title begins. Secondary schedule, date and chevron ink stay lighter than this.
     private func titleStart(_ image: CGImage) throws -> Int {
-        let pixels = try Self.rgba(image)
+        let pixels = try rgba(image)
         let ink = (0..<image.width).map { x in
             (0..<image.height).contains { y in
                 let offset = (y * image.width + x) * 4
@@ -1343,20 +1323,6 @@ struct OverviewTests {
             } else { gap += 1 }
         }
         return try #require(title)
-    }
-
-    nonisolated private static func rgba(_ image: CGImage) throws -> [UInt8] {
-        let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        try pixels.withUnsafeMutableBytes { bytes in
-            let context = try #require(CGContext(
-                data: bytes.baseAddress, width: image.width, height: image.height,
-                bitsPerComponent: 8, bytesPerRow: image.width * 4,
-                space: colorSpace, bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
-                    | CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(image.width), height: CGFloat(image.height)))
-        }
-        return pixels
     }
 
     private func artifact(_ path: String) -> ChannelArtifact {
@@ -1560,10 +1526,8 @@ struct ChannelFollowTests {
     @Test func anUnreachableChannelExplainsWhyFollowIsOff() async throws {
         let fixture = try FollowFixture()
         defer { fixture.close() }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [FollowUnreachableProtocol.self]
-        let api = try ChannelAPI(serverURL: "https://\(fixture.suite).invalid",
-                                 session: URLSession(configuration: configuration))
+        // No transport answers this server, so every request fails.
+        let api = try ChannelAPI(serverURL: "https://\(fixture.suite).invalid", session: MockTransport.session())
         let unreachable = ChannelStore(id: "channel", api: api,
                                        reconnectPolicy: .init(initialDelay: 60, maximumDelay: 60, grace: 3), sleep: { _ in })
         defer { unreachable.disconnect() }
@@ -1725,17 +1689,6 @@ struct ChannelFollowTests {
         #expect(activity.endings.isEmpty)
         #expect(activity.attributes.startedAt == fixture.originalDate)
     }
-}
-
-private final class FollowUnreachableProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-    }
-
-    override func stopLoading() {}
 }
 
 @MainActor @Observable

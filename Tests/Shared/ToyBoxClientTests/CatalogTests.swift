@@ -4,6 +4,7 @@ import Observation
 import Synchronization
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 @Suite(.timeLimit(.minutes(1)))
 struct CatalogTests {

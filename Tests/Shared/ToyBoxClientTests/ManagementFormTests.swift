@@ -2,6 +2,7 @@ import ToyBoxKit
 import Foundation
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 struct ManagementFormTests {
     private let model = ModelConfiguration(provider: "test", name: "test")

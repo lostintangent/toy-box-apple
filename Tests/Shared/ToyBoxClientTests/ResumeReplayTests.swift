@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 /// Reopening a channel that moved far ahead replays everything it missed before `resumed`. The
 /// store holds that replay and publishes it with `resumed`, so views catch up in one change.

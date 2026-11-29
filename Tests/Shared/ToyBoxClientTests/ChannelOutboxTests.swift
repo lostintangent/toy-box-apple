@@ -5,6 +5,7 @@ import Synchronization
 import Testing
 import UniformTypeIdentifiers
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 /// A clock the test moves. Each sleep waits until `advance` passes its deadline.
 @MainActor @Observable

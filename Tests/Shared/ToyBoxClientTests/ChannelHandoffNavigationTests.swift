@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 @Suite("Channel Handoff navigation", .timeLimit(.minutes(1)))
 @MainActor

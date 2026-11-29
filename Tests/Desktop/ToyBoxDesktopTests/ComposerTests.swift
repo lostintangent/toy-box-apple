@@ -9,6 +9,7 @@ import ToyBoxUI
 import Synchronization
 import Testing
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 @MainActor @Suite(.timeLimit(.minutes(1)))
 struct ComposerTests {

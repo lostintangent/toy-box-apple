@@ -6,6 +6,7 @@ import Synchronization
 import Testing
 import UniformTypeIdentifiers
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 struct ChannelAttachmentTests {
     @Test func thumbnailsFitTheirBoundsWithoutCroppingOrUpscaling() {

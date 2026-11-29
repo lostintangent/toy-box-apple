@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import ToyBoxUI
 import WebKit
+import ToyBoxTesting
 
 #if os(iOS)
 private let runsExternalLinkCheck =

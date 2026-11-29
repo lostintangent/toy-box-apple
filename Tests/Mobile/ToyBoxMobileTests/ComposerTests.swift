@@ -9,6 +9,7 @@ import ToyBoxUI
 import UIKit
 import UniformTypeIdentifiers
 @testable import ToyBoxMobile
+import ToyBoxTesting
 
 @MainActor @Suite(.timeLimit(.minutes(1)))
 struct ComposerTests {
@@ -268,7 +269,7 @@ struct ComposerTests {
             .foregroundStyle(Color.primary)
             .environment(\.colorScheme, scheme)
             .dynamicTypeSize(.large))
-        let pixels = try renderedPixels(image)
+        let pixels = try rgba(image)
         let strongest = try #require(stride(from: 0, to: pixels.count, by: 4).max {
             pixels[$0 + 3] < pixels[$1 + 3]
         })
@@ -290,7 +291,7 @@ struct ComposerTests {
             .environment(\.colorScheme, scheme)
             .dynamicTypeSize(size), width: 260)
         #expect(image.height >= 44)
-        let pixels = try renderedPixels(image)
+        let pixels = try rgba(image)
         let center = image.width / 2
         let filledRows = (0..<image.height).filter { pixels[($0 * image.width + center) * 4 + 3] > 0 }
         let nontransparentPixels = stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] > 0 }.count
@@ -314,7 +315,7 @@ struct ComposerTests {
             .frame(width: 340, alignment: .leading).dynamicTypeSize(size), width: 340)
         #expect(actual.width == expected.width)
         #expect(actual.height == expected.height)
-        #expect(try renderedPixels(actual) == renderedPixels(expected))
+        #expect(try rgba(actual) == rgba(expected))
     }
 
     @Test func iconOnlyContextStaysOneRowHighAtLargestText() throws {
@@ -389,40 +390,6 @@ struct ComposerTests {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    /// Draws at 1x into the test's own bitmap before returning. `uiImage` leaves the pixels to an
-    /// image provider that rasterizes later, which once returned a correctly sized blank image on CI.
-    private func render<Content: View>(_ content: Content, width: CGFloat? = nil) throws -> CGImage {
-        let renderer = ImageRenderer(content: content)
-        renderer.proposedSize = .init(width: width, height: nil)
-        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        var image: CGImage?
-        renderer.render { size, draw in
-            guard let context = CGContext(
-                data: nil, width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up)),
-                bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-            draw(context)
-            image = context.makeImage()
-        }
-        return try #require(image)
-    }
-
-    private func renderedPixels(_ image: CGImage) throws -> [UInt8] {
-        let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        try pixels.withUnsafeMutableBytes { bytes in
-            let context = try #require(CGContext(
-                data: bytes.baseAddress, width: image.width, height: image.height,
-                bitsPerComponent: 8, bytesPerRow: image.width * 4,
-                space: colorSpace,
-                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
-                    | CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(image, in: CGRect(
-                x: 0, y: 0, width: CGFloat(image.width), height: CGFloat(image.height)))
-        }
-        return pixels
-    }
-
     @Test(arguments: [UserInterfaceSizeClass.compact, .regular], [CGFloat(390), 466, 951, 1194])
     func composerUsesTheWholeProposedLaneWithoutChangingItsEdgeInsets(
         sizeClass: UserInterfaceSizeClass, width: CGFloat
@@ -461,11 +428,10 @@ struct ComposerTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let app = AppModel(arguments: ["--server", "https://composer-reconnecting.invalid"],
                            environment: [:], defaults: defaults)
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [ComposerUnreachableProtocol.self]
+        // No transport answers this server, so every request fails.
         let store = ChannelStore(
             id: "test", api: try ChannelAPI(serverURL: "https://composer-reconnecting.invalid",
-                                            session: URLSession(configuration: configuration)),
+                                            session: MockTransport.session()),
             reconnectPolicy: .init(initialDelay: 60, maximumDelay: 60, grace: 3), sleep: { _ in })
         defer { store.disconnect() }
         let (session, target) = try dictatingSession(MobileTestRecognizer(), store: store)
@@ -1149,15 +1115,4 @@ private struct KeyboardValueHarness<Composer: View, Find: View>: View {
         }
         .environment(\.softwareKeyboardIsVisible, screen.keyboardIsVisible)
     }
-}
-
-private final class ComposerUnreachableProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-    }
-
-    override func stopLoading() {}
 }

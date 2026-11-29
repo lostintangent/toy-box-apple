@@ -9,8 +9,8 @@ import UIKit
 struct SidebarAttentionTests {
     @Test(arguments: [ColorScheme.light, .dark], [false, true])
     func unreadAddsOnlyATrailingSevenPointDot(scheme: ColorScheme, selected: Bool) throws {
-        let plain = try render(attention: nil, scheme: scheme, selected: selected)
-        let unread = try render(attention: .unread, scheme: scheme, selected: selected)
+        let plain = try rendered(attention: nil, scheme: scheme, selected: selected)
+        let unread = try rendered(attention: .unread, scheme: scheme, selected: selected)
         #expect(unread.width == plain.width && unread.height == plain.height)
         let before = plain.pixels
         let after = unread.pixels
@@ -42,8 +42,8 @@ struct SidebarAttentionTests {
 
     @Test(arguments: [Channel.Attention.waiting, .finished], [ColorScheme.light, .dark])
     func otherAttentionStatesDrawOnlyTheirTrailingSymbol(attention: Channel.Attention, scheme: ColorScheme) throws {
-        let plain = try render(attention: nil, scheme: scheme, selected: false)
-        let marked = try render(attention: attention, scheme: scheme, selected: false)
+        let plain = try rendered(attention: nil, scheme: scheme, selected: false)
+        let marked = try rendered(attention: attention, scheme: scheme, selected: false)
         #expect(marked.width == plain.width && marked.height == plain.height)
         let before = plain.pixels
         let after = marked.pixels
@@ -92,35 +92,17 @@ struct SidebarAttentionTests {
             now: Date(timeIntervalSince1970: 1_793_016_000))
     }
 
-    private func render(attention: Channel.Attention?, scheme: ColorScheme, selected: Bool) throws
+    private func rendered(attention: Channel.Attention?, scheme: ColorScheme, selected: Bool) throws
         -> (width: Int, height: Int, pixels: [UInt8]) {
-        let renderer = ImageRenderer(content: row(attention: attention)
+        let image = try render(row(attention: attention)
             .frame(width: 360)
             .background(selected ? Color.blue : (scheme == .dark ? Color.black : Color.white))
             .environment(\.colorScheme, scheme)
             .environment(\.backgroundProminence, selected ? .increased : .standard)
-            .dynamicTypeSize(.large))
-        renderer.scale = 3
-        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        var image: (width: Int, height: Int, pixels: [UInt8])?
-        renderer.render(rasterizationScale: 3) { size, draw in
-            let width = Int((size.width * 3).rounded(.up))
-            let height = Int((size.height * 3).rounded(.up))
-            var pixels = [UInt8](repeating: 0, count: width * height * 4)
-            pixels.withUnsafeMutableBytes { bytes in
-                guard let context = CGContext(
-                    data: bytes.baseAddress, width: width, height: height,
-                    bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
-                    bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
-                        | CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-                context.scaleBy(x: 3, y: 3)
-                draw(context)
-            }
-            image = (width, height, pixels)
-        }
-        let result = try #require(image)
-        let opaque = stride(from: 3, to: result.pixels.count, by: 4).allSatisfy { result.pixels[$0] == 255 }
+            .dynamicTypeSize(.large), scale: 3)
+        let pixels = try rgba(image)
+        let opaque = stride(from: 3, to: pixels.count, by: 4).allSatisfy { pixels[$0] == 255 }
         try #require(opaque, "Incomplete render: an opaque row background left transparent pixels.")
-        return result
+        return (image.width, image.height, pixels)
     }
 }

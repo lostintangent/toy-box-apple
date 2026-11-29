@@ -2,6 +2,7 @@ import ToyBoxKit
 import Foundation
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 /// Real stores on a mock server whose streams stay open until a store disconnects.
 @Suite("Channel connections", .timeLimit(.minutes(1)))

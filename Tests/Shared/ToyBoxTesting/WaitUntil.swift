@@ -1,23 +1,20 @@
 import Observation
-import Testing
 #if canImport(AppKit)
 import AppKit
-typealias HostedView = NSView
+package typealias HostedView = NSView
 #else
 import UIKit
-typealias HostedView = UIView
+package typealias HostedView = UIView
 #endif
 
 /// Waits until the condition holds. It checks again whenever observable state the condition read
 /// changes, and on every frame for a fact with no signal, like a hosted view's layout or a native
 /// control's state. Each check first lays out the view, and on the Mac draws its window. The deadline
 /// allows for a full run on a busy machine, so only a failure ever reaches it.
-///
-/// Each test target that hosts views has this same file. Keep the copies identical.
 @MainActor
-func waitUntil(_ description: @autoclosure () -> String = "the expected state", in view: HostedView? = nil,
-               sourceLocation: SourceLocation = #_sourceLocation,
-               _ condition: () throws -> Bool) async throws {
+package func waitUntil(_ description: @autoclosure () -> String = "the expected state", in view: HostedView? = nil,
+                       fileID: String = #fileID, line: Int = #line,
+                       _ condition: () throws -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(60)
     let (checks, check) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     let frames = Task {
@@ -41,9 +38,16 @@ func waitUntil(_ description: @autoclosure () -> String = "the expected state", 
         var result: Result<Bool, any Error> = .success(false)
         withObservationTracking { result = Result { try condition() } } onChange: { check.yield() }
         if try result.get() { return }
-        try #require(ContinuousClock.now < deadline, "Timed out waiting until \(description())",
-                     sourceLocation: sourceLocation)
+        guard ContinuousClock.now < deadline else {
+            throw WaitTimeout(description: "Timed out waiting until \(description()) at \(fileID):\(line)")
+        }
         try Task.checkCancellation()
         _ = await next.next()
     }
+}
+
+/// What `waitUntil` throws when its condition never holds, naming the wait and where it was called,
+/// since Swift Testing reports a thrown error at the test rather than at the wait.
+package struct WaitTimeout: Error, CustomStringConvertible {
+    package let description: String
 }

@@ -4,6 +4,7 @@ import Observation
 import Synchronization
 import Testing
 @testable import ToyBoxClient
+import ToyBoxTesting
 
 @MainActor
 @Suite("Server update", .timeLimit(.minutes(1)))

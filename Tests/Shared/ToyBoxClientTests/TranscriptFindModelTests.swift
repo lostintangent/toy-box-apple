@@ -2,6 +2,7 @@ import ToyBoxClient
 import ToyBoxKit
 import Foundation
 import Testing
+import ToyBoxTesting
 
 @MainActor
 @Suite("Channel message Find model")
@@ -282,12 +283,5 @@ struct TranscriptFindModelTests {
             Range(NSRange(location: $0.lowerBound, length: $0.count), in: text).map { String(text[$0]) }
         } == ["Caf\u{00e9}", "CAFE", "Cafe\u{0301}", "caf\u{00e9}"])
         #expect(TranscriptFindPattern(" \n ").ranges(in: text).isEmpty)
-    }
-}
-
-private extension ChannelAgent {
-    static func lead(id: String) -> ChannelAgent {
-        .lead(id: id, profile: .init(name: "Lead", role: "Test channel coordinator.",
-                                   avatar: .init(mark: "M4 12H20", color: "#123456")))
     }
 }

@@ -6,6 +6,7 @@ import Intents
 import Synchronization
 import Testing
 @testable import ToyBoxMobileIntegrations
+import ToyBoxTesting
 import UniformTypeIdentifiers
 
 @MainActor
@@ -175,7 +176,7 @@ struct MobileShareTests {
     // MARK: Session
 
     @Test func aSendMakesOneAttemptThroughTheOutboxAndRemembersTheChannel() async throws {
-        let fixture = try ShareHTTPFixture()
+        let fixture = ShareHTTPFixture()
         let donor = FakeDonor()
         let (session, outbox, directory) = try await Self.session(fixture, donor: donor)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -195,7 +196,7 @@ struct MobileShareTests {
     }
 
     @Test func aSuggestionOpensItsChannelOnlyWhileTheServerStillListsIt() async throws {
-        let fixture = try ShareHTTPFixture()
+        let fixture = ShareHTTPFixture()
         let directory = Self.directory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let history = try MobileShareHistory(directory: directory, donor: FakeDonor().donor)
@@ -221,8 +222,8 @@ struct MobileShareTests {
     }
 
     @Test func withSeveralServersEachChannelIsOfferedAndSentOnItsOwnServer() async throws {
-        let first = try ShareHTTPFixture()
-        let second = try ShareHTTPFixture()
+        let first = ShareHTTPFixture()
+        let second = ShareHTTPFixture()
         let donor = FakeDonor()
         let (history, directory) = try Self.history(donor)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -339,96 +340,38 @@ private final class FakeDonor {
 /// One fake server per test: the catalog lists Studio and Design, and it accepts every message.
 private final class ShareHTTPFixture: Sendable {
     struct Post: Sendable { var channel: String; var id: String; var content: String }
-    private struct State { var posts: [Post] = [] }
-    private final class Storage: Sendable {
-        let value: Mutex<State>
-        init(_ state: State) { value = Mutex(state) }
-    }
+    private final class Posts: Sendable { let value = Mutex<[Post]>([]) }
     private struct PostBody: Decodable { var id: String; var content: String }
 
     let serverURL: String
-    let session: URLSession
-    private let host: String
-    private let state: Storage
-    var posts: [Post] { state.value.withLock { $0.posts } }
+    let session = MockTransport.session()
+    private let posted: Posts
+    var posts: [Post] { posted.value.withLock { $0 } }
 
-    init() throws {
-        host = "\(UUID().uuidString.lowercased()).share.test"
-        serverURL = "http://\(host)"
-        let catalog = try JSONEncoder().encode(ChannelCatalog(
+    init() {
+        let catalog = ChannelCatalog(
             lead: .init(name: "Server Lead", role: "Coordinates", avatar: .init(mark: "M4 12L12 4L20 12", color: "#327785")),
             channels: [.init(id: "studio", name: "Studio", model: .init(provider: "copilot", name: "model"),
                              updatedAt: "2026-10-31T05:00:00Z"),
                        .init(id: "design", name: "Design", model: .init(provider: "copilot", name: "model"),
                              updatedAt: "2026-10-31T05:00:00Z")],
             members: [.init(id: "builder", name: "Builder", channelId: "studio", role: "Builds",
-                            avatar: .init(mark: "M4 4L20 20", color: "#ff8800"))]))
-        let state = Storage(State())
-        self.state = state
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [ShareHTTPProtocol.self]
-        session = URLSession(configuration: configuration)
-        ShareHTTPProtocol.handlers.withLock { handlers in
-            handlers[host] = { request in
-                let url = try #require(request.url)
-                if request.httpMethod == "GET", url.path == "/api/v1/channels" {
-                    return .success((200, catalog))
-                }
-                let parts = url.pathComponents
-                guard request.httpMethod == "POST", parts.count == 6, parts.last == "messages" else {
-                    Issue.record("Unexpected share request: \(request.httpMethod ?? "") \(url.path)")
-                    return .success((500, Data()))
-                }
-                let body = try JSONDecoder().decode(PostBody.self, from: try #require(ShareHTTPProtocol.body(of: request)))
-                state.value.withLock { $0.posts.append(Post(channel: parts[4], id: body.id, content: body.content)) }
-                let message = ChannelMessage(id: body.id, sequence: 16, timestamp: "2026-10-31T05:00:00Z",
-                                             sender: .user, content: .text(body.content))
-                return .success((201, try JSONEncoder().encode(message)))
-            }
-        }
-    }
-
-    deinit {
-        session.invalidateAndCancel()
-        ShareHTTPProtocol.handlers.withLock { $0[host] = nil }
-    }
-}
-
-private final class ShareHTTPProtocol: URLProtocol, @unchecked Sendable {
-    typealias Handler = @Sendable (URLRequest) throws -> Result<(Int, Data), URLError>
-    static let handlers = Mutex<[String: Handler]>([:])
-
-    static func body(of request: URLRequest) -> Data? {
-        if let body = request.httpBody { return body }
-        guard let stream = request.httpBodyStream else { return nil }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 16_384)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            guard count > 0 else { break }
-            data.append(buffer, count: count)
-        }
-        return data
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        do {
+                            avatar: .init(mark: "M4 4L20 20", color: "#ff8800"))])
+        let posted = Posts()
+        self.posted = posted
+        serverURL = MockTransport { request, _ in
             let url = try #require(request.url)
-            let handler = try #require(Self.handlers.withLock { $0[url.host ?? ""] })
-            switch try handler(request) {
-            case .success(let (status, data)):
-                let response = try #require(HTTPURLResponse(
-                    url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]))
-                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-                client?.urlProtocol(self, didLoad: data)
-                client?.urlProtocolDidFinishLoading(self)
-            case .failure(let error): client?.urlProtocol(self, didFailWithError: error)
+            if request.httpMethod == "GET", url.path == "/api/v1/channels" { return try .json(catalog) }
+            let parts = url.pathComponents
+            guard request.httpMethod == "POST", parts.count == 6, parts.last == "messages" else {
+                Issue.record("Unexpected share request: \(request.httpMethod ?? "") \(url.path)")
+                return MockResponse(status: 500)
             }
-        } catch { client?.urlProtocol(self, didFailWithError: error) }
+            let body = try JSONDecoder().decode(PostBody.self, from: requestBody(request))
+            posted.value.withLock { $0.append(Post(channel: parts[4], id: body.id, content: body.content)) }
+            let message = ChannelMessage(id: body.id, sequence: 16, timestamp: "2026-10-31T05:00:00Z",
+                                         sender: .user, content: .text(body.content))
+            return try .json(message, status: 201)
+        }.address()
     }
-    override func stopLoading() {}
 }

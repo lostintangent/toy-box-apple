@@ -7,6 +7,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 /// Setting an intent's `@AppDependency` registers it in the shared manager, so every intent sees the
 /// context set last. These tests run one at a time, and each installs its own.

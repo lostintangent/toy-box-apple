@@ -11,6 +11,7 @@ import Testing
 import UniformTypeIdentifiers
 import VisionKit
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 private let transcriptTimingTestsEnabled = ProcessInfo.processInfo.environment["TOY_BOX_TEST_TRANSCRIPT_TIMING"] == "1"
 
@@ -2759,7 +2760,7 @@ private final class TranscriptHarness {
         let capture = TranscriptLayoutCapture()
         if warm {
             store.connect()
-            try await ToyBoxDesktopTests.waitUntil("the store to load and connect") { store.isLoaded && store.phase.isConnected }
+            try await ToyBoxTesting.waitUntil("the store to load and connect") { store.isLoaded && store.phase.isConnected }
         }
         let makeView = {
             let view = NSHostingView(rootView: ConversationTranscript(store: store, find: find,
@@ -2928,11 +2929,11 @@ private final class TranscriptHarness {
 
     /// Waits up to a deadline rather than a count of cycles, since a starved runner stretches each cycle.
     func waitUntil(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
-        try await ToyBoxDesktopTests.waitUntil(
+        try await ToyBoxTesting.waitUntil(
             "the transcript's expected state. Landed: \(capture.hasLanded), gap: \(bottomGap), "
                 + "clip: \(scrollView.contentView.bounds), "
                 + "document: \(String(describing: scrollView.documentView?.bounds))",
-            in: window.contentView, sourceLocation: sourceLocation, condition)
+            in: window.contentView, fileID: sourceLocation.fileID, line: sourceLocation.line, condition)
     }
 
     func frame() async throws {
@@ -3232,7 +3233,7 @@ private final class HoveredMessage {
 
     /// Waits on the result rather than a fixed delay, which a starved test runner can outlast.
     func waitUntil(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
-        try await ToyBoxDesktopTests.waitUntil(in: host, sourceLocation: sourceLocation, condition)
+        try await ToyBoxTesting.waitUntil(in: host, fileID: sourceLocation.fileID, line: sourceLocation.line, condition)
     }
 
     func settled() async throws {

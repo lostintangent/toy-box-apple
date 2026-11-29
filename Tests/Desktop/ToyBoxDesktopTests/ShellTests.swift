@@ -12,6 +12,7 @@ import Testing
 import UniformTypeIdentifiers
 import UserNotifications
 @testable import ToyBoxDesktop
+import ToyBoxTesting
 
 @Suite("Quick Send host and shortcut")
 @MainActor
