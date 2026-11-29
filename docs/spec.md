@@ -1895,7 +1895,12 @@ change's exact place, may take one more move, decided from the row's first real 
 then the intent is finished. A Mac live resize drag is one gesture, and every clip write the app
 makes during it counts. A retry, an acknowledgment or a new measurement never moves the reader
 again, and nothing corrects a placement: no asking again until geometry agrees, no retries, no
-timers and no waiting for layout to go quiet. A write never assumes it applied. The reader's
+timers and no waiting for layout to go quiet. A layout change is one pass, however many rows
+measure in it, so a rule that places again on layout changes writes once per pass, never once per
+row. The one check at rest is for a screen that shows nothing to read: when scrolling stops with no
+row in view, or with empty space below the last row, the conversation places its target once by
+its ID, which builds it. The target is the landing's or reveal's row, the reader's row, or the end.
+Coming to rest on a screen that shows rows correctly never moves anything. A write never assumes it applied. The reader's
 own touch wins. A scroll or a chosen target takes control at once, and nothing automatic, like a
 late landing or a delayed momentum report, pulls them back.
 
@@ -1907,7 +1912,9 @@ reopened channel therefore lands on the fresh unread boundary rather than its ca
 reader may have read elsewhere since. A request link opens at the request. While it waits for the
 connection, the app makes no scroll write at all: the cached messages stay readable wherever the
 scroll view's initial anchor put them, and nothing puts them back there. If the reader scrolls or
-chooses a target while waiting, that wins and the landing doesn't happen. Landing may hide the rows only until the first layout pass puts its
+chooses a target while waiting, that wins and the landing doesn't happen. The landing writes only
+once a layout pass has rows, never against the empty first one, and it isn't reader paging, so
+it loads no older page before its own row has a frame. Landing may hide the rows only until the first layout pass puts its
 target in place, never until layout goes quiet, and once connected the content appears without a
 tap, resize or screenshot. From then on the end is followed, or the reader's place held, like any
 other time. A landing the end stopped short of its row is at the end, so a message arriving below
