@@ -67,7 +67,6 @@ struct SVGAttachmentTests {
         let thumbnail = try await TranscriptThumbnails.load(for: attachment, api: api, scale: 2).image
         #expect(CGSize(width: thumbnail.width, height: thumbnail.height) == CGSize(width: 480, height: 240))
         #expect(ChannelImageDecoder.pixelSize(for: attachment, api: api) == CGSize(width: 800, height: 400))
-        #expect(ChannelImageDecoder.pixelSize(for: attachment, api: api) == CGSize(width: 800, height: 400))
     }
 
     @MainActor @Test(arguments: [CGSize(width: 1200, height: 720), CGSize(width: 64, height: 32)])
