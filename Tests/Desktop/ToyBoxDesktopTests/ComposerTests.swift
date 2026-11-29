@@ -479,7 +479,7 @@ struct ComposerTests {
             ChannelMessage(id: "message-\(sequence)", sequence: sequence, timestamp: "2026-10-24T00:0\(sequence):00Z",
                            sender: .user, content: .text("Message \(sequence)"))
         }
-        _ = try store.apply(.init(type: "snapshot", state: .init(revision: 1, channel: channel, lead: .lead(id: "lead"),
+        _ = try store.apply(.snapshot(.init(revision: 1, channel: channel, lead: .lead(id: "lead"),
                                                                  messages: messages, bookmarks: [1, 2, 3])))
         let revealed = Mutex<[Int]>([])
         let host = NSHostingView(rootView: ComposerBookmarksPopover(store: store) { sequence in

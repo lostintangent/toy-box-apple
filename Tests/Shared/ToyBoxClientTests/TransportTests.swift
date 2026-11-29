@@ -81,12 +81,14 @@ struct TransportTests {
         #expect(mock.requests[4].url?.path == "/api/v1/channels/test/routines/daily/run")
     }
 
-    @Test func malformedKnownEventFailsInsteadOfGoingLive() async throws {
+    @Test(arguments: [#"{"type":"snapshot"}"#, #"{"type":"bookmarks","revision":2}"#,
+                      #"{"type":"read","seenThrough":3}"#])
+    func malformedKnownEventFailsInsteadOfGoingLive(_ event: String) async throws {
         let mock = MockTransport { _, _ in
-            MockResponse(contentType: "text/event-stream", body: Data("data: {\"type\":\"snapshot\"}\n\n".utf8))
+            MockResponse(contentType: "text/event-stream", body: Data("data: \(event)\n\n".utf8))
         }
         let api = try mock.api()
-        await #expect(throws: ChannelAPIError.invalidEvent("snapshot")) {
+        await #expect(throws: DecodingError.self) {
             for try await _ in api.subscribe(channelId: "test") {}
         }
     }
@@ -107,10 +109,9 @@ struct TransportTests {
     @Test(arguments: [false, true])
     @MainActor func storeReconnectsFromAppliedRevisionZero(holdsResumed: Bool) async throws {
         let initial = testState()
-        let resumed = ChannelSubscriptionEvent(type: "resumed")
         let mock = MockTransport { _, count in
-            if count == 1 { return try .stream([.init(type: "snapshot", state: initial)], keepOpen: false) }
-            return try .stream(holdsResumed ? [] : [resumed])
+            if count == 1 { return try .stream([.snapshot(initial)], keepOpen: false) }
+            return try .stream(holdsResumed ? [] : [.resumed])
         }
         let store = ChannelStore(id: "test", api: try mock.api(),
                                  reconnectPolicy: .init(initialDelay: 0.01))
@@ -120,7 +121,7 @@ struct TransportTests {
             try await eventually(observing: mock) { mock.requests.count == 2 && mock.pendingResponseCount == 1 }
             #expect(store.state?.revision == 0)
             #expect(!store.phase.isConnected)
-            #expect(mock.sendPendingBody(try MockResponse.stream([resumed]).body) == 1)
+            #expect(mock.sendPendingBody(try MockResponse.stream([.resumed]).body) == 1)
         }
         try await eventually(observing: mock) { mock.requests.count == 2 && store.phase.isConnected }
         #expect(mock.requests[0].url?.query == nil)
@@ -156,7 +157,7 @@ struct TransportTests {
 
     @Test @MainActor func aRejectedEventClosesItsStreamBeforeReconnecting() async throws {
         let mock = MockTransport { _, _ in
-            try .stream([.init(type: "resumed")])
+            try .stream([.resumed])
         }
         let store = ChannelStore(id: "test", api: try mock.api(),
                                  reconnectPolicy: .init(initialDelay: 600, maximumDelay: 600, grace: 0))
@@ -172,7 +173,7 @@ struct TransportTests {
     @Test @MainActor func deletionIsTerminal() async throws {
         let initial = testState()
         let mock = MockTransport { _, _ in
-            try .stream([.init(type: "snapshot", state: initial), .init(type: "deleted", channelId: "test")])
+            try .stream([.snapshot(initial), .deleted(channelId: "test")])
         }
         let store = ChannelStore(id: "test", api: try mock.api())
         store.connect()
@@ -187,7 +188,7 @@ struct TransportTests {
         let initial = testState(revision: 5, messages: [testMessage(1)])
         let recovered = testState(revision: 100, messages: [testMessage(100)])
         let mock = MockTransport { _, count in
-            try .stream(holdsRecovery && count > 1 ? [] : [.init(type: "snapshot", state: count == 1 ? initial : recovered)],
+            try .stream(holdsRecovery && count > 1 ? [] : [.snapshot(count == 1 ? initial : recovered)],
                         keepOpen: count > 1)
         }
         let store = ChannelStore(id: "test", api: try mock.api(),
@@ -199,7 +200,7 @@ struct TransportTests {
             #expect(store.state?.revision == 5)
             #expect(store.state?.messages.map(\.sequence) == [1])
             #expect(!store.phase.isConnected)
-            #expect(mock.sendPendingBody(try MockResponse.stream([.init(type: "snapshot", state: recovered)]).body) == 1)
+            #expect(mock.sendPendingBody(try MockResponse.stream([.snapshot(recovered)]).body) == 1)
         }
         try await eventually { store.state?.revision == 100 && store.phase.isConnected }
         #expect(mock.requests[1].url?.query == "after=5")
@@ -209,7 +210,7 @@ struct TransportTests {
     @Test @MainActor func staleStateRemainsVisible() async throws {
         let initial = testState(revision: 5, messages: [testMessage(1)])
         let mock = MockTransport { _, _ in
-            try .stream([.init(type: "snapshot", state: initial)], keepOpen: false)
+            try .stream([.snapshot(initial)], keepOpen: false)
         }
         let store = ChannelStore(id: "test", api: try mock.api(),
                                  reconnectPolicy: .init(initialDelay: 600, maximumDelay: 600, grace: 0))
@@ -222,7 +223,7 @@ struct TransportTests {
 
     @Test @MainActor func releasingStoreCancelsObservation() async throws {
         let initial = testState()
-        let mock = MockTransport { _, _ in try .stream([.init(type: "snapshot", state: initial)]) }
+        let mock = MockTransport { _, _ in try .stream([.snapshot(initial)]) }
         var store: ChannelStore? = ChannelStore(id: "test", api: try mock.api())
         weak let weakStore = store
         store?.connect()
@@ -234,7 +235,7 @@ struct TransportTests {
 
     @Test func aStreamConnectsOnlyFromTheTaskReadingIt() async throws {
         let initial = testState()
-        let mock = MockTransport { _, _ in try .stream([.init(type: "snapshot", state: initial)]) }
+        let mock = MockTransport { _, _ in try .stream([.snapshot(initial)]) }
         let api = try mock.api()
         let unread = api.subscribe(channelId: "test")
         let cancelledFirst = Task {
@@ -245,7 +246,7 @@ struct TransportTests {
         let nothing = try await cancelledFirst.value
         #expect(nothing == nil)
         for try await event in api.subscribe(channelId: "test") {
-            #expect(event.type == "snapshot")
+            #expect(event == .snapshot(initial))
             break
         }
         #expect(mock.requests.count == 1, "Neither the unread stream nor the cancelled reader connects")
@@ -258,7 +259,7 @@ struct TransportTests {
     /// loop was still starting or had connected and reconnected.
     @Test @MainActor func aClosedStoreLeavesItsSessionSafeToInvalidate() async throws {
         let initial = testState()
-        let mock = MockTransport { _, _ in try .stream([.init(type: "snapshot", state: initial)]) }
+        let mock = MockTransport { _, _ in try .stream([.snapshot(initial)]) }
         for round in 0..<100 {
             let api = try mock.api()
             let store = ChannelStore(id: "test", api: api)
@@ -280,7 +281,7 @@ struct TransportTests {
                 return try .json(ChannelHistoryPage(revision: 99,
                                                      messages: [testMessage(99), testMessage(100, text: "Stale")]))
             }
-            return try .stream([.init(type: "snapshot", state: initial)])
+            return try .stream([.snapshot(initial)])
         }
         let store = ChannelStore(id: "test", api: try mock.api())
         store.connect()
@@ -299,7 +300,7 @@ struct TransportTests {
             if request.url?.path.hasSuffix("/messages") == true {
                 return try .json(ChannelHistoryPage(revision: 10, messages: [testMessage(100)]))
             }
-            return try .stream([.init(type: "snapshot", state: initial)])
+            return try .stream([.snapshot(initial)])
         }
         let store = ChannelStore(id: "test", api: try mock.api())
         store.connect()
@@ -319,7 +320,7 @@ struct TransportTests {
                 return try .json(ChannelHistoryPage(revision: 10,
                                                      messages: [testMessage(before - 2), testMessage(before - 1)]))
             }
-            return try .stream([.init(type: "snapshot", state: initial)])
+            return try .stream([.snapshot(initial)])
         }
         let store = ChannelStore(id: "test", api: try mock.api())
         store.connect()
@@ -336,7 +337,7 @@ struct TransportTests {
             if request.url?.path.hasSuffix("/messages") == true {
                 return MockResponse(status: 503, body: Data(#"{"error":"History unavailable."}"#.utf8))
             }
-            return try .stream([.init(type: "snapshot", state: initial)])
+            return try .stream([.snapshot(initial)])
         }
         let store = ChannelStore(id: "test", api: try mock.api())
         store.connect()
@@ -355,10 +356,10 @@ struct TransportTests {
             return page
         }
         let store = ChannelStore(id: "test", api: try mock.api())
-        _ = try store.apply(.init(type: "snapshot", state: testState(revision: 10, messages: [testMessage(100)])))
+        _ = try store.apply(.snapshot(testState(revision: 10, messages: [testMessage(100)])))
         let reveal = Task { await store.loadHistory(through: 5) }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
-        _ = try store.apply(.init(type: "snapshot", state: testState(revision: 11, messages: [testMessage(200)])))
+        _ = try store.apply(.snapshot(testState(revision: 11, messages: [testMessage(200)])))
         #expect(mock.finishPendingResponses() == 1)
         await reveal.value
         #expect(store.state?.messages.map(\.sequence) == [200])
@@ -372,7 +373,7 @@ struct TransportTests {
             return page
         }
         let store = ChannelStore(id: "test", api: try mock.api())
-        _ = try store.apply(.init(type: "snapshot", state: testState(revision: 10, messages: [testMessage(100)])))
+        _ = try store.apply(.snapshot(testState(revision: 10, messages: [testMessage(100)])))
         let paging = Task { await store.loadOlder() }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
         let (started, start) = AsyncStream<Void>.makeStream()
@@ -400,7 +401,7 @@ struct TransportTests {
             return page
         }
         let store = ChannelStore(id: "test", api: try mock.api())
-        _ = try store.apply(.init(type: "snapshot", state: testState(revision: 10, messages: [testMessage(100)])))
+        _ = try store.apply(.snapshot(testState(revision: 10, messages: [testMessage(100)])))
         let reveal = Task { await store.loadHistory(through: 99) }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
         reveal.cancel()
@@ -418,7 +419,7 @@ struct TransportTests {
             if request.httpMethod == "POST" {
                 return MockResponse(body: Data(#"{"seenThrough":2}"#.utf8))
             }
-            return try .stream([.init(type: "snapshot", state: snapshot)])
+            return try .stream([.snapshot(snapshot)])
         }
         let store = ChannelStore(id: "test", api: try mock.api())
         store.connect()
@@ -429,7 +430,7 @@ struct TransportTests {
         #expect(store.unreadAfter == 1)
         await store.markRead(through: 1)
         #expect(mock.requests.filter { $0.httpMethod == "POST" }.count == 1)
-        _ = try store.apply(.init(type: "message", revision: 11, message: testMessage(3)))
+        _ = try store.apply(.change(.message(testMessage(3)), revision: 11))
         #expect(store.unreadAfter == 1, "An arrival during the visit leaves New where it opened")
     }
 
@@ -441,14 +442,14 @@ struct TransportTests {
         let store = ChannelStore(id: "test", api: try mock.api())
         var state = testState(revision: 10, messages: [testMessage(1), testMessage(2), testMessage(3)])
         state.channel.seenThrough = 1
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         store.captureUnreadBoundary()
         await store.markRead(through: 3)
 
         #expect(!store.lookBack())
         #expect(store.unreadAfter == 1, "Nothing arrived, so New stays where the open put it")
 
-        _ = try store.apply(.init(type: "message", revision: 11, message: testMessage(4)))
+        _ = try store.apply(.change(.message(testMessage(4)), revision: 11))
         #expect(store.lookBack())
         #expect(store.unreadAfter == 3, "New sits above the message that arrived while away")
     }
@@ -495,7 +496,7 @@ struct TransportTests {
         let store = ChannelStore(id: "test", api: try mock.api())
         var state = testState(revision: 10, messages: [testMessage(1), testMessage(2), testMessage(3)])
         state.channel.seenThrough = 1
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         await store.markRead(through: 2)
         await store.markRead(through: 1)
         await store.markRead(through: 2)
@@ -513,7 +514,7 @@ struct TransportTests {
         let store = ChannelStore(id: "test", api: try mock.api())
         var state = testState(revision: 10, messages: [testMessage(1), testMessage(2), testMessage(3)])
         state.channel.seenThrough = 1
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         return (mock, store)
     }
 

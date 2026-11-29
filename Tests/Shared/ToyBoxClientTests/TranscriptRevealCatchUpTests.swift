@@ -13,10 +13,10 @@ struct TranscriptRevealCatchUpTests {
 
         let resumed = RevealWait(store, sequence: 20)
         let arrived = RevealWait(store, sequence: 15)
-        _ = try store.apply(.init(type: "message", revision: 2, message: revealTestMessage(15)))
+        _ = try store.apply(.change(.message(revealTestMessage(15)), revision: 2))
         #expect(await arrived.task.value)
         #expect(resumed.result == nil)
-        _ = try store.apply(.init(type: "resumed"))
+        _ = try store.apply(.resumed)
         #expect(await resumed.task.value)
     }
 
@@ -37,7 +37,7 @@ struct TranscriptRevealCatchUpTests {
             lead: .lead(id: "channel", profile: .init(name: "Lead", role: "Coordinator",
                                                     avatar: .init(mark: "M4 12H20", color: "#123456"))))
         state.messages = (1...last).map(revealTestMessage)
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         return store
     }
 }

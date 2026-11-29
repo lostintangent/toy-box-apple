@@ -22,7 +22,7 @@ struct ChannelListingTests {
         live.channel.name = "Live name"
         live.channel.updatedAt = "2026-10-02T00:00:00Z"
         live.lead.name = "Live lead"
-        _ = try store.apply(.init(type: "snapshot", state: live))
+        _ = try store.apply(.snapshot(live))
 
         let open = ChannelListing(catalog: catalog, openChannelIDs: ["test"])
         let closed = ChannelListing(catalog: catalog, openChannelIDs: [])
@@ -49,7 +49,7 @@ struct ChannelListingTests {
 
         await catalog.refresh()
         #expect(open.working(listed, agents: open.agents(listed)).count == 1)
-        _ = try store.apply(.init(type: "deleted", channelId: "test"))
+        _ = try store.apply(.deleted(channelId: "test"))
         #expect(store.phase.isUnavailable)
         #expect(open.working(listed, agents: open.agents(listed)).isEmpty)
         #expect(closed.working(listed, agents: closed.agents(listed)).count == 1)
@@ -69,7 +69,7 @@ struct ChannelListingTests {
         let catalog = ChannelCatalogStore(api: try mock.api())
         await catalog.refresh()
         let store = catalog.channel(id: "test")
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         let projection = ChannelListing(catalog: catalog, openChannelIDs: ["test"])
         let changed = Mutex(false)
         withObservationTracking {

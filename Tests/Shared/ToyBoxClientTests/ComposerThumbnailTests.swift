@@ -35,7 +35,7 @@ struct ComposerThumbnailTests {
         #expect(observed.withLock { $0.calls } == 0)
 
         let mock = MockTransport { _, count in
-            try .stream([.init(type: "snapshot", state: testState(
+            try .stream([.snapshot(testState(
                 revision: count, messages: [testMessage(count)]
             ))])
         }

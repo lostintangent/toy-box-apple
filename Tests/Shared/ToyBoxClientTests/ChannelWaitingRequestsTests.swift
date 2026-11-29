@@ -33,7 +33,7 @@ struct ChannelWaitingRequestsTests {
         var state = testState(revision: 1, messages: [newer])
         state.channel.requestSequence = newer.sequence
         state.request = newer
-        _ = try catalog.channel(id: "test").apply(.init(type: "snapshot", state: state))
+        _ = try catalog.channel(id: "test").apply(.snapshot(state))
 
         let open = catalog.waitingRequests(openChannelIDs: ["test"])
         // One without its message sorts by its channel's last activity.
@@ -64,7 +64,7 @@ struct ChannelWaitingRequestsTests {
         let homeTarget = try #require(ChannelTarget(serverURL: servers[1], channelID: "test"))
         var state = testState(revision: 1, messages: [])
         state.channel.requestSequence = nil
-        _ = try catalogs[1].channel(id: "test").apply(.init(type: "snapshot", state: state))
+        _ = try catalogs[1].channel(id: "test").apply(.snapshot(state))
 
         let merged = catalogs.waitingRequests()
         #expect(merged.map(\.sequence) == [9, 3, 8, 4], "A tie keeps Settings order")

@@ -71,7 +71,7 @@ struct NetworkReturnTests {
         try await eventually { catalog.phase == .connected }
         #expect(store.phase.message == unavailable, "The notice stays until the channel connects")
 
-        let snapshot = try MockResponse.stream([.init(type: "snapshot", state: testState())]).body
+        let snapshot = try MockResponse.stream([.snapshot(testState())]).body
         #expect(mock.sendPendingBody(snapshot, path: "/api/v1/channels/test") == 1)
         try await eventually { store.phase.isConnected }
         #expect(requests(mock, "/api/v1/channels/test") == 2, "One fresh attempt, left to finish")
@@ -92,7 +92,7 @@ struct NetworkReturnTests {
             case "/api/v1/channels": return try .catalogStream(ChannelCatalog(lead: testLeadProfile))
             // A restarted live channel would stay connecting, so the check below can't miss it.
             case "/api/v1/channels/test" where attempt == 1:
-                return try .stream([.init(type: "snapshot", state: testState())])
+                return try .stream([.snapshot(testState())])
             default: return heldStream
             }
         }
@@ -131,7 +131,7 @@ struct NetworkReturnTests {
             }
             switch path {
             case "/api/v1/channels/test" where attempt == 1: return MockResponse(status: 503)
-            case "/api/v1/channels/test": return try .stream([.init(type: "snapshot", state: testState())])
+            case "/api/v1/channels/test": return try .stream([.snapshot(testState())])
             default: return heldStream
             }
         }
@@ -155,7 +155,7 @@ struct NetworkReturnTests {
 
         var state = testState()
         state.channel.id = "arriving"
-        let snapshot = try MockResponse.stream([.init(type: "snapshot", state: state)]).body
+        let snapshot = try MockResponse.stream([.snapshot(state)]).body
         #expect(mock.sendPendingBody(snapshot, path: "/api/v1/channels/arriving") == 1)
         try await eventually { arriving.phase.isConnected }
         #expect(requests(mock, "/api/v1/channels/arriving") == 1, "The attempt under way kept going")
@@ -182,7 +182,7 @@ struct NetworkReturnTests {
 
         catalog.setActive(false)
         catalog.setActive(true)
-        let snapshot = try MockResponse.stream([.init(type: "snapshot", state: testState())]).body
+        let snapshot = try MockResponse.stream([.snapshot(testState())]).body
         #expect(mock.sendPendingBody(snapshot, path: "/api/v1/channels/test") == 1)
         try await eventually { store.phase.isConnected }
         #expect(requests(mock, "/api/v1/channels/test") == 2, "The retry under way kept going")

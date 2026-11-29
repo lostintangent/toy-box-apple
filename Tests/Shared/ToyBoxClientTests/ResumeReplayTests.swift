@@ -50,8 +50,6 @@ struct ResumeReplayTests {
         return state
     }()
 
-    private let resumed = ChannelSubscriptionEvent(type: "resumed")
-
     private func system(_ sequence: Int, _ content: ChannelSystemContent) -> ChannelMessage {
         .init(id: "s\(sequence)", sequence: sequence, timestamp: "2026-10-01T00:0\(sequence % 10):00Z",
               sender: .system, content: .system(content))
@@ -59,24 +57,22 @@ struct ResumeReplayTests {
 
     /// What a busy channel did while it was closed: 200 messages, then a change to every other slice.
     private func missed() -> [ChannelSubscriptionEvent] {
-        var events = (2...201).map { ChannelSubscriptionEvent(type: "message", revision: $0, message: testMessage($0)) }
+        var events = (2...201).map { ChannelSubscriptionEvent.change(.message(testMessage($0)), revision: $0) }
         let request = ChannelMessage(id: "m202", sequence: 202, timestamp: "2026-10-01T00:02:00Z",
                                      sender: .agent("ana"), content: .text("Which one?"), request: true)
         let artifact = ChannelArtifact(file: .init(kind: "machine", path: "/tmp/plan.md"), title: "Plan")
         let routine = ChannelRoutine(id: "r1", title: "Daily", schedule: "0 9 * * *", prompt: "Summarize")
         events += [
-            .init(type: "message", revision: 202, message: request),
-            .init(type: "status", revision: 203, agentId: "ana",
-                  status: .init(state: "working", text: "Reading", lookingAt: 202)),
-            .init(type: "tasks", revision: 204, tasks: [.init(id: "t1", title: "Ship")]),
-            .init(type: "message", revision: 205,
-                  message: system(205, .init(type: "member_joined", member: .init(id: "bo", name: "Bo")))),
-            .init(type: "message", revision: 206,
-                  message: system(206, .init(type: "artifact_shared", actor: .agent("ana"), artifact: artifact))),
-            .init(type: "message", revision: 207,
-                  message: system(207, .init(type: "routine_scheduled", routine: routine))),
-            .init(type: "message", revision: 208,
-                  message: system(208, .init(type: "channel_renamed", actor: .user, name: "Renamed"))),
+            .change(.message(request), revision: 202),
+            .change(.status(agentId: "ana", .init(state: "working", text: "Reading", lookingAt: 202)), revision: 203),
+            .change(.tasks([.init(id: "t1", title: "Ship")]), revision: 204),
+            .change(.message(
+                system(205, .init(type: "member_joined", member: .init(id: "bo", name: "Bo")))), revision: 205),
+            .change(.message(
+                system(206, .init(type: "artifact_shared", actor: .agent("ana"), artifact: artifact))), revision: 206),
+            .change(.message(system(207, .init(type: "routine_scheduled", routine: routine))), revision: 207),
+            .change(.message(
+                system(208, .init(type: "channel_renamed", actor: .user, name: "Renamed"))), revision: 208),
         ]
         return events
     }
@@ -104,7 +100,7 @@ struct ResumeReplayTests {
     @Test func aReopenedChannelPublishesEverythingItMissedInOneChange() async throws {
         let initial = initial
         let mock = MockTransport { request, _ in
-            try .stream(request.url?.query == nil ? [.init(type: "snapshot", state: initial)] : [])
+            try .stream(request.url?.query == nil ? [.snapshot(initial)] : [])
         }
         let store = try store(mock)
         defer { store.disconnect() }
@@ -126,7 +122,7 @@ struct ResumeReplayTests {
         #expect(store.unreadAfter == nil)
         #expect(!store.phase.isConnected)
 
-        #expect(mock.sendPendingBody(try MockResponse.stream([resumed]).body) == 1)
+        #expect(mock.sendPendingBody(try MockResponse.stream([.resumed]).body) == 1)
         try await eventually { store.phase.isConnected }
         #expect(changes.counts == Dictionary(uniqueKeysWithValues: SliceChanges.everySlice.map { ($0, 1) }))
         #expect(store.heldReplay == nil)
@@ -144,7 +140,7 @@ struct ResumeReplayTests {
         #expect(store.unreadAfter == 1)
 
         // Once resumed, each live event publishes as it arrives.
-        let live = ChannelSubscriptionEvent(type: "message", revision: 209, message: testMessage(209))
+        let live = ChannelSubscriptionEvent.change(.message(testMessage(209)), revision: 209)
         #expect(mock.sendPendingBody(try MockResponse.stream([live]).body) == 1)
         try await eventually { store.messages.last?.id == "m209" }
         #expect(changes.counts["messages"] == 2)
@@ -156,7 +152,7 @@ struct ResumeReplayTests {
         let events = missed()
         let mock = MockTransport { _, count in
             switch count {
-            case 1: try .stream([.init(type: "snapshot", state: initial)])
+            case 1: try .stream([.snapshot(initial)])
             case 2: try .stream(Array(events.prefix(50)), keepOpen: false)
             default: try .stream([])
             }
@@ -173,7 +169,7 @@ struct ResumeReplayTests {
         #expect(changes.counts.isEmpty)
         #expect(store.state == initial)
 
-        #expect(mock.sendPendingBody(try MockResponse.stream(events + [resumed]).body) == 1)
+        #expect(mock.sendPendingBody(try MockResponse.stream(events + [.resumed]).body) == 1)
         try await eventually { store.phase.isConnected }
         #expect(changes.counts == Dictionary(uniqueKeysWithValues: SliceChanges.everySlice.map { ($0, 1) }))
         #expect(store.state?.revision == 208)
@@ -185,8 +181,8 @@ struct ResumeReplayTests {
         let events = missed()
         let mock = MockTransport { request, _ in
             try .stream(request.url?.query == nil
-                        ? [.init(type: "snapshot", state: initial)]
-                        : Array(events.prefix(20)) + [.init(type: "deleted", channelId: "test")])
+                        ? [.snapshot(initial)]
+                        : Array(events.prefix(20)) + [.deleted(channelId: "test")])
         }
         let store = try store(mock)
         defer { store.disconnect() }

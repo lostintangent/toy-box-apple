@@ -519,7 +519,7 @@ struct TranscriptScrollAdapterTests {
 
     @Test func aReopenedStoreWaitsForItsReconnectBeforeItLands() async throws {
         let mock = MockTransport { _, _ in
-            try .stream([.init(type: "snapshot", state: testState(revision: 1, messages: [testMessage(1), testMessage(2)]))])
+            try .stream([.snapshot(testState(revision: 1, messages: [testMessage(1), testMessage(2)]))])
         }
         let connections = ChannelConnections(linger: .zero)
         let store = ChannelStore(id: "a", api: try mock.api())

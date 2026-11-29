@@ -346,7 +346,7 @@ struct TaskRowsTests {
                            tasks: channelTasks(tasks), updatedAt: "2026-10-26T00:00:00Z"),
             lead: .lead(id: "channel", profile: .init(name: "Lead", role: "Coordinator",
                                                     avatar: .init(mark: "M4 12H20", color: "#123456"))))
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         session.reconcileTasks(store.tasks)
         let viewer = ChannelArtifactSession(
             decodeImage: { _, _, _ in throw ChannelAttachmentError.invalidImage },
@@ -372,7 +372,7 @@ struct TaskRowsTests {
             tasks[0].status = "done"
             tasks[0].children?[0].status = "done"
             state.channel.tasks = channelTasks(tasks)
-            _ = try store.apply(.init(type: "snapshot", state: state))
+            _ = try store.apply(.snapshot(state))
         } else {
             let row = try #require(MobileAutomationTree(windows: [window]).matching("overview-task-root").first)
             let collapse = try #require(row.actions.first { $0.name == "Collapse" })

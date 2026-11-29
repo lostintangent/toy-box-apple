@@ -632,11 +632,11 @@ struct TranscriptTests {
         defer { await harness.close() }
 
         var events = messages.dropFirst(30).enumerated().map { index, message in
-            ChannelSubscriptionEvent(type: "message", revision: index + 2, message: message)
+            ChannelSubscriptionEvent.change(.message(message), revision: index + 2)
         }
-        if readElsewhere { events.append(.init(type: "read", revision: 62, seenThrough: 90)) }
+        if readElsewhere { events.append(.change(.read(seenThrough: 90), revision: 62)) }
         log.isRecording = true
-        try await harness.reopen(replaying: events + [.init(type: "resumed")])
+        try await harness.reopen(replaying: events + [.resumed])
         try await harness.waitUntil { harness.capture.hasLanded }
         try await harness.settled()
         log.isRecording = false
@@ -970,7 +970,7 @@ struct TranscriptTests {
         try await harness.settled()
         #expect(harness.interaction.revealProgress?.outcome == .loading)
         harness.push(transcriptTestMessage(41), revision: 2)
-        harness.deliver(.init(type: "resumed"))
+        harness.deliver(.resumed)
         try await harness.waitUntil { harness.interaction.revealProgress?.outcome != .loading }
         #expect(harness.interaction.revealProgress == RevealProgress(token: token, sequence: 41, outcome: .revealed))
         #expect(harness.visibleWindowFrames()["m41"] != nil)
@@ -984,7 +984,7 @@ struct TranscriptTests {
         defer { await harness.close() }
         try await harness.reopen(replaying: [])
         let token = harness.interaction.reveal(sequence: 99)
-        harness.deliver(.init(type: "resumed"))
+        harness.deliver(.resumed)
         try await harness.waitUntil {
             harness.capture.hasLanded && harness.interaction.revealProgress?.outcome != .loading
         }
@@ -2742,7 +2742,7 @@ private final class TranscriptHarness {
         let channel = Channel(id: "harness", name: "Harness", model: .init(provider: "test", name: "test"),
                               latestSequence: latest, seenThrough: seenThrough ?? latest,
                               updatedAt: "2026-10-22T12:00:00Z")
-        let snapshot = try TranscriptServerProtocol.event(.init(type: "snapshot", state: ChannelState(
+        let snapshot = try TranscriptServerProtocol.event(.snapshot(ChannelState(
             revision: 1, channel: channel, lead: .lead(id: "lead"), members: members, messages: messages)))
         TranscriptServerProtocol.fixtures.withLock {
             $0[host] = .init(snapshot: snapshot, history: history, holdsHistory: holdsHistory)
@@ -3014,7 +3014,7 @@ private final class TranscriptHarness {
     }
 
     func push(_ message: ChannelMessage, revision: Int) {
-        deliver(.init(type: "message", revision: revision, message: message))
+        deliver(.change(.message(message), revision: revision))
     }
 
     func deliver(_ event: ChannelSubscriptionEvent) {

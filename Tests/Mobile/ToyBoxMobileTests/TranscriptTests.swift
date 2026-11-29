@@ -403,7 +403,7 @@ struct TranscriptTests {
         let api = try transport.api()
         func store(_ id: String, through latest: Int, seen: Int) throws -> ChannelStore {
             let store = ChannelStore(id: id, api: api)
-            _ = try store.apply(.init(type: "snapshot", state: ChannelState(
+            _ = try store.apply(.snapshot(ChannelState(
                 revision: 1,
                 channel: Channel(id: id, name: id, model: .init(provider: "test", name: "test"),
                                  latestSequence: latest, seenThrough: seen, updatedAt: "2026-10-25T12:00:00Z"),

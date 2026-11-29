@@ -90,8 +90,7 @@ public extension ChannelAPI {
             request: streamRequest(channelId: channelId, after: after, timeout: heartbeatTimeout),
             arrivals: arrivals
         ) { event in
-            try validate(event)
-            return event.type == "deleted"
+            if case .deleted = event { true } else { false }
         }
         return AsyncThrowingStream {
             while let item = try await reader.next() {
@@ -196,23 +195,6 @@ private final class SSEReader<Event: Decodable & Sendable>: @unchecked Sendable 
         bytes = nil
         task?.cancel()
     }
-}
-
-private func validate(_ event: ChannelSubscriptionEvent) throws {
-    let valid: Bool
-    switch event.type {
-    case "snapshot": valid = event.state != nil
-    case "deleted": valid = event.channelId != nil
-    case "message": valid = event.revision != nil && event.message != nil
-    case "reaction": valid = event.revision != nil && event.sequence != nil && event.agentId != nil
-    case "tasks": valid = event.revision != nil && event.tasks != nil
-    case "model": valid = event.revision != nil && event.model != nil && event.updatedAt != nil
-    case "read": valid = event.revision != nil && event.seenThrough != nil
-    case "member": valid = event.revision != nil && event.member != nil
-    case "status": valid = event.revision != nil && event.agentId != nil
-    default: valid = true
-    }
-    guard valid else { throw ChannelAPIError.invalidEvent(event.type) }
 }
 
 /// Tells a channel's store that its stream is receiving, so a large snapshot on a slow link reads as

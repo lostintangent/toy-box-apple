@@ -29,17 +29,20 @@ struct DemoIntegrationTests {
         #expect(catalog.working.sorted() == ["ada-engineer", "iris-systems", "moss-reviewer", "pixel-designer"])
         let stream = api.subscribe(channelId: channel.id)
         var iterator = stream.makeAsyncIterator()
-        let event = try #require(try await iterator.next())
-        let snapshot = try #require(event.state)
-        #expect(event.type == "snapshot")
+        guard case .snapshot(let snapshot) = try await iterator.next() else {
+            Issue.record("The stream opens with a snapshot")
+            return
+        }
         #expect(snapshot.members.count == 8)
         let id = UUID().uuidString
         let posted = try await api.post(channelId: channel.id, id: id, content: "Mac client fixture integration")
         #expect(posted.id == id)
         #expect(posted.sender == .user)
-        let echo = try #require(try await iterator.next())
-        #expect(echo.message?.id == id)
-        let revision = try #require(echo.revision)
+        guard case .change(.message(let echo), let revision) = try await iterator.next() else {
+            Issue.record("The post comes back as a message event")
+            return
+        }
+        #expect(echo.id == id)
         let repeated = try await api.post(channelId: channel.id, id: id, content: "Not duplicated")
         #expect(repeated == posted)
         let listed = try await api.catalog().channels.first { $0.id == channel.id }
@@ -48,8 +51,7 @@ struct DemoIntegrationTests {
         #expect(seen == posted.sequence)
         let resumedStream = api.subscribe(channelId: channel.id, after: revision)
         var resumed = resumedStream.makeAsyncIterator()
-        let resume = try #require(try await resumed.next())
-        #expect(resume.type == "resumed", "A read that changes nothing publishes no event")
+        #expect(try await resumed.next() == .resumed, "A read that changes nothing publishes no event")
 
         #expect(snapshot.bookmarks == [9, 15])
         try await api.bookmark(channelId: channel.id, sequence: 12, bookmarked: true)
@@ -58,9 +60,9 @@ struct DemoIntegrationTests {
         await #expect(throws: ChannelAPIError.http(status: 422, message: "Bookmark a user or agent message in this Channel.")) {
             try await api.bookmark(channelId: channel.id, sequence: 1, bookmarked: true)
         }
-        var bookmarks: [[Int]?] = []
+        var bookmarks: [[Int]] = []
         while bookmarks.count < 2, let event = try await iterator.next() {
-            if event.type == "bookmarks" { bookmarks.append(event.bookmarks) }
+            if case .change(.bookmarks(let sequences), _) = event { bookmarks.append(sequences) }
         }
         #expect(bookmarks == [[9, 12, 15], [9, 15]])
     }

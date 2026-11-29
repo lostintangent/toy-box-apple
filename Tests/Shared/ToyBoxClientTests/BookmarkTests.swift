@@ -20,18 +20,18 @@ struct BookmarkTests {
         await first.value
         #expect(store.state?.bookmarks == [2])
         #expect(store.bookmarks == [2])
-        _ = try store.apply(.init(type: "bookmarks", revision: 11, bookmarks: [2]))
+        _ = try store.apply(.change(.bookmarks([2]), revision: 11))
         #expect(store.bookmarks == [2])
 
         let second = Task { await store.setBookmarked(true, sequence: 3) }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
-        _ = try store.apply(.init(type: "bookmarks", revision: 12, bookmarks: [2, 3]))
+        _ = try store.apply(.change(.bookmarks([2, 3]), revision: 12))
         #expect(mock.finishPendingResponses() == 1)
         await second.value
         #expect(store.bookmarks == [2, 3])
 
         // Another device clears them, and nothing local holds either one.
-        _ = try store.apply(.init(type: "bookmarks", revision: 13, bookmarks: []))
+        _ = try store.apply(.change(.bookmarks([]), revision: 13))
         #expect(store.bookmarks == [])
         #expect(store.bookmarkFailure == nil)
         #expect(mock.requests.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")" } == [
@@ -84,7 +84,7 @@ struct BookmarkTests {
         let store = ChannelStore(id: "test", api: try mock.api())
         var state = testState(revision: 10, messages: [testMessage(5), testMessage(6, text: "Newest")])
         state.bookmarks = [2, 6]
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         #expect(store.bookmarkList == [.init(sequence: 6, message: store.messages[1]), .init(sequence: 2, message: nil)])
 
         await store.setBookmarked(true, sequence: 5)
@@ -100,7 +100,7 @@ struct BookmarkTests {
         let store = ChannelStore(id: "test", api: try mock.api())
         var state = testState(revision: 10, messages: [testMessage(1), testMessage(2), testMessage(3)])
         state.bookmarks = bookmarks
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         return store
     }
 }

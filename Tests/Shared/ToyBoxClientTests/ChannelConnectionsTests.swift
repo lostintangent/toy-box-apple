@@ -9,7 +9,7 @@ import ToyBoxTesting
 @MainActor
 struct ChannelConnectionsTests {
     let mock = MockTransport { _, _ in
-        try .stream([.init(type: "snapshot", state: testState(revision: 1, messages: [testMessage(1), testMessage(2)]))])
+        try .stream([.snapshot(testState(revision: 1, messages: [testMessage(1), testMessage(2)]))])
     }
 
     func connectedStores(_ ids: String..., to connections: ChannelConnections) async throws -> [ChannelStore] {
@@ -32,7 +32,7 @@ struct ChannelConnectionsTests {
         #expect(a.unreadAfter == 0)
         connections.release(a)
         #expect(connections.stores.map(\.id) == ["a"])
-        #expect(mock.sendPendingBody(try MockResponse.stream([.init(type: "read", revision: 2, seenThrough: 2)]).body) == 1)
+        #expect(mock.sendPendingBody(try MockResponse.stream([.change(.read(seenThrough: 2), revision: 2)]).body) == 1)
         try await eventually { a.state?.channel.seenThrough == 2 }
         #expect(a.unreadAfter == 0, "A lingering store keeps the divider it opened with")
 
@@ -103,22 +103,22 @@ struct ChannelConnectionsTests {
     func reopeningADisconnectedStorePlacesTheDividerAfterItsReconnect(reply: String) async throws {
         let mock = MockTransport { _, count in
             if count == 1 {
-                return try .stream([.init(type: "snapshot", state: testState(revision: 1, messages: [testMessage(1), testMessage(2)]))])
+                return try .stream([.snapshot(testState(revision: 1, messages: [testMessage(1), testMessage(2)]))])
             }
             if reply == "snapshot" {
                 var later = testState(revision: 3, messages: [testMessage(1), testMessage(2), testMessage(3)])
                 later.channel.seenThrough = 2
-                return try .stream([.init(type: "snapshot", state: later)])
+                return try .stream([.snapshot(later)])
             }
-            return try .stream([.init(type: "message", revision: 3, message: testMessage(3)),
-                                .init(type: "resumed")])
+            return try .stream([.change(.message(testMessage(3)), revision: 3),
+                                .resumed])
         }
         let connections = ChannelConnections(linger: .zero)
         let store = ChannelStore(id: "a", api: try mock.api())
         connections.hold(store)
         try await eventually(observing: mock) { store.phase.isConnected && mock.pendingResponseCount == 1 }
         #expect(store.unreadAfter == 0)
-        #expect(mock.sendPendingBody(try MockResponse.stream([.init(type: "read", revision: 2, seenThrough: 2)]).body) == 1)
+        #expect(mock.sendPendingBody(try MockResponse.stream([.change(.read(seenThrough: 2), revision: 2)]).body) == 1)
         try await eventually { store.state?.channel.seenThrough == 2 }
         connections.release(store)
         #expect(!store.isTrying)

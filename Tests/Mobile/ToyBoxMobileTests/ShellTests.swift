@@ -992,7 +992,7 @@ struct ShellTests {
                                  defaults: defaults, session: fixtureSession(),
                                  notifications: notifications, following: following)
             let store = try #require(model.catalog?.channel(id: "first"))
-            _ = try store.apply(.init(type: "snapshot", state: .init(
+            _ = try store.apply(.snapshot(.init(
                 revision: 1,
                 channel: .init(id: store.id, name: "Workshop", model: .init(provider: "test", name: "test"),
                                tasks: [.init(id: "root", title: "Work")], updatedAt: "2026-10-28T00:00:00Z"),
@@ -1035,7 +1035,7 @@ struct ShellTests {
                                  defaults: defaults, session: fixtureSession(),
                                  notifications: notifications, following: following)
             @MainActor func prepare(_ store: ChannelStore) throws {
-                _ = try store.apply(.init(type: "snapshot", state: .init(
+                _ = try store.apply(.snapshot(.init(
                     revision: 1,
                     channel: .init(id: store.id, name: "Workshop", model: .init(provider: "test", name: "test"),
                                    tasks: [.init(id: "root", title: "Work")], updatedAt: "2026-10-27T00:00:00Z"),
@@ -2007,7 +2007,7 @@ struct ShellTests {
 
     private func siriStore(_ channel: Channel, messages: [ChannelMessage], request: ChannelMessage?) throws -> ChannelStore {
         let store = ChannelStore(id: channel.id, api: try ChannelAPI(serverURL: "https://fixture.example"))
-        _ = try store.apply(.init(type: "snapshot", state: ChannelState(
+        _ = try store.apply(.snapshot(ChannelState(
             revision: 1, channel: channel,
             lead: .lead(id: "lead", profile: .init(name: "Lead", role: "Coordinator",
                                                   avatar: .init(mark: "M4 12H20", color: "#123456"))),

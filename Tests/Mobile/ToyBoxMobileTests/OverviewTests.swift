@@ -214,7 +214,7 @@ struct OverviewTests {
                            updatedAt: "2026-10-26T00:00:00Z"),
             lead: .lead(id: "channel", profile: .init(name: "Agent", role: "Engineer",
                                                     avatar: .init(mark: "M4 12H20", color: "#123456"))))
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         let session = ChannelOverview(store: store)
         let host = UIHostingController(rootView:
             NavigationStack {
@@ -276,7 +276,7 @@ struct OverviewTests {
         let reason = "WAITING MMMM MMMM MMMM MMMM MMMM"
         state.lead.status = .init(state: "waiting", text: reason, wakeAt: wake)
         state.members[0].status = .init(state: "waiting", text: reason)
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         let session = ChannelOverview(store: store)
         let interaction = ChannelInteraction()
         interaction.isInspectorPresented = true
@@ -326,7 +326,7 @@ struct OverviewTests {
         try await waitUntil("the shown Overview resumes the countdown", in: host.view) { announcesCountdown() }
         state.revision += 1
         state.lead.status = .init(state: "waiting", text: reason, wakeAt: wake, wakeCommand: "gh run watch 123")
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         try await waitUntil("a wake command takes the countdown's place", in: host.view) {
             MobileAutomationTree(windows: [window]).elements.first {
                 $0.identifier == "overview-agent-\(agentID)"
@@ -335,7 +335,7 @@ struct OverviewTests {
         state.revision += 1
         state.lead.status = .init(state: "working", text: "Compiling", wakeAt: wake)
         store.working = [agentID]
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         try await waitUntil("working ends the countdown", in: host.view) { !announcesCountdown() }
         #expect(MobileAutomationTree(windows: [window]).elements.first {
             $0.identifier == "overview-agent-\(agentID)"
@@ -396,7 +396,7 @@ struct OverviewTests {
         teamExpanded: Bool, size: DynamicTypeSize
     ) async throws {
         let store = ChannelStore(id: "channel", api: try ChannelAPI(serverURL: "https://fixture.example"))
-        _ = try store.apply(.init(type: "snapshot", state: .init(
+        _ = try store.apply(.snapshot(.init(
             revision: 1,
             channel: .init(id: "channel", name: "Workshop", purpose: "Build.", directory: "/Workshop",
                            model: .init(provider: "test", name: "test"),
@@ -441,7 +441,7 @@ struct OverviewTests {
 
     @Test func teamOpensTheListWhenThereIsNoPurposeFolderOrPreview() async throws {
         let store = ChannelStore(id: "channel", api: try ChannelAPI(serverURL: "https://fixture.example"))
-        _ = try store.apply(.init(type: "snapshot", state: .init(
+        _ = try store.apply(.snapshot(.init(
             revision: 1,
             channel: .init(id: "channel", name: "Workshop", model: .init(provider: "test", name: "test"),
                            updatedAt: "2026-10-26T00:00:00Z"),
@@ -475,7 +475,7 @@ struct OverviewTests {
         let screenID = "window:12345:67890:123456789"
         let address = "https://example.com/preview"
         let store = ChannelStore(id: "channel", api: try ChannelAPI(serverURL: "https://fixture.example"))
-        _ = try store.apply(.init(type: "snapshot", state: .init(
+        _ = try store.apply(.snapshot(.init(
             revision: 1,
             channel: .init(id: "channel", name: "Workshop", purpose: "Build.", directory: directory,
                            model: .init(provider: "test", name: "test"),
@@ -733,7 +733,7 @@ struct OverviewTests {
                            updatedAt: "2026-10-26T00:00:00Z"),
             lead: .lead(id: "channel", profile: .init(name: "Agent", role: "Engineer",
                                                     avatar: .init(mark: "M4 12H20", color: "#123456"))))
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         // SwiftUI also lists swipe actions as accessibility actions, which is why VoiceOver hides them,
         // so the swipe's own "Delete" proves the trailing swipe is there.
         let names = ["Expand", "Run Now", "Delete Routine", "Delete"]
@@ -846,7 +846,7 @@ struct OverviewTests {
                            updatedAt: "2026-10-26T00:00:00Z"),
             lead: .lead(id: "channel", profile: .init(name: "Agent", role: "Engineer",
                                                     avatar: .init(mark: "M4 12H20", color: "#123456"))))
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         #expect(store.phase.isConnected)
         // SwiftUI lists the trailing swipe as an accessibility action, which VoiceOver hides, so its own
         // "Remove" proves the swipe is there, alongside the explicit accessibility action.
@@ -925,7 +925,7 @@ struct OverviewTests {
     @Test func inProgressFilterHidesDoneBranchesAndExplainsWhenNothingHoldsWork() async throws {
         let store = ChannelStore(id: "channel", api: try ChannelAPI(serverURL: "https://fixture.example"))
         func applyTasks(_ tasks: [ChannelTask]) throws {
-            _ = try store.apply(.init(type: "snapshot", state: .init(
+            _ = try store.apply(.snapshot(.init(
                 revision: (store.state?.revision ?? 0) + 1,
                 channel: .init(id: "channel", name: "Workshop", model: .init(provider: "test", name: "test"),
                                tasks: tasks, updatedAt: "2026-10-26T00:00:00Z"),
@@ -992,7 +992,7 @@ struct OverviewTests {
             members: [.init(id: "ada", name: "Ada", status: .init(state: "working", text: "Compiling")),
                       .init(id: "bo", name: "Bo")])
         store.working = ["ada"]
-        _ = try store.apply(.init(type: "snapshot", state: state))
+        _ = try store.apply(.snapshot(state))
         let session = ChannelOverview(store: store)
         let host = UIHostingController(rootView:
             OverviewView(store: store, session: session, placement: .sheet)
@@ -1519,7 +1519,7 @@ struct ChannelFollowTests {
     @Test func deletedChannelsExplainWhyFollowIsOff() throws {
         let fixture = try FollowFixture()
         defer { fixture.close() }
-        _ = try fixture.store.apply(.init(type: "deleted"))
+        _ = try fixture.store.apply(.deleted(channelId: fixture.store.id))
         #expect(fixture.controller.state(for: fixture.store) == .unavailable(.deleted))
     }
 
@@ -1767,7 +1767,7 @@ private final class FollowFixture {
 
     func apply(tasks: [ChannelTask] = [.init(id: "root", title: "Work")], to store: ChannelStore? = nil) throws {
         let store = store ?? self.store
-        _ = try store.apply(.init(type: "snapshot", state: .init(
+        _ = try store.apply(.snapshot(.init(
             revision: (store.state?.revision ?? 0) + 1,
             channel: .init(id: store.id, name: "Workshop", model: .init(provider: "test", name: "test"),
                            tasks: tasks, updatedAt: "2026-10-27T00:00:00Z"),
