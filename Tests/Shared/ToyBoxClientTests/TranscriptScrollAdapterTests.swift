@@ -517,6 +517,41 @@ struct TranscriptScrollAdapterTests {
         #expect(tall.reachesOlder)
     }
 
+    /// Replays the geometry the unfolded Duo reported while opening a read channel cold.
+    @Test func aColdOpenLandsAtTheEndBeforeItPages() {
+        let scroll = TranscriptScroll()
+        let rows = (381...480).map { TranscriptPlacement.RowIdentity(id: "m\($0)", order: $0) }
+        var loads = 0
+        var writes: [CGFloat] = []
+        func place(_ placement: TranscriptPlacement?) {
+            if scroll.moves(placement), let origin = placement?.origin { writes.append(origin) }
+            else if scroll.loadsOlder(with: rows) { loads += 1 }
+        }
+        func geometry(origin: CGFloat, end: CGFloat, height: CGFloat, bottom: CGFloat, measured: ClosedRange<Int>) {
+            for sequence in measured {
+                scroll.measure("m\(sequence)", frame: CGRect(x: 0, y: CGFloat(sequence - 381) * 100, width: 669, height: 100))
+            }
+            scroll.metrics = .init(viewport: .init(width: 669, height: height, topInset: 82, bottomInset: bottom),
+                                   origin: origin, documentEnd: end)
+            place(scroll.update())
+        }
+
+        // The empty list's geometry, then the first page's rows, which land before the stack reports them.
+        scroll.metrics = .init(viewport: .init(width: 669, height: 951, topInset: 82, bottomInset: 142),
+                               origin: -82, documentEnd: 28)
+        scroll.sync(rows)
+        place(scroll.update(.land(.end)))
+        geometry(origin: -82, end: 1828, height: 907, bottom: 142, measured: 381...389)
+        geometry(origin: 9469, end: 10279, height: 907, bottom: 142, measured: 470...480)
+        geometry(origin: 9513, end: 10279, height: 951, bottom: 186, measured: 470...480)
+        geometry(origin: 9513, end: 10379, height: 951, bottom: 186, measured: 470...480)
+        geometry(origin: 9614, end: 10379, height: 951, bottom: 186, measured: 470...480)
+
+        #expect(loads == 0)
+        #expect(writes == [1063, 9514, 9614])
+        #expect(scroll.intent == .landing(.end))
+    }
+
     @Test func aReopenedStoreWaitsForItsReconnectBeforeItLands() async throws {
         let mock = MockTransport { _, _ in
             try .stream([.snapshot(testState(revision: 1, messages: [testMessage(1), testMessage(2)]))])

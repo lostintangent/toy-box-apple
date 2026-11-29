@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.56
+
+### Bugs/Polish
+
+- Opening a channel now lands on the latest message and stays still, instead of shaking until you touch it or stopping a little short of the end.
+
 ## iPhone 0.1.55
 
 ### Bugs/Polish
