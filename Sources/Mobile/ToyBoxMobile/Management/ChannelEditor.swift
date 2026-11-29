@@ -68,8 +68,7 @@ struct ChannelEditor: View {
             }
             if let catalog {
                 ModelSelectionFields(model: $presenter.channelForm.model, openingModel: channel?.model,
-                                     api: catalog.api, provider: channel?.model.provider,
-                                     allowsInheritance: false, title: "Lead model",
+                                     api: catalog.api, provider: channel?.model.provider, title: "Lead model",
                                      help: channel == nil ? [] : ["Model changes apply the next time the lead works."])
                     // Another server's models load fresh.
                     .id(ObjectIdentifier(catalog))

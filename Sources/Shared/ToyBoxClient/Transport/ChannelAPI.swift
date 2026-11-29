@@ -83,13 +83,13 @@ public struct CreateMemberInput: Encodable, Sendable {
     }
 }
 
+/// Every member carries a model, so an edit can change it but never clear it.
 public struct EditMemberInput: Encodable, Sendable {
     public var name: String?
     public var role: String?
-    public var model: FieldChange<ModelConfiguration>?
+    public var model: ModelConfiguration?
 
-    public init(name: String? = nil, role: String? = nil,
-                model: FieldChange<ModelConfiguration>? = nil) {
+    public init(name: String? = nil, role: String? = nil, model: ModelConfiguration? = nil) {
         self.name = name
         self.role = role
         self.model = model

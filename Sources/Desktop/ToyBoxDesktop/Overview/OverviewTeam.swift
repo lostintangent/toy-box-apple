@@ -28,7 +28,7 @@ struct OverviewTeamList: View {
                 let isLead = agent.id == roster.first?.id
                 OverviewAgentRow(agent: agent, key: entry.key, presence: presence[agent.id], isLead: isLead,
                                  model: isLead ? agent.model ?? store.details?.model : agent.model,
-                                 target: store.target, isConnected: isConnected, isAvailable: isAvailable)
+                                 api: store.api, target: store.target, isConnected: isConnected, isAvailable: isAvailable)
             }
             if showsOnlyWorking, !roster.isEmpty, shown.isEmpty {
                 OverviewEmptyText(ChannelOverviewFilter.noWorkingAgentsText(isAvailable: isAvailable))
@@ -53,6 +53,8 @@ struct OverviewAgentRow: View {
     let presence: ChannelAgent.Status?
     let isLead: Bool
     let model: ModelConfiguration?
+    /// The server, whose catalog names the model in About.
+    let api: ChannelAPI
     let target: ChannelTarget?
     /// Enables member management.
     let isConnected: Bool
@@ -83,7 +85,8 @@ struct OverviewAgentRow: View {
                 HStack(spacing: 10) {
                     AgentAvatarView(agent: agent, size: 24)
                         .popover(isPresented: showingAbout, arrowEdge: .leading) {
-                            OverviewAgentAbout(agent: agent, isLead: isLead, model: model, status: presence, isAvailable: isAvailable)
+                            OverviewAgentAbout(agent: agent, isLead: isLead, model: model, status: presence,
+                                               isAvailable: isAvailable, api: api)
                         }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(agent.name)
@@ -192,6 +195,9 @@ struct OverviewAgentAbout: View {
     let model: ModelConfiguration?
     let status: ChannelAgent.Status?
     let isAvailable: Bool
+    let api: ChannelAPI
+    /// The server's models, which name the model, or nil while they load.
+    @ViewState private var models: [ProviderModel]?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -237,27 +243,28 @@ struct OverviewAgentAbout: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                GridRow {
-                    Text("Model").foregroundStyle(.secondary)
-                    Group {
-                        if let model {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(model.name) · \(model.provider)").textSelection(.enabled)
-                                if let reasoning = model.reasoningLabel {
-                                    Text("\(reasoning) reasoning").foregroundStyle(.secondary)
+                if let model {
+                    GridRow {
+                        Text("Model").foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let models {
+                                Text(model.label(in: models)).textSelection(.enabled)
+                                if let options = model.optionsLabel(in: models) {
+                                    Text(options).foregroundStyle(.secondary)
                                 }
+                            } else {
+                                ProgressView().controlSize(.small).accessibilityLabel("Loading model")
                             }
-                        } else {
-                            Text("Workspace default")
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .font(.callout)
         }
         .padding(16)
         .frame(width: 300, alignment: .leading)
+        .task { models = (try? await api.models())?.models ?? [] }
     }
 }
 

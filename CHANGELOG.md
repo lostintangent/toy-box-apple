@@ -1,10 +1,19 @@
 # Changelog
 
+## Mac 0.1.59
+
+### Bugs/Polish
+
+- Every agent now keeps the exact model you choose for it, starting from your default when you add one, so changing your default later never quietly changes how an agent works.
+- An agent's About now names its model the way you picked it, such as Claude Opus 5.5 from GitHub Copilot, along with its reasoning and context, so you can see exactly how each agent is set up.
+
 ## iPhone 0.1.56
 
 ### Bugs/Polish
 
 - Opening a channel now lands on the latest message and stays still, instead of shaking until you touch it or stopping a little short of the end.
+- Every agent now keeps the exact model you choose for it, starting from your default when you add one, so changing your default later never quietly changes how an agent works.
+- An agent's About now names its model the way you picked it, such as Claude Opus 5.5 from GitHub Copilot, along with its reasoning and context, so you can see exactly how each agent is set up.
 
 ## iPhone 0.1.55
 

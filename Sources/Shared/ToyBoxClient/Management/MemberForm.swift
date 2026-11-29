@@ -7,7 +7,7 @@ public struct MemberForm: Sendable {
     public let member: ChannelAgent?
     public var name: String
     public var role: String
-    /// An override of the channel's default, or nil to inherit it.
+    /// The agent's own model, nil only until the picker opens on the default.
     public var model: ModelConfiguration?
 
     /// Add Agent can open with a name already typed, like one mentioned with `@`.
@@ -49,6 +49,6 @@ public struct MemberForm: Sendable {
         return try await api.editMember(channelId: channelId, agentId: member.id, changes: .init(
             name: nextName == member.name ? nil : nextName,
             role: nextRole == (member.role ?? "") ? nil : nextRole,
-            model: model == member.model ? nil : model.map { .set($0) } ?? .clear))
+            model: model == member.model ? nil : model))
     }
 }

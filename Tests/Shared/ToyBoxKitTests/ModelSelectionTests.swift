@@ -59,52 +59,55 @@ struct ModelSelectionTests {
         #expect(model.resolvedContextTier(requested: "default") == nil)
     }
 
-    @Test func clearingMemberModelDoesNotRequireCatalogChoicesOrACompatibleDefault() {
+    @Test func aModelWithoutACatalogStaysAndNothingClearsIt() {
         let model = ModelConfiguration(provider: "copilot", name: "existing-model",
                                        options: ["reasoningEffort": .string("high")])
-        let member = ChannelModelSelection(model: model, openingModel: model, provider: "copilot", scope: .member)
-        #expect(member.isEnabled)
-        #expect(member.key == "copilot/existing-model")
-        #expect(member.selecting("") == nil)
-        let cleared = ChannelModelSelection(model: member.selecting(""), openingModel: model,
-                                             provider: "copilot", scope: .member)
-        #expect(cleared.key == "")
-        #expect(cleared.retainedModel == model)
-        #expect(cleared.selecting("copilot/existing-model") == model)
-        #expect(!ChannelModelSelection(model: nil, scope: .channel).isEnabled)
-        #expect(ChannelModelSelection(model: nil, scope: .member).isEnabled)
+        let selection = ChannelModelSelection(model: model, provider: "copilot")
+        #expect(!selection.isEnabled)
+        #expect(selection.key == "copilot/existing-model")
+        #expect(selection.retainedModel == model)
+        #expect(selection.selecting("") == model)
+        #expect(selection.selecting("copilot/existing-model") == model)
     }
 
     @Test func choosingTheSameAvailableModelKeepsEveryOption() {
         let model = ModelConfiguration(provider: "copilot", name: "first",
                                        options: ["contextTier": .string("long")])
-        let selection = ChannelModelSelection(model: model, catalog: catalog(), scope: .member)
+        let selection = ChannelModelSelection(model: model, catalog: catalog())
         #expect(selection.selected?.id == "first")
         #expect(selection.retainedModel == nil)
         #expect(selection.selecting("copilot/first") == model)
         #expect(selection.selecting("copilot/second") == .init(provider: "copilot", name: "second"))
         #expect(selection.selecting("unknown/model") == model)
-        #expect(ChannelModelSelection(model: model, catalog: catalog(), scope: .channel).selecting("") == model)
+        #expect(selection.selecting("") == model)
     }
 
     @Test func catalogProviderTakesPrecedenceWithoutChangingDefaultEligibility() {
         var catalog = catalog()
         catalog.provider = "other"
-        let selection = ChannelModelSelection(model: nil, catalog: catalog, provider: "copilot", scope: .channel)
+        let selection = ChannelModelSelection(model: nil, catalog: catalog, provider: "copilot")
         #expect(selection.choices.map(\.provider) == ["other"])
         #expect(selection.defaultModel == catalog.defaultModel)
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, provider: "incompatible", scope: .channel).defaultModel == nil)
+        #expect(ChannelModelSelection(model: nil, catalog: catalog, provider: "incompatible").defaultModel == nil)
         catalog.defaultModel = .init(provider: "copilot", name: "missing")
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, scope: .channel).defaultModel == nil)
+        #expect(ChannelModelSelection(model: nil, catalog: catalog).defaultModel == nil)
     }
 
-    @Test func membersNeverReceiveAnAutomaticOverrideAndExistingChannelModelsAreNotReplaced() {
-        let catalog = catalog()
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, scope: .member).defaultModel == nil)
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, scope: .member).selecting("") == nil)
-        #expect(ChannelModelSelection(model: nil, catalog: catalog, scope: .channel).defaultModel == catalog.defaultModel)
-        #expect(ChannelModelSelection(model: .init(provider: "copilot", name: "unavailable"),
-                                      catalog: catalog, scope: .channel).defaultModel == nil)
+    @Test func aModelIsNamedAsThePickerNamesItOrByItsIDs() throws {
+        let models = try JSONDecoder().decode([ProviderModel].self, from: Data(#"""
+            [{"id":"claude-opus-5.5","name":"Claude Opus 5.5","provider":"copilot","providerName":"GitHub Copilot",
+              "supportedContextTiers":[{"name":"default","tokenWindow":200000},
+                                       {"name":"long_context","tokenWindow":1000000},{"name":"extended"}]}]
+            """#.utf8))
+        func model(_ options: [String: JSONValue]) -> ModelConfiguration {
+            .init(provider: "copilot", name: "claude-opus-5.5", options: options)
+        }
+        #expect(model([:]).label(in: models) == "Claude Opus 5.5 · GitHub Copilot")
+        #expect(model([:]).label(in: []) == "claude-opus-5.5 · copilot")
+        #expect(model(["reasoningEffort": .string("high"), "contextTier": .string("long_context")])
+                .optionsLabel(in: models) == "High reasoning · 1M context")
+        #expect(model(["contextTier": .string("extended")]).optionsLabel(in: models) == "Extended")
+        #expect(model([:]).optionsLabel(in: models) == nil)
     }
 
     private func catalog() -> ModelCatalog {
