@@ -34,7 +34,9 @@ let package = Package(
     ]),
     targets: [
         .target(name: "ToyBoxKit", path: "Sources/Shared/ToyBoxKit"),
-        .target(name: "ToyBoxClient", dependencies: ["ToyBoxKit"], path: "Sources/Shared/ToyBoxClient"),
+        // The conversation's list, kept free of Toy Box so it could leave as its own library.
+        .target(name: "TranscriptKit", path: "Sources/Shared/TranscriptKit"),
+        .target(name: "ToyBoxClient", dependencies: ["ToyBoxKit", "TranscriptKit"], path: "Sources/Shared/ToyBoxClient"),
         .target(name: "ToyBoxIntelligence", dependencies: ["ToyBoxKit", "ToyBoxClient"],
                 path: "Sources/Shared/ToyBoxIntelligence"),
         .target(name: "ToyBoxUI", dependencies: ["ToyBoxKit", "ToyBoxClient"], path: "Sources/Shared/ToyBoxUI"),
@@ -51,7 +53,7 @@ let package = Package(
                 swiftSettings: [.unsafeFlags(["-application-extension"])]),
         .executableTarget(name: "ToyBoxMobile", dependencies: [
             "ToyBoxClient", "ToyBoxIntelligence", "ToyBoxUI", "ToyBoxMobileIntegrations", "ToyBoxTerminal",
-            .product(name: "Thrush", package: "thrush"),
+            "TranscriptKit", .product(name: "Thrush", package: "thrush"),
         ], path: "Sources/Mobile/ToyBoxMobile", linkerSettings: simulatedEntitlements("dev.toybox.mobile")),
         .executableTarget(
             name: "ToyBoxMobileWidget", dependencies: [
@@ -122,6 +124,7 @@ let package = Package(
             path: "Tests/Shared/ToyBoxKitTests",
             resources: [.copy("Fixtures")]
         ),
+        .testTarget(name: "TranscriptKitTests", dependencies: ["TranscriptKit"], path: "Tests/Shared/TranscriptKitTests"),
         .testTarget(name: "ToyBoxClientTests", dependencies: ["ToyBoxClient", "ToyBoxTesting"], path: "Tests/Shared/ToyBoxClientTests"),
         .testTarget(name: "ToyBoxUITests", dependencies: ["ToyBoxUI", "ToyBoxTesting"], path: "Tests/Shared/ToyBoxUITests"),
         .testTarget(name: "ToyBoxTerminalTests", dependencies: ["ToyBoxTerminal"], path: "Tests/Shared/ToyBoxTerminalTests"),
