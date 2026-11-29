@@ -46,6 +46,14 @@ extension ChannelCatalogStore {
     public func target(_ channelID: String) -> ChannelTarget? {
         ChannelTarget(serverURL: api.baseURL.absoluteString, channelID: channelID)
     }
+
+    /// A channel a chooser offers, on its server.
+    public struct Choice: Identifiable {
+        public let target: ChannelTarget
+        public let catalog: ChannelCatalogStore
+        public let channel: Channel
+        public var id: ChannelTarget { target }
+    }
 }
 
 extension [ChannelCatalogStore] {
@@ -65,6 +73,24 @@ extension [ChannelCatalogStore] {
     /// A channel as its server's catalog lists it.
     @MainActor public func listed(_ target: ChannelTarget) -> Channel? {
         first(at: target.serverURL)?.channels.first { $0.id == target.channelID }
+    }
+
+    /// Up to three recent channels across every server, then each server's others A to Z, which
+    /// with one server is `choices(matching:recentIDs:)`.
+    @MainActor public func choices(matching query: String, recents: [ChannelTarget])
+        -> (recent: [ChannelCatalogStore.Choice], others: [[ChannelCatalogStore.Choice]]) {
+        let recent = recents.prefix(3).compactMap { target -> ChannelCatalogStore.Choice? in
+            guard let catalog = first(at: target.serverURL),
+                  let channel = catalog.channels.first(where: { $0.id == target.channelID }),
+                  channel.matches(query) else { return nil }
+            return .init(target: target, catalog: catalog, channel: channel)
+        }
+        return (recent, map { catalog in
+            let recentIDs = recent.filter { $0.catalog === catalog }.map(\.channel.id)
+            return catalog.channels.choices(matching: query, recentIDs: recentIDs).others.compactMap { channel in
+                catalog.target(channel.id).map { .init(target: $0, catalog: catalog, channel: channel) }
+            }
+        })
     }
 
     /// The first catalog in Settings order that lists a channel, for a reference that doesn't name its

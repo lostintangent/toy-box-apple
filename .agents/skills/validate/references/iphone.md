@@ -97,8 +97,7 @@ or presentation is in flight.
   Re-enumerate after runtime or device changes, and never infer IDs from posture.
 - Slider **0** was folded. The unfolded value is unverified, because Computer Use refused setting
   it and its advertised increment. A requested value is not a measured result.
-- Legacy `{"fold":false}` fails with native diagnostics. Never use display power: it didn't change
-  the scene and can crash SpringBoard.
+- Never use display power to fold: it didn't change the scene and can crash SpringBoard.
 
 | Script | What it checks |
 | --- | --- |

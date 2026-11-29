@@ -3,23 +3,9 @@ import SwiftUI
 import ToyBoxWidgetViews
 import WidgetKit
 
-enum MobileNeedsYouState: Equatable {
-    case waiting, empty, stale, notConnected
-
-    init(entry: NeedsYouEntry) {
-        guard let snapshot = entry.snapshot, snapshot.isAvailable else {
-            self = .notConnected
-            return
-        }
-        self = snapshot.isStale(at: entry.date) ? .stale : snapshot.waitingCount == 0 ? .empty : .waiting
-    }
-}
-
 struct MobileNeedsYouWidgetContent: View {
     let entry: NeedsYouEntry
     @Environment(\.widgetFamily) private var family
-
-    private var state: MobileNeedsYouState { .init(entry: entry) }
 
     var body: some View {
         if family == .accessoryRectangular {
@@ -47,23 +33,18 @@ struct MobileNeedsYouWidgetContent: View {
 
     private var lockScreen: some View {
         VStack(alignment: .leading, spacing: 2) {
-            switch state {
-            case .waiting:
-                if let snapshot = entry.snapshot {
-                    Text(snapshot.waitingCount == 1
-                         ? "1 channel needs you" : "\(snapshot.waitingCount) channels need you")
-                        .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            switch entry.snapshot?.status(at: entry.date) ?? .notConnected {
+            case .waiting(let count):
+                Text(count == 1 ? "1 channel needs you" : "\(count) channels need you")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
             case .empty:
                 NeedsYouEmptyState()
-            case .stale:
+            case .stale(_, let updatedAt):
                 Text("May be out of date").font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
-                if let snapshot = entry.snapshot {
-                    Text("Last update \(snapshot.updatedAt, format: .dateTime.hour().minute())")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
+                Text("Last update \(updatedAt, format: .dateTime.hour().minute())")
+                    .font(.caption2).foregroundStyle(.secondary)
             case .notConnected:
                 Text("Open Toy Box to connect").font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)

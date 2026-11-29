@@ -169,8 +169,28 @@ struct WaitingRequestTests {
         #expect(snapshot.updatedAt == now.addingTimeInterval(-60))
         #expect(Set(snapshot.requests.map(\.id)).count == 5)
         #expect(!NeedsYouSnapshot(servers: []).isAvailable)
-        #expect(try NeedsYouSnapshot.version(of: JSONEncoder().encode(snapshot)) == NeedsYouSnapshot.currentVersion)
-        #expect(try NeedsYouSnapshot.version(of: Data(#"{"version":1,"serverURL":"https://work.test"}"#.utf8)) == 1)
+        #expect(try NeedsYouSnapshot(saved: JSONEncoder().encode(snapshot)) == snapshot)
+        #expect(try NeedsYouSnapshot(saved: Data(#"{"version":1,"serverURL":"https://work.test"}"#.utf8)) == nil)
+        #expect(throws: NeedsYouSnapshot.NewerVersion.self) {
+            try NeedsYouSnapshot(saved: Data(#"{"version":\#(NeedsYouSnapshot.currentVersion + 1)}"#.utf8))
+        }
+    }
+
+    @Test func aSnapshotNeverClaimsAnEmptyInboxItCannotVouchFor() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        func status(_ count: Int, offline: Bool = false, available: Bool = true,
+                    after interval: TimeInterval = 0) -> NeedsYouSnapshot.Status {
+            NeedsYouSnapshot(servers: [.init(serverURL: "https://work.test", updatedAt: now, isOffline: offline,
+                                             isAvailable: available, waitingCount: count, requests: [])])
+                .status(at: now + interval)
+        }
+        #expect(status(0) == .empty)
+        #expect(status(9) == .waiting(9), "The count is every waiting request, not only the five saved")
+        #expect(status(9, after: NeedsYouSnapshot.freshnessInterval - 1) == .waiting(9))
+        #expect(status(0, after: NeedsYouSnapshot.freshnessInterval) == .stale(waitingCount: 0, updatedAt: now))
+        #expect(status(7, offline: true) == .stale(waitingCount: 7, updatedAt: now))
+        #expect(status(0, available: false) == .notConnected)
+        #expect(status(-1) == .notConnected)
     }
 
     @Test func anUnreachableServerKeepsItsLastPartWhileTheOthersRefresh() throws {

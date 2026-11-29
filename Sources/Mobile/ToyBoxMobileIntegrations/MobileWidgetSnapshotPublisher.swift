@@ -12,11 +12,6 @@ public final class MobileWidgetSnapshotPublisher {
     private var generation = UUID()
     private let logger = Logger(subsystem: "dev.toybox.mobile", category: "Widget")
 
-    private enum Failure: LocalizedError {
-        case unsupportedSnapshot
-        var errorDescription: String? { "Toy Box cannot read this version of its saved widget snapshot." }
-    }
-
     public init(directory: URL? = nil,
                 reload: @escaping @MainActor () -> Void = {
                     WidgetCenter.shared.reloadTimelines(ofKind: NeedsYouSnapshot.kind)
@@ -24,18 +19,9 @@ public final class MobileWidgetSnapshotPublisher {
         let directory = try directory ?? MobileSharedContainer.url()
         file = directory.appendingPathComponent(NeedsYouSnapshot.fileName)
         self.reload = reload
-        let data: Data
-        do {
-            data = try Data(contentsOf: file)
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            previous = nil
-            return
-        }
-        let version = try NeedsYouSnapshot.version(of: data)
-        guard version <= NeedsYouSnapshot.currentVersion else { throw Failure.unsupportedSnapshot }
-        // An older version's snapshot is written over, as if there were none.
-        previous = version == NeedsYouSnapshot.currentVersion
-            ? try JSONDecoder().decode(NeedsYouSnapshot.self, from: data) : nil
+        // An older version's snapshot is written over, as if there were none, and a newer one refused.
+        do { previous = try NeedsYouSnapshot(saved: Data(contentsOf: file)) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile {}
     }
 
     /// Publishes the waiting requests the app's channel list shows, so both agree. A server whose
@@ -48,7 +34,8 @@ public final class MobileWidgetSnapshotPublisher {
             guard catalog.isLoaded, catalog.phase.message == nil else {
                 return .offline(serverURL, in: previous, at: now)
             }
-            return try part(of: catalog, serverURL: serverURL)
+            return .init(serverURL: serverURL, updatedAt: now, isOffline: false, isAvailable: true,
+                         waiting: catalog.waitingRequests())
         }))
     }
 
@@ -104,18 +91,9 @@ public final class MobileWidgetSnapshotPublisher {
         await catalog.refresh()
         try Task.checkCancellation()
         if let failure = catalog.phase.failure { throw failure }
-        return try part(of: catalog, serverURL: serverURL)
-    }
-
-    private func part(of catalog: ChannelCatalogStore, serverURL: String) throws -> NeedsYouSnapshot.Server {
-        guard catalog.state != nil else { throw ChannelAPIError.invalidResponse }
-        let waiting = catalog.waitingRequests()
-        for entry in waiting {
-            guard entry.sequence < Int.max, ChannelWaitingRequest.ID(
-                serverURL: serverURL, channelID: entry.channel.id, sequence: entry.sequence
-            ) != nil else { throw ChannelAPIError.invalidMessage("A waiting request has an invalid sequence.") }
-        }
-        return .init(serverURL: serverURL, updatedAt: .now, isOffline: false, isAvailable: true, waiting: waiting)
+        guard catalog.isLoaded else { throw ChannelAPIError.invalidResponse }
+        return .init(serverURL: serverURL, updatedAt: .now, isOffline: false, isAvailable: true,
+                     waiting: catalog.waitingRequests())
     }
 
     func publish(_ proposed: NeedsYouSnapshot, now: Date = .now) throws {

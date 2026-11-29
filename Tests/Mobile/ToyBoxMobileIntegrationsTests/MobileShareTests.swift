@@ -237,10 +237,7 @@ struct MobileShareTests {
         #expect(session.catalogs.map(\.name) == ["Work", "Home"])
 
         let choices = session.choices(matching: "")
-        #expect(choices.recent.map(\.channel.id) == ["design"])
-        #expect(choices.recent.first?.catalog === session.catalogs[1], "A recent channel stays on its own server")
-        #expect(choices.others.map { $0.map(\.channel.id) } == [["design", "studio"], ["studio"]])
-        #expect(Set(choices.others.joined().map(\.id) + choices.recent.map(\.id)).count == 4)
+        #expect(choices.recent.map(\.target) == [Self.target("design", on: second.serverURL)])
 
         session.choose(try #require(choices.others[1].first))
         await session.send()
@@ -260,7 +257,7 @@ struct MobileShareTests {
     }
 
     /// A channel the sheet offers on its only server.
-    private static func choice(_ id: String, in session: MobileShareSession) throws -> MobileShareSession.Choice {
+    private static func choice(_ id: String, in session: MobileShareSession) throws -> ChannelCatalogStore.Choice {
         try #require(session.choices(matching: "").others.first?.first { $0.channel.id == id })
     }
 

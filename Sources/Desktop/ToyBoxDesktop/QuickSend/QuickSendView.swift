@@ -277,7 +277,7 @@ struct QuickSendView: View {
         }
     }
 
-    private func select(_ choice: QuickSendTargetHistory.Choice) {
+    private func select(_ choice: ChannelCatalogStore.Choice) {
         model.quickSend.leaveReply()
         history?.choose(choice)
         installSession(choice.target)
@@ -375,7 +375,7 @@ struct QuickSendChannelChooser: View {
     let history: QuickSendTargetHistory
     let selected: ChannelTarget?
     let retry: () -> Void
-    let choose: (QuickSendTargetHistory.Choice) -> Void
+    let choose: (ChannelCatalogStore.Choice) -> Void
     @ViewState private var query = ""
     @ViewState private var highlighted: ChannelTarget?
     @ViewState private var listHeight: CGFloat?
@@ -384,12 +384,12 @@ struct QuickSendChannelChooser: View {
 
     private static let maximumListHeight: CGFloat = 252
 
-    private var choices: (recent: [QuickSendTargetHistory.Choice], others: [[QuickSendTargetHistory.Choice]]) {
+    private var choices: (recent: [ChannelCatalogStore.Choice], others: [[ChannelCatalogStore.Choice]]) {
         history.choices(in: catalogs, query: query)
     }
 
     /// Every choice in the order the list shows them.
-    private var matches: [QuickSendTargetHistory.Choice] {
+    private var matches: [ChannelCatalogStore.Choice] {
         let choices = choices
         return choices.recent + choices.others.joined()
     }
@@ -452,9 +452,9 @@ struct QuickSendChannelChooser: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func row(_ choice: QuickSendTargetHistory.Choice) -> some View {
+    private func row(_ choice: ChannelCatalogStore.Choice) -> some View {
         HStack(spacing: 8) {
-            ChannelMark(choice.channel.avatar, api: catalogs.first(at: choice.target.serverURL)?.api, size: 24)
+            ChannelMark(choice.channel.avatar, api: choice.catalog.api, size: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(choice.channel.name).lineLimit(1)
                 if let directory = choice.channel.directory, !directory.isEmpty {

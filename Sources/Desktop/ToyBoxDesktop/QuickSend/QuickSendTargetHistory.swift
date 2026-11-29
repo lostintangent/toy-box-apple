@@ -6,13 +6,6 @@ import Observation
 /// Where Quick Send starts and the order its chooser lists channels, across every server.
 @MainActor @Observable
 final class QuickSendTargetHistory {
-    /// A channel on its server.
-    struct Choice: Identifiable, Equatable {
-        let target: ChannelTarget
-        let channel: Channel
-        var id: ChannelTarget { target }
-    }
-
     private struct Saved: Codable {
         var lastChosen: ChannelTarget?
         var draftTarget: ChannelTarget?
@@ -60,7 +53,7 @@ final class QuickSendTargetHistory {
         selected = initialTarget(in: catalogs, lastUsed: lastUsed, hasDraft: hasDraft)
     }
 
-    func choose(_ choice: Choice) {
+    func choose(_ choice: ChannelCatalogStore.Choice) {
         selected = choice.target
         saved.lastChosen = choice.target
         saved.recents.removeAll { $0 == choice.target }
@@ -80,19 +73,10 @@ final class QuickSendTargetHistory {
         save()
     }
 
-    /// Up to three recent channels across every server, then each server's others A to Z, which
-    /// with one server is `choices(matching:recentIDs:)`.
-    func choices(in catalogs: [ChannelCatalogStore], query: String) -> (recent: [Choice], others: [[Choice]]) {
-        let recent = saved.recents.prefix(3).compactMap { target -> Choice? in
-            let channel = catalogs.listed(target)
-            return channel.flatMap { $0.matches(query) ? Choice(target: target, channel: $0) : nil }
-        }
-        return (recent, catalogs.map { catalog in
-            let recentIDs = recent.compactMap { catalog.target($0.channel.id) == $0.target ? $0.channel.id : nil }
-            return catalog.channels.choices(matching: query, recentIDs: recentIDs).others.compactMap { channel in
-                catalog.target(channel.id).map { Choice(target: $0, channel: channel) }
-            }
-        })
+    /// The chooser's channels, starting with the ones chosen here most recently.
+    func choices(in catalogs: [ChannelCatalogStore], query: String)
+        -> (recent: [ChannelCatalogStore.Choice], others: [[ChannelCatalogStore.Choice]]) {
+        catalogs.choices(matching: query, recents: saved.recents)
     }
 
     private func save() {

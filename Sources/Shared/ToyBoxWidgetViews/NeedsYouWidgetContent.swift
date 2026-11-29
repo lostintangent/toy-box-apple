@@ -38,44 +38,47 @@ package struct NeedsYouWidgetContent: View {
     private var limit: Int {
         min(maximumRequests ?? 5, family == .systemSmall ? 1 : family == .systemMedium ? 2 : 5)
     }
-    private var snapshot: NeedsYouSnapshot? { entry.snapshot.flatMap { $0.isAvailable ? $0 : nil } }
+    private var state: NeedsYouSnapshot.Status { entry.snapshot?.status(at: entry.date) ?? .notConnected }
+    private var requests: [NeedsYouSnapshot.Request] { Array((entry.snapshot?.requests ?? []).prefix(limit)) }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let snapshot {
-                if snapshot.isStale(at: entry.date) {
-                    status(title: "May be out of date", symbol: "clock", lastUpdate: snapshot.updatedAt)
-                } else if snapshot.waitingCount == 0 {
-                    NeedsYouEmptyState()
-                } else {
-                    VStack(alignment: .leading, spacing: family == .systemLarge ? 12 : 8) {
-                        ForEach(Array(snapshot.requests.prefix(limit))) { request in
-                            let link = NeedsYouRequestLink(serverURL: request.serverURL,
-                                                           channelID: request.channelID, sequence: request.sequence)
-                            if let url = link.url {
-                                HStack(alignment: .center, spacing: 8) {
-                                    Link(destination: url) { requestRow(request) }
-                                        .accessibilityLabel("\(request.channelName): \(request.quote)")
-                                    if family != .systemSmall, let replyURL = link.replyURL {
-                                        Link(destination: replyURL) {
-                                            Image(systemName: "arrowshape.turn.up.left")
-                                                .font(.system(size: 13, weight: .medium))
-                                                .frame(width: replyTargetSize, height: replyTargetSize)
-                                                .contentShape(Rectangle())
-                                        }
-                                        .widgetAccentable()
-                                        .accessibilityLabel("Reply in \(request.channelName)")
-                                        .help("Reply in \(request.channelName)")
+            switch state {
+            case .notConnected:
+                status(title: "Open Toy Box to connect", symbol: "bubble.left.and.bubble.right")
+            case .stale(_, let updatedAt):
+                status(title: "May be out of date", symbol: "clock", lastUpdate: updatedAt)
+            case .empty:
+                NeedsYouEmptyState()
+            case .waiting(let count):
+                VStack(alignment: .leading, spacing: family == .systemLarge ? 12 : 8) {
+                    ForEach(requests) { request in
+                        let link = NeedsYouRequestLink(serverURL: request.serverURL,
+                                                       channelID: request.channelID, sequence: request.sequence)
+                        if let url = link.url {
+                            HStack(alignment: .center, spacing: 8) {
+                                Link(destination: url) { requestRow(request) }
+                                    .accessibilityLabel("\(request.channelName): \(request.quote)")
+                                if family != .systemSmall, let replyURL = link.replyURL {
+                                    Link(destination: replyURL) {
+                                        Image(systemName: "arrowshape.turn.up.left")
+                                            .font(.system(size: 13, weight: .medium))
+                                            .frame(width: replyTargetSize, height: replyTargetSize)
+                                            .contentShape(Rectangle())
                                     }
+                                    .widgetAccentable()
+                                    .accessibilityLabel("Reply in \(request.channelName)")
+                                    .help("Reply in \(request.channelName)")
                                 }
                             }
                         }
                     }
-                    Spacer(minLength: 0)
-                    footer(snapshot)
                 }
-            } else {
-                status(title: "Open Toy Box to connect", symbol: "bubble.left.and.bubble.right")
+                Spacer(minLength: 0)
+                if count > requests.count {
+                    Text("\(count - requests.count) more waiting")
+                        .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -86,8 +89,7 @@ package struct NeedsYouWidgetContent: View {
     }
 
     private var firstURL: URL? {
-        guard let snapshot, !snapshot.isStale(at: entry.date),
-              let request = snapshot.requests.first else { return NeedsYouSnapshot.mainURL }
+        guard case .waiting = state, let request = requests.first else { return NeedsYouSnapshot.mainURL }
         return NeedsYouRequestLink(serverURL: request.serverURL,
                                   channelID: request.channelID, sequence: request.sequence).url
     }
@@ -118,14 +120,6 @@ package struct NeedsYouWidgetContent: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private func footer(_ snapshot: NeedsYouSnapshot) -> some View {
-        let displayedCount = min(limit, snapshot.requests.count)
-        if snapshot.waitingCount > displayedCount {
-            Text("\(snapshot.waitingCount - displayedCount) more waiting")
-                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-        }
     }
 }
 

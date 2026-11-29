@@ -47,10 +47,7 @@ final class WidgetSnapshotPublisher {
             if !loadedPrevious {
                 loadedPrevious = true
                 do {
-                    let data = try Data(contentsOf: file)
-                    if try NeedsYouSnapshot.version(of: data) == NeedsYouSnapshot.currentVersion {
-                        previous = try JSONDecoder().decode(NeedsYouSnapshot.self, from: data)
-                    }
+                    previous = try NeedsYouSnapshot(saved: Data(contentsOf: file))
                 } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
                     // The first launch has no snapshot yet.
                 } catch {

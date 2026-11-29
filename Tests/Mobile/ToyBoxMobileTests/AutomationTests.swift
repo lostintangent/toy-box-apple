@@ -118,7 +118,7 @@ struct AutomationTests {
     @Test func scriptPreservesActionsAndRejectsUnknownOrContradictoryInputs() throws {
         let steps = try JSONDecoder().decode([MobileAutomationStep].self, from: Data("""
             [{"tap":"Studio demo"},{"type":"Hello"},{"wait":"Needs you","timeout":20},
-             {"screenshot":"reply","display":"3"},{"back":true},{"fold":false},
+             {"screenshot":"reply","display":"3"},{"back":true},
              {"action":"Reply","on":"message-12"},
              {"wait":"@Lead","absent":true},{"scroll":"down","on":"overview-form"},
              {"drag":"up","on":"conversation-transcript"},{"posture":"folded"},{"posture":"unfolded","timeout":60},
@@ -126,7 +126,7 @@ struct AutomationTests {
              {"background":3,"post":"/demo/reaction","timeout":10}]
             """.utf8))
         #expect(steps.map(\.action) == [.tap("Studio demo"), .type("Hello"), .wait("Needs you", absent: false),
-                                       .screenshot("reply", "3"), .back, .fold(false),
+                                       .screenshot("reply", "3"), .back,
                                        .customAction("Reply", on: "message-12"),
                                        .wait("@Lead", absent: true), .scroll(.down, on: "overview-form"),
                                        .drag(.up, on: "conversation-transcript"), .posture(.folded), .posture(.unfolded),
@@ -134,7 +134,7 @@ struct AutomationTests {
                                        .background(3)])
         #expect(steps[0].timeout == 12 && steps[2].timeout == 20)
         for invalid in [#"{"tap":"x","wait":"x"}"#, #"{"type":""}"#, #"{"back":false}"#,
-                        #"{"fold":1}"#, #"{"tap":"x","display":"1"}"#,
+                        #"{"fold":false}"#, #"{"tap":"x","display":"1"}"#,
                         #"{"wait":"x","timeout":0}"#, #"{"tap":"x","typo":true}"#,
                         #"{"action":"Reply"}"#, #"{"action":"Reply","on":""}"#,
                         #"{"tap":"Reply","on":"message-12"}"#, #"{"wait":"x","absent":"yes"}"#,

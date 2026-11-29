@@ -474,4 +474,27 @@ struct CatalogTests {
         #expect(ChannelCatalogStore.name(of: "https://[::1]:8443") == "[::1]:8443")
         #expect(ChannelCatalogStore.name(of: "https://studio.test:443/prefix") == "studio.test")
     }
+
+    @Test @MainActor func choicesOfferThreeRecentsAcrossServersThenEachServersOthers() async throws {
+        let channels = ["alpha", "beta", "gamma"].map { id in
+            Channel(id: id, name: id.capitalized, model: .init(provider: "test", name: "test"), updatedAt: "2026-10-24T00:00:00Z")
+        }
+        let work = MockTransport { _, _ in try .json(ChannelCatalog(lead: testLeadProfile, channels: [channels[1], channels[0]])) }
+        let home = MockTransport { _, _ in try .json(ChannelCatalog(lead: testLeadProfile, channels: [channels[2], channels[0]])) }
+        let catalogs = [ChannelCatalogStore(api: try work.api()), ChannelCatalogStore(api: try home.api())]
+        for catalog in catalogs { await catalog.refresh() }
+        func target(_ id: String, _ server: Int) -> ChannelTarget? { catalogs[server].target(id) }
+        let removed = try #require(ChannelTarget(serverURL: "https://removed.test", channelID: "alpha"))
+        let recents = try [#require(target("alpha", 1)), removed, #require(target("beta", 0)), #require(target("gamma", 1))]
+
+        let all = catalogs.choices(matching: "", recents: recents)
+        #expect(all.recent.map(\.target) == [target("alpha", 1), target("beta", 0)],
+                "A channel on a server you removed still counts toward the three")
+        #expect(all.recent.map { $0.catalog === catalogs[1] } == [true, false])
+        #expect(all.others.map { $0.map(\.target) } == [[target("alpha", 0)], [target("gamma", 1)]],
+                "The same channel ID on another server is its own channel")
+        let alpha = catalogs.choices(matching: "ALPHA", recents: recents)
+        #expect(alpha.recent.map(\.target) == [target("alpha", 1)])
+        #expect(alpha.others.map { $0.map(\.target) } == [[target("alpha", 0)], []])
+    }
 }
