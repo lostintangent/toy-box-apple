@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModels
 import ImageIO
+import ToyBoxKit
 import Vision
 
 /// Image descriptions for VoiceOver: one or two plain sentences, checked against on-device text
@@ -111,7 +112,7 @@ struct AltTextGeneration: Sendable {
         outcome.recognition = ContinuousClock.now - reading
         do {
             let session = LanguageModelSession(model: model, instructions: Instructions(AltTextPrompt.instructions))
-            let prompt = AltTextPrompt.prompt(recognizedText: recognized.truncated(limit: AltTextPrompt.maximumRecognizedCharacters))
+            let prompt = AltTextPrompt.prompt(recognizedText: recognized.clipped(to: AltTextPrompt.maximumRecognizedCharacters))
             let response = try await session.respond(
                 generating: AltTextContent.self,
                 options: GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 120)

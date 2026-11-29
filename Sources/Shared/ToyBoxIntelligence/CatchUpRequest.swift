@@ -256,7 +256,7 @@ struct CatchUpDescriber: Sendable {
             return nil
         }
         return CatchUpEntry(sequence: sequence, speaker: nil, addressees: [],
-                            text: description.truncated(), priority: priority)
+                            text: description.clipped(to: CatchUpEntry.maximumCharacters), priority: priority)
     }
 }
 
@@ -287,19 +287,11 @@ extension String {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// The text cut at a word boundary with an ellipsis when it's longer than `limit` characters.
-    func truncated(limit: Int = CatchUpEntry.maximumCharacters) -> String {
-        guard count > limit else { return self }
-        let prefix = self.prefix(limit)
-        let cut = prefix.lastIndex(of: " ").map { prefix[..<$0] } ?? prefix
-        return cut.trimmingCharacters(in: CharacterSet(charactersIn: " ,;:")) + "\u{2026}"
-    }
-
     /// Up to `limit` characters. Long text keeps its opening quarter and its ending, joined by an
     /// ellipsis, since a message's ask or conclusion usually comes last.
     func condensed(limit: Int) -> String {
-        guard count > limit, limit >= 200 else { return truncated(limit: limit) }
-        let head = truncated(limit: limit / 4)
+        guard count > limit, limit >= 200 else { return clipped(to: limit) }
+        let head = clipped(to: limit / 4)
         var tail = String(suffix(limit - limit / 4 - 3))
         if let space = tail.firstIndex(where: \.isWhitespace) { tail = String(tail[space...]) }
         return head + " " + tail.trimmingCharacters(in: .whitespacesAndNewlines)
