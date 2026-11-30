@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// A message's attachments in one row, 8 points apart, that scrolls sideways once they overflow.
-/// Each app supplies its own tiles. The row keeps the tile the image viewer presents in view, so
+/// One tile is about 240 points at most, which fits the narrowest lane, so it skips the scroll view.
+/// Choosing by count means a resize or a loading image never swaps the tiles' views. Each app
+/// supplies its own tiles. The row keeps the tile the image viewer presents in view, so
 /// the viewer can close into it.
 public struct TranscriptAttachmentStrip<Tile: View>: View {
     let count: Int
@@ -21,11 +23,11 @@ public struct TranscriptAttachmentStrip<Tile: View>: View {
     static var shadowRoom: CGFloat { 4 }
 
     public var body: some View {
-        // A scroll view is costly to build, so only tiles too wide to fit get one.
-        ViewThatFits(in: .horizontal) {
+        if count > 1 {
+            scrollingTiles
+        } else {
             tiles
                 .frame(maxWidth: .infinity, alignment: alignment == .trailing ? .trailing : .leading)
-            scrollingTiles
         }
     }
 
@@ -47,6 +49,8 @@ public struct TranscriptAttachmentStrip<Tile: View>: View {
             // Never, not hidden: with a mouse or "Always" scroll bars, hidden still shows a legacy
             // scroller, which would make an overflowing strip 17 points taller than a fitting one.
             .scrollIndicators(.never)
+            // A row that fits never bounces, so a sideways drag across it stays with the transcript.
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .defaultScrollAnchor(alignment, for: .alignment)
             .onChange(of: presented) { _, position in
                 guard let position else { return }

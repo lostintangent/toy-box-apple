@@ -42,6 +42,21 @@ struct TranscriptTests {
     }
 
     @MainActor
+    @Test func onlyAStripOfMoreThanOneAttachmentBuildsAScrollView() {
+        func platformViews(_ count: Int) -> [NSView] {
+            let host = NSHostingView(rootView: TranscriptAttachmentStrip(count: count, alignment: .leading, presented: nil) { _ in
+                Color.gray.frame(width: 240, height: 160)
+            }.frame(width: 400))
+            host.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+            host.layoutSubtreeIfNeeded()
+            func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+            return all(host)
+        }
+        #expect(!platformViews(1).contains { $0 is NSScrollView })
+        #expect(platformViews(2).contains { $0 is NSScrollView })
+    }
+
+    @MainActor
     @Test func onlyACodeBlockTooWideToFitBuildsAScrollViewAndCopyCodeIsNoAppKitControl() {
         func platformViews(_ markdown: String) -> [NSView] {
             let host = NSHostingView(rootView: TranscriptMarkdown(content: markdown).frame(width: 400)
