@@ -30,8 +30,10 @@ struct TranscriptItemView: View, @MainActor Equatable {
     var onChoose: (String) -> Void = { _ in }
     var setExpanded: (Bool) -> Void = { _ in }
 
+    /// Compares the item's content, the only part of it the row draws, so a page arriving above,
+    /// which renumbers every item's order, leaves the rows already shown alone.
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.item == rhs.item && lhs.channel == rhs.channel && lhs.statusReactions == rhs.statusReactions
+        lhs.item.content == rhs.item.content && lhs.channel == rhs.channel && lhs.statusReactions == rhs.statusReactions
             && lhs.isHighlighted == rhs.isHighlighted && lhs.isExpanded == rhs.isExpanded
             && lhs.findHighlight == rhs.findHighlight && lhs.choices == rhs.choices && lhs.bookmark == rhs.bookmark
     }
@@ -65,11 +67,16 @@ struct TranscriptItemView: View, @MainActor Equatable {
 
 /// A divider's own row: the landing's summary, when it's New's, above the rule. Dismissing the
 /// summary moves VoiceOver to the rule it leaves.
-struct TranscriptDividerRow: View {
+struct TranscriptDividerRow: View, @MainActor Equatable {
     let divider: TranscriptDivider
     var catchUp: (session: TranscriptCatchUpSession, store: ChannelStore)?
     @AppStorage(IntelligenceSettings.summarizesNewMessages) private var summarizes = true
     @AccessibilityFocusState private var focusesDivider: Bool
+
+    /// The summary draws its own session's changes, so a row changes only with another session.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.divider == rhs.divider && lhs.catchUp?.session === rhs.catchUp?.session
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

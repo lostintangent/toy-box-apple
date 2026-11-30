@@ -32,11 +32,10 @@ public struct Transcript<ID: Hashable>: Equatable {
 
     /// What an item's height is, which decides how its next measure moves the reader.
     public enum Measurement: Hashable, Sendable {
-        /// Never measured. Its first measure scales the reader's passage inside it.
+        /// Not measured at the current width and text size. Its next measure scales the reader's
+        /// passage inside it.
         case estimated
         case measured
-        /// Measured at an old width or text size, so it reflows like an estimate.
-        case stale
         /// Show More or Show Less, which holds the item's top wherever it is.
         case toggled
     }
@@ -70,7 +69,7 @@ public struct Transcript<ID: Hashable>: Equatable {
     // MARK: Properties the app sets
 
     /// The scroll view's visible size, less its insets. A shrink checks `isAtEnd`, and a new width
-    /// marks every height stale.
+    /// returns every height to an estimate.
     public var visibleSize: CGSize = .zero {
         didSet { visibleSizeChanged(from: oldValue) }
     }
@@ -211,7 +210,7 @@ public struct Transcript<ID: Hashable>: Equatable {
         let old = items[index].frame.height
         let measurement = items[index].measurement
         guard measurement != .measured || height != old else { return }
-        let reflows = measurement == .estimated || measurement == .stale
+        let reflows = measurement == .estimated
         let wasAtEnd = isAtEnd
         items[index].frame.size.height = height
         items[index].measurement = .measured
@@ -230,10 +229,10 @@ public struct Transcript<ID: Hashable>: Equatable {
         }
     }
 
-    /// Marks every height stale, like after a text size change. Each keeps its old height as its
-    /// estimate until it measures again.
+    /// Returns every height to an estimate, like after a text size change. Each keeps its old height
+    /// until it measures again.
     public mutating func invalidateHeights() {
-        for index in items.indices where items[index].measurement == .measured { items[index].measurement = .stale }
+        for index in items.indices where items[index].measurement == .measured { items[index].measurement = .estimated }
     }
 
     // MARK: Derived
@@ -270,7 +269,7 @@ public struct Transcript<ID: Hashable>: Equatable {
         if visibleSize.width != old.width {
             for index in items.indices {
                 items[index].frame.size.width = visibleSize.width
-                if old.width > 0, items[index].measurement == .measured { items[index].measurement = .stale }
+                if old.width > 0, items[index].measurement == .measured { items[index].measurement = .estimated }
             }
         }
         if case .item = place, visibleSize.height < old.height, old.height > 0, isAtEnd(height: old.height),

@@ -50,7 +50,8 @@ public struct TranscriptListRow: Equatable, Identifiable, Sendable {
     }
 
     /// The list's rows, top to bottom. `sending` pairs each message on its way with the divider it
-    /// will have once it's sent.
+    /// will have once it's sent. A message keeps one row from Send through its echo, under the id the
+    /// server confirms it with, so it's never one row leaving and another arriving.
     public static func rows(_ items: [TranscriptItem], sending: [(id: UUID, divider: TranscriptDivider?)],
                             showsOlderHistory: Bool) -> [TranscriptListRow] {
         var rows: [TranscriptListRow] = []
@@ -68,9 +69,10 @@ public struct TranscriptListRow: Equatable, Identifiable, Sendable {
         for item in items {
             add(item.id, .item(item), gapAbove: item.spacing, divider: item.divider)
         }
-        for (index, message) in sending.enumerated() {
+        let shown = Set(items.map(\.id))
+        for (index, message) in sending.enumerated() where !shown.contains(message.id.uuidString) {
             let gap = items.isEmpty && index == 0 ? 0 : TranscriptSpacing.above(message.divider)
-            add("attempt-\(message.id)", .sending(message.id), gapAbove: gap, divider: message.divider)
+            add(message.id.uuidString, .sending(message.id), gapAbove: gap, divider: message.divider)
         }
         if rows.isEmpty { add(emptyID, .empty, gapAbove: 0, divider: nil) }
         return rows

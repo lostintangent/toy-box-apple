@@ -6,6 +6,9 @@
 
 - Leaving Toy Box and coming back now keeps you at the latest message, instead of the conversation jumping up a little, so you can pick up right where you were.
 - Scrolling back through a long conversation now keeps loading older messages all the way to the beginning, instead of sometimes stopping after the first page.
+- Scrolling back through a conversation now feels steady: older messages appear right where they belong instead of sliding into place, text stays still when you pull past either end, and messages never overlap, even after you leave Toy Box and come back.
+- Sending a message now glides the conversation to it smoothly again.
+- Changing the text size, Bold Text or appearance with a conversation open now updates every message right away.
 
 ## iPhone 0.1.57
 

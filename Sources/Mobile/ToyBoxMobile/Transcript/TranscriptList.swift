@@ -58,16 +58,19 @@ final class TranscriptListLink {
 
 /// The phone's transcript: UIKit's list stacked from the bottom, each row a hosted SwiftUI view, laid
 /// out by `TranscriptLayout`, which keeps the reader's place through every measure, page, inset and
-/// resize. Only the link's targets write the scroll, once each.
-struct TranscriptList<Row: View>: UIViewControllerRepresentable {
-    let rows: [Transcript<String>.Item]
+/// resize. Only the link's targets write the scroll, once each. Each row is a value compared with the
+/// one it replaces, so an update redraws only the rows that changed.
+struct TranscriptList<Row: View & Equatable>: UIViewControllerRepresentable {
+    /// Top to bottom.
+    let rows: [Row]
+    /// Each row's place in the transcript.
+    let item: (Row) -> Transcript<String>.Item
     /// Changes when the rows are a different set, like another Message View.
     let viewID: AnyHashable
     /// The bars' and keyboard's insets, which the rows scroll under.
     let insets: EdgeInsets
     let isFinding: Bool
     let link: TranscriptListLink
-    @ViewBuilder let row: (String) -> Row
 
     func makeUIViewController(context: Context) -> TranscriptListController<Row> {
         TranscriptListController(link: link)
@@ -82,7 +85,7 @@ struct TranscriptList<Row: View>: UIViewControllerRepresentable {
     }
 }
 
-final class TranscriptListController<Row: View>: UIViewController, UICollectionViewDelegate {
+final class TranscriptListController<Row: View & Equatable>: UIViewController, UICollectionViewDelegate {
     /// The space above the first row, below the top bar.
     private static var topPadding: CGFloat { 12 }
 
@@ -91,9 +94,9 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     private lazy var collectionView = TranscriptCollectionView(frame: .zero, collectionViewLayout: layout)
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
     private var list: TranscriptList<Row>?
+    private var rows: [String: Row] = [:]
     private var environment = EnvironmentValues()
-    /// Counts updates, so a cell built before the latest one refreshes as it appears.
-    private var version = 0
+    private var drawing: RowEnvironment?
     private var isScrollingToTop = false
     private var trace: TranscriptListTrace?
 
@@ -114,7 +117,7 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
         collectionView.keyboardDismissMode = .interactive
         collectionView.alwaysBounceVertical = true
         collectionView.contentInsetAdjustmentBehavior = .never
-        collectionView.selfSizingInvalidation = .enabledIncludingConstraints
+        collectionView.selfSizingInvalidation = .disabled
         collectionView.topEdgeEffect.style = .soft
         collectionView.delegate = self
         // Rows sit above this, so only a tap below the last one, in a short conversation, reaches it.
@@ -124,7 +127,7 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
         let registration = UICollectionView.CellRegistration<TranscriptCell<TranscriptCellContent<Row>>, String> {
             [weak self] cell, _, id in
             guard let self, let content = self.content(id) else { return }
-            cell.show(content, id: id, version: self.version, in: self)
+            cell.show(content, id: id, layout: self.layout, in: self)
         }
         dataSource = .init(collectionView: collectionView) { collectionView, indexPath, id in
             collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: id)
@@ -136,7 +139,7 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
             layout.updateVisibleSize()
             return layout.transcript.resolveIntent()
         }
-        collectionView.didLayout = { [weak self] resolved in self?.didLayout(resolved: resolved) }
+        collectionView.didLayout = { [weak self] in self?.link.report() }
         collectionView.didAccessibilityScroll = { [weak self] in self?.readerScrolled(isScrolling: false) }
         setContentScrollView(collectionView, for: .all)
         if TranscriptListTrace.isOn {
@@ -152,19 +155,50 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     }
 
     private func content(_ id: String) -> TranscriptCellContent<Row>? {
-        list.map { TranscriptCellContent(id: id, row: $0.row(id), environment: environment) }
+        rows[id].map {
+            TranscriptCellContent(id: id, row: $0, environment: environment) { [weak self] height in
+                self?.rowChangedHeight(height, id: id)
+            }
+        }
+    }
+
+    /// A shown row whose content changed height, like text that rewraps or an image that loads, takes its
+    /// new height in this pass.
+    private func rowChangedHeight(_ height: CGFloat, id: String) {
+        guard let index = layout.transcript.items.firstIndex(where: { $0.id == id }) else { return }
+        layout.updateHeight(ceil(height), forItemAt: index)
     }
 
     func update(_ list: TranscriptList<Row>, environment: EnvironmentValues) {
         let previous = self.list
         self.list = list
-        let textSizeChanged = environment.dynamicTypeSize != self.environment.dynamicTypeSize
+        let items = list.rows.map(list.item)
+        let rows = Dictionary(zip(items.map(\.id), list.rows), uniquingKeysWith: { first, _ in first })
+        let drawing = RowEnvironment(environment)
+        let resizesRows = self.drawing.map(drawing.resizesRows) ?? false
+        // A row that stays and draws differently, or every row when what they draw around them changed.
+        let changed = drawing != self.drawing
+            ? self.rows.keys.filter { rows[$0] != nil }
+            : self.rows.compactMap { id, row in rows[id].flatMap { $0 != row ? id : nil } }
+        self.rows = rows
         self.environment = environment
-        version += 1
+        self.drawing = drawing
+        if resizesRows {
+            // Before the rows take the change, so each measures once at its new size and keeps the
+            // reader's passage as it does.
+            layout.transcript.invalidateHeights()
+        }
         // Find pauses following, and closing it catches up unless the reader moved meanwhile.
         layout.transcript.followsOnAppend = !list.isFinding
-        let rowsChanged = list.rows.map(\.id) != layout.transcript.items.map(\.id)
-        if rowsChanged { apply(list.rows, usingReloadData: previous.map { $0.viewID != list.viewID } ?? false) }
+        let rowsChanged = items.map(\.id) != layout.transcript.items.map(\.id)
+        if rowsChanged {
+            apply(items, reconfiguring: changed, usingReloadData: previous.map { $0.viewID != list.viewID } ?? false)
+        } else if !changed.isEmpty {
+            var snapshot = dataSource.snapshot()
+            snapshot.reconfigureItems(changed)
+            TranscriptListTrace.log("reconfigure \(changed.count)")
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
         let insets = UIEdgeInsets(top: list.insets.top + Self.topPadding, left: 0, bottom: list.insets.bottom, right: 0)
         let insetsChanged = collectionView.contentInset != insets
         if insetsChanged {
@@ -177,58 +211,71 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
                                               trailing: list.insets.trailing)
         let marginsChanged = layout.margins != margins
         layout.margins = margins
-        if textSizeChanged, previous != nil {
-            // Every row measures again at the new size, and each keeps the reader's passage as it does.
-            layout.transcript.invalidateHeights()
-            layout.invalidateLayout()
-        }
         if rowsChanged || insetsChanged || marginsChanged {
             layout.updateVisibleSize()
             layout.keepPlace()
-        }
-        for cell in collectionView.visibleCells {
-            guard let cell = cell as? TranscriptCell<TranscriptCellContent<Row>>, let id = cell.id,
-                  let content = content(id) else { continue }
-            cell.show(content, id: id, version: version, in: self)
         }
         // A target waiting in the transcript lands in the next layout pass.
         collectionView.setNeedsLayout()
         link.report()
     }
 
-    private func apply(_ rows: [Transcript<String>.Item], usingReloadData: Bool) {
+    /// What rows read from the environment around the list, copied as values. A stored
+    /// `EnvironmentValues` reads values that come from UIKit's traits, like the text size and color
+    /// scheme, as they are now, so it always matches the next one.
+    private struct RowEnvironment: Equatable {
+        let dynamicTypeSize: DynamicTypeSize
+        let legibilityWeight: LegibilityWeight?
+        let colorScheme: ColorScheme
+        let colorSchemeContrast: ColorSchemeContrast
+        let displayScale: CGFloat
+        let horizontalSizeClass: UserInterfaceSizeClass?
+        let layoutDirection: LayoutDirection
+        let locale: Locale
+        let timeZone: TimeZone
+        let calendar: Calendar
+        let reduceMotion: Bool
+        let voiceOver: Bool
+
+        init(_ environment: EnvironmentValues) {
+            dynamicTypeSize = environment.dynamicTypeSize
+            legibilityWeight = environment.legibilityWeight
+            colorScheme = environment.colorScheme
+            colorSchemeContrast = environment.colorSchemeContrast
+            displayScale = environment.displayScale
+            horizontalSizeClass = environment.horizontalSizeClass
+            layoutDirection = environment.layoutDirection
+            locale = environment.locale
+            timeZone = environment.timeZone
+            calendar = environment.calendar
+            reduceMotion = environment.accessibilityReduceMotion
+            voiceOver = environment.accessibilityVoiceOverEnabled
+        }
+
+        /// A new text size or Bold Text changes how text wraps, so every row measures again.
+        func resizesRows(from old: Self) -> Bool {
+            dynamicTypeSize != old.dynamicTypeSize || legibilityWeight != old.legibilityWeight
+        }
+    }
+
+    /// Applies a new set of rows, and gives the rows in `changed` their new values. UIKit reconfigures
+    /// those in their cells, shown or built ahead, and every other cell keeps what it draws.
+    private func apply(_ rows: [Transcript<String>.Item], reconfiguring changed: [String], usingReloadData: Bool) {
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
         snapshot.appendItems(rows.map(\.id))
-        TranscriptListTrace.log("apply n \(rows.count)\(usingReloadData ? " reload" : "")")
+        if !usingReloadData { snapshot.reconfigureItems(changed) }
+        TranscriptListTrace.log("apply n \(rows.count) changed \(changed.count)\(usingReloadData ? " reload" : "")")
         layout.willApply(rows, usingReloadData: usingReloadData)
         if usingReloadData {
             // A different view is a new list, so the old offset goes with it. Left past the new
             // content's end, UIKit would animate it back while the layout lands.
-            collectionView.isWriting = true
-            collectionView.contentOffset.y = -collectionView.adjustedContentInset.top
-            collectionView.isWriting = false
+            collectionView.write(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top))
             dataSource.applySnapshotUsingReloadData(snapshot)
         } else {
             dataSource.apply(snapshot, animatingDifferences: false)
         }
         layout.applyPendingItems()
-    }
-
-    /// Writes the place once a target resolved, now that the pass committed the content size.
-    private func didLayout(resolved: Bool) {
-        if resolved, abs(collectionView.contentOffset.y - layout.targetContentOffset.y) >= 0.5 {
-            write()
-        }
-        link.report()
-    }
-
-    /// The one scroll write a target makes, which also stops a coasting flick.
-    private func write() {
-        TranscriptListTrace.log("write \(layout.transcript.place) \(layout.targetContentOffset.y) from \(collectionView.contentOffset.y)")
-        collectionView.isWriting = true
-        collectionView.setContentOffset(layout.targetContentOffset, animated: false)
-        collectionView.isWriting = false
     }
 
     // MARK: The reader
@@ -278,14 +325,6 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
         readerScrolled(isScrolling: false)
     }
 
-    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell,
-                        forItemAt indexPath: IndexPath) {
-        // A cell built ahead of time catches up with updates made since.
-        guard let cell = cell as? TranscriptCell<TranscriptCellContent<Row>>, cell.version != version,
-              let id = cell.id, let content = content(id) else { return }
-        cell.show(content, id: id, version: version, in: self)
-    }
-
     @objc private func dismissKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
@@ -300,24 +339,28 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     }
 }
 
-/// A row in the environment of the conversation around the list, which hosted rows don't inherit.
+/// A row in the environment of the conversation around the list, which hosted rows don't inherit, at its
+/// own height for the cell's width, which it reports as it changes.
 struct TranscriptCellContent<Row: View>: View {
     let id: String
     let row: Row
     let environment: EnvironmentValues
+    let changedHeight: (CGFloat) -> Void
 
     var body: some View {
         row.environment(\.self, environment).id(id)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height, action: changedHeight)
     }
 }
 
-/// Lands a waiting target in each layout pass: it resolves before the pass, so a cold open lays out
-/// its first cells at the target, and the list writes once the pass has committed the content size.
+/// Lands a waiting target in each layout pass: it resolves and writes before the pass, so a cold
+/// open lays out its first cells at the target.
 final class TranscriptCollectionView: UICollectionView {
     var willLayout: (() -> Bool)?
-    var didLayout: ((Bool) -> Void)?
+    var didLayout: (() -> Void)?
     /// Set around the list's own write, which is never the reader's scroll.
-    var isWriting = false
+    private(set) var isWriting = false
     /// From an accessibility scroll until its offset lands, since VoiceOver's scroll is the reader's.
     var isAccessibilityScrolling = false
     /// An accessibility scroll that landed without animating.
@@ -337,35 +380,39 @@ final class TranscriptCollectionView: UICollectionView {
         let resolved = willLayout?() ?? false
         if resolved, let layout = collectionViewLayout as? TranscriptLayout<String> {
             // Before the first pass, the target is where the pass builds its cells.
-            TranscriptListTrace.log("write \(layout.transcript.place) \(layout.targetContentOffset.y) from \(contentOffset.y)")
-            // Not `contentOffset =`, which leaves a flick coasting.
-            isWriting = true
-            setContentOffset(layout.targetContentOffset, animated: false)
-            isWriting = false
+            write(layout.targetContentOffset)
         }
         super.layoutSubviews()
-        didLayout?(resolved)
+        didLayout?()
+    }
+
+    /// The list's own scroll, which also stops a coasting flick, unlike `contentOffset =`.
+    func write(_ offset: CGPoint) {
+        TranscriptListTrace.log("write \(offset.y) from \(contentOffset.y)")
+        isWriting = true
+        setContentOffset(offset, animated: false)
+        isWriting = false
     }
 }
 
 /// Hosts its row in a controller that ignores the safe area, since the list insets rows itself. A
 /// hosted row would otherwise pad itself by whatever bar it overlaps, and change height as it
-/// scrolls under one. Rows size at the list's width, so a row's first measure is its final height.
+/// scrolls under one. Rows size at the list's width, so a row's first measure is its final height, and
+/// a row whose content changes after it shows reports its new height.
 final class TranscriptCell<Content: View>: UICollectionViewCell {
     private var host: UIHostingController<Content>?
     private(set) var id: String?
-    private(set) var version = 0
+    private weak var layout: TranscriptLayout<String>?
 
-    func show(_ content: Content, id: String, version: Int, in parent: UIViewController) {
+    func show(_ content: Content, id: String, layout: TranscriptLayout<String>, in parent: UIViewController) {
         self.id = id
-        self.version = version
+        self.layout = layout
         if let host {
             host.rootView = content
             return
         }
         let host = UIHostingController(rootView: content)
         host.safeAreaRegions = []
-        host.sizingOptions = [.intrinsicContentSize]
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
         parent.addChild(host)
@@ -380,13 +427,20 @@ final class TranscriptCell<Content: View>: UICollectionViewCell {
         self.host = host
     }
 
+    /// The row's height at a width, asked of its content directly, since the cell's own fitting size can
+    /// be stale for a reused cell in a live layout pass.
+    func height(forWidth width: CGFloat) -> CGFloat {
+        guard let host else { return bounds.height }
+        return ceil(host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+    }
+
     override func preferredLayoutAttributesFitting(_ attributes: UICollectionViewLayoutAttributes)
         -> UICollectionViewLayoutAttributes {
         let fitted = attributes.copy() as! UICollectionViewLayoutAttributes
-        let size = contentView.systemLayoutSizeFitting(
-            CGSize(width: attributes.size.width, height: UIView.layoutFittingCompressedSize.height),
-            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
-        fitted.size = CGSize(width: attributes.size.width, height: ceil(size.height))
+        fitted.size.height = height(forWidth: attributes.size.width)
+        if abs(fitted.size.height - attributes.size.height) < 0.5 {
+            layout?.itemFitsItsHeight(at: attributes.indexPath.item)
+        }
         return fitted
     }
 }

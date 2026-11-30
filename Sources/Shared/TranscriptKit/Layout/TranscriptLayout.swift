@@ -118,12 +118,40 @@ open class TranscriptLayout<ID: Hashable>: UICollectionViewLayout {
                                            withOriginalAttributes original: UICollectionViewLayoutAttributes)
         -> UICollectionViewLayoutInvalidationContext {
         let context = super.invalidationContext(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original)
-        guard let collectionView, transcript.items.indices.contains(preferred.indexPath.item) else { return context }
-        let height = transcript.contentSize.height
-        transcript.updateHeight(preferred.size.height, forItem: transcript.items[preferred.indexPath.item].id)
-        context.contentSizeAdjustment = CGSize(width: 0, height: transcript.contentSize.height - height)
-        context.contentOffsetAdjustment = CGPoint(x: 0, y: targetContentOffset.y - collectionView.contentOffset.y)
+        updateHeight(preferred.size.height, forItemAt: preferred.indexPath.item, in: context)
         return context
+    }
+
+    /// An item already shown whose content changed height measures again, keeping the place as a first
+    /// measure does. An item not yet sized waits for self-sizing to measure it.
+    public func updateHeight(_ height: CGFloat, forItemAt index: Int) {
+        guard transcript.items.indices.contains(index) else { return }
+        let item = transcript.items[index]
+        guard item.isMeasured, abs(height - item.frame.height) >= 0.5 else { return }
+        let context = UICollectionViewLayoutInvalidationContext()
+        context.invalidateItems(at: [IndexPath(item: index, section: 0)] + itemsBelow(index))
+        updateHeight(height, forItemAt: index, in: context)
+        invalidateLayout(with: context)
+    }
+
+    /// UIKit sizes a cell that fits its item's current height without asking the layout, so the cell
+    /// reports that measure here, which moves nothing.
+    public func itemFitsItsHeight(at index: Int) {
+        guard transcript.items.indices.contains(index), !transcript.items[index].isMeasured else { return }
+        let item = transcript.items[index]
+        transcript.updateHeight(item.frame.height, forItem: item.id)
+    }
+
+    private func itemsBelow(_ index: Int) -> [IndexPath] {
+        (index + 1 ..< transcript.items.count).map { IndexPath(item: $0, section: 0) }
+    }
+
+    private func updateHeight(_ height: CGFloat, forItemAt index: Int, in context: UICollectionViewLayoutInvalidationContext) {
+        guard let collectionView, transcript.items.indices.contains(index) else { return }
+        let contentHeight = transcript.contentSize.height
+        transcript.updateHeight(height, forItem: transcript.items[index].id)
+        context.contentSizeAdjustment = CGSize(width: 0, height: transcript.contentSize.height - contentHeight)
+        context.contentOffsetAdjustment = CGPoint(x: 0, y: targetContentOffset.y - collectionView.contentOffset.y)
     }
 
     open override func targetContentOffset(forProposedContentOffset proposed: CGPoint) -> CGPoint {

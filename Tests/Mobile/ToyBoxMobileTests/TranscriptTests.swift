@@ -340,6 +340,27 @@ struct TranscriptTests {
         }
     }
 
+    @Test func aPageArrivingAboveLeavesTheShownRowsEqual() throws {
+        let api = try ChannelAPI(serverURL: "https://paging-\(UUID().uuidString.lowercased()).invalid")
+        let channel = TranscriptRowChannel(id: "paging", agents: [lead], api: api)
+        let messages = (1...6).map {
+            ChannelMessage(id: "m\($0)", sequence: $0, timestamp: "2026-10-25T12:0\($0):00Z",
+                           sender: $0.isMultiple(of: 2) ? .user : .agent("lead"), content: .text("Message \($0)"))
+        }
+        func views(_ messages: [ChannelMessage]) -> [String: TranscriptItemView] {
+            let rows = TranscriptRowBuilder().rows(messages, lead: lead, members: [],
+                                                   calendar: Calendar(identifier: .gregorian))
+            return Dictionary(uniqueKeysWithValues: TranscriptItem.items(rows).map {
+                ($0.id, TranscriptItemView(item: $0, channel: channel, statusReactions: [:], isHighlighted: false))
+            })
+        }
+        let shown = views(Array(messages[3...]))
+        let paged = views(messages)
+        for (id, view) in shown {
+            #expect(paged[id] == view, "\(id)")
+        }
+    }
+
     @Test func attachmentsShareOneRowThatScrollsSideways() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -386,10 +407,10 @@ struct TranscriptTests {
     @Test func aSnapshotResizeAndAShorterBottomInsetKeepTheEndInView() async throws {
         let link = TranscriptListLink()
         let rows = (0..<40).map { Transcript<String>.Item(id: "\($0)", estimatedHeight: 80) }
-        func list(bottom: CGFloat) -> TranscriptList<Text> {
-            TranscriptList(rows: rows, viewID: "rows",
+        func list(bottom: CGFloat) -> TranscriptList<ListedRow> {
+            TranscriptList(rows: rows.map { ListedRow(id: $0.id, text: message($0.id)) }, item: \.item, viewID: "rows",
                            insets: EdgeInsets(top: 0, leading: 16, bottom: bottom, trailing: 16),
-                           isFinding: false, link: link, row: message)
+                           isFinding: false, link: link)
         }
         func message(_ id: String) -> Text {
             Text("Message \(id): " + String(repeating: "a few words that wrap ", count: 2 + Int(id)! % 7 * 3))
@@ -408,28 +429,288 @@ struct TranscriptTests {
         func endOffset() -> CGFloat {
             collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
         }
-        func misfits() -> [String] {
-            collectionView.visibleCells.compactMap { cell in
-                guard let id = (cell as? TranscriptCell<TranscriptCellContent<Text>>)?.id else { return nil }
-                let fit = UIHostingController(rootView: message(id))
-                    .sizeThatFits(in: CGSize(width: cell.bounds.width, height: .greatestFiniteMagnitude)).height
-                return abs(ceil(fit) - cell.bounds.height) < 1 ? nil : "\(id) is \(cell.bounds.height) for \(ceil(fit))"
+        /// Each visible row that isn't its message's size at the list's width less its 16 pt margins, or nil
+        /// before any row shows.
+        func misfits(width: CGFloat) -> [String]? {
+            let shown = collectionView.indexPathsForVisibleItems.compactMap { path in
+                collectionView.cellForItem(at: path).map { (rows[path.item].id, $0.bounds.size) }
+            }
+            guard !shown.isEmpty else { return nil }
+            return shown.compactMap { id, size in
+                let fit = ceil(UIHostingController(rootView: message(id))
+                    .sizeThatFits(in: CGSize(width: width - 32, height: .greatestFiniteMagnitude)).height)
+                return size.width == width - 32 && abs(fit - size.height) < 1 ? nil : "\(id) is \(size) for \(fit)"
             }
         }
-        func atEnd(_ step: String) async throws {
-            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(misfits())",
+        func atEnd(_ step: String, width: CGFloat, bottom: CGFloat) async throws {
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits(width: width))), \(misplacedCells(in: collectionView, layout: link.layout))",
                                 in: host.view) {
-                link.layout.transcript.place == .end && collectionView.bounds.height > 0
-                    && abs(collectionView.contentOffset.y - endOffset()) < 0.5 && misfits().isEmpty
+                collectionView.bounds.width == width && collectionView.contentInset.bottom == bottom
+                    && link.layout.transcript.place == .end
+                    && abs(collectionView.contentOffset.y - endOffset()) < 0.5 && misfits(width: width)?.isEmpty == true
+                    && misplacedCells(in: collectionView, layout: link.layout).isEmpty
             }
         }
-        try await atEnd("open")
+        try await atEnd("open", width: 466, bottom: 80)
         window.frame = CGRect(x: 0, y: 0, width: 951, height: 669)
-        try await atEnd("snapshot size")
+        try await atEnd("snapshot size", width: 951, bottom: 80)
         window.frame = CGRect(x: 0, y: 0, width: 466, height: 678)
-        try await atEnd("back to folded")
+        try await atEnd("back to folded", width: 466, bottom: 80)
         host.rootView = list(bottom: 56)
-        try await atEnd("shorter bottom inset")
+        try await atEnd("shorter bottom inset", width: 466, bottom: 56)
+    }
+
+    /// A visible row whose content changes height on its own, with its ID and the list's rows unchanged,
+    /// takes its new height without animating and keeps the reader's place: text that rewraps at the
+    /// same ideal size, a summary that grows and an image that arrives late (t1503).
+    @Test func aVisibleRowThatChangesHeightOnItsOwnGrowsInPlace() async throws {
+        let link = TranscriptListLink()
+        let rows = (0..<30).map { Transcript<String>.Item(id: "\($0)", estimatedHeight: 60) }
+        let content = ChangingRows()
+        let host = UIHostingController(rootView: TranscriptList(
+            rows: rows.map { ChangingRow(id: $0.id, content: content) }, item: { .init(id: $0.id, estimatedHeight: 60) },
+            viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+            isFinding: false, link: link))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        link.open(at: nil, pinned: false)
+
+        // Two lines of monospaced text with the same characters, so the same ideal size: one of short
+        // words that fill each line, one of words too long for two to share a line.
+        let width: CGFloat = 466 - 32
+        let advance = ("a" as NSString).size(withAttributes: [
+            .font: UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular),
+        ]).width
+        let word = String(repeating: "x", count: Int(width / advance) / 2 + 1)
+        let long = Array(repeating: word, count: 4).joined(separator: " ")
+        let short = String((0..<long.count).map { $0.isMultiple(of: 2) || $0 == long.count - 1 ? "a" : " " })
+        func fit(_ text: String, in width: CGFloat) -> CGSize {
+            let proposed = CGSize(width: width, height: .greatestFiniteMagnitude)
+            return UIHostingController(rootView: Text(text).font(.body.monospaced())).sizeThatFits(in: proposed)
+        }
+        try #require(fit(short, in: .greatestFiniteMagnitude) == fit(long, in: .greatestFiniteMagnitude))
+        try #require(fit(long, in: width).height > fit(short, in: width).height + 10)
+        content.text["27"] = short
+
+        func endOffset() -> CGFloat {
+            collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
+        }
+        func misfits() -> [String]? {
+            let shown = collectionView.indexPathsForVisibleItems.compactMap { path in
+                collectionView.cellForItem(at: path).map { (rows[path.item].id, $0.bounds) }
+            }
+            guard !shown.isEmpty else { return nil }
+            return shown.compactMap { id, bounds in
+                let fit = ceil(UIHostingController(rootView: ChangingRow(id: id, content: content))
+                    .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+                return bounds.width == width && abs(fit - bounds.height) < 1 ? nil : "\(id) is \(bounds.size) for \(fit)"
+            }
+        }
+        var moves: [String] = []
+        func animations() -> [String] {
+            ([collectionView.layer] + collectionView.visibleCells.flatMap { [$0.layer, $0.contentView.layer] })
+                .flatMap { $0.animationKeys() ?? [] }
+        }
+        func settles(_ step: String) async throws {
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits())), \(misplacedCells(in: collectionView, layout: link.layout))",
+                                in: host.view) {
+                let keys = animations()
+                if !keys.isEmpty { moves.append("\(step): \(keys)") }
+                if link.layout.transcript.place != .end { moves.append("\(step): left the end") }
+                return link.layout.transcript.place == .end && misfits()?.isEmpty == true
+                    && misplacedCells(in: collectionView, layout: link.layout).isEmpty
+                    && abs(collectionView.contentOffset.y - endOffset()) < 0.5
+            }
+        }
+        try await settles("open")
+        content.text["28"] = (content.text["28"] ?? "") + String(repeating: " and a summary that keeps growing", count: 6)
+        try await settles("summary")
+        content.media["27"] = 160
+        try await settles("image")
+        content.text["27"] = long
+        try await settles("rewrap")
+        #expect(moves.isEmpty, "\(moves)")
+    }
+
+    /// A new text size, Bold Text or appearance reaches every shown row, which redraws in it, and each row
+    /// that changes height measures once at its new size while the reader stays at the end. Hosted rows
+    /// see only the environment the list passes them (t1503).
+    @Test func rowsTakeANewTextSizeBoldTextAndAppearanceInPlace() async throws {
+        let link = TranscriptListLink()
+        let drawn = DrawnEnvironments()
+        let host = UIHostingController(rootView: TranscriptList(
+            rows: (0..<30).map { EnvironmentRow(id: "\($0)", drawn: drawn) }, item: { .init(id: $0.id, estimatedHeight: 60) },
+            viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+            isFinding: false, link: link))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        link.open(at: nil, pinned: false)
+
+        func endOffset() -> CGFloat {
+            collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
+        }
+        func shown() -> [(id: String, bounds: CGRect)] {
+            collectionView.indexPathsForVisibleItems.compactMap { path in
+                collectionView.cellForItem(at: path).map { ("\(path.item)", $0.bounds) }
+            }
+        }
+        let width: CGFloat = 466 - 32
+        /// Each shown row that drew in another environment or isn't its height in this one.
+        func stale(_ size: DynamicTypeSize, _ scheme: ColorScheme, _ weight: LegibilityWeight) -> [String] {
+            shown().compactMap { id, bounds in
+                let fit = ceil(UIHostingController(rootView: EnvironmentRow(id: id, drawn: nil)
+                    .environment(\.dynamicTypeSize, size).environment(\.legibilityWeight, weight))
+                    .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+                let expected = "\(size) \(scheme) \(weight)"
+                return drawn.values[id] == expected && abs(fit - bounds.height) < 1
+                    ? nil : "\(id) drew \(drawn.values[id] ?? "-") at \(bounds.height) for \(expected) at \(fit)"
+            }
+        }
+        func settles(_ step: String, _ size: DynamicTypeSize, _ scheme: ColorScheme, _ weight: LegibilityWeight) async throws {
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(stale(size, scheme, weight)), \(misplacedCells(in: collectionView, layout: link.layout))",
+                                in: host.view) {
+                !shown().isEmpty && stale(size, scheme, weight).isEmpty
+                    && misplacedCells(in: collectionView, layout: link.layout).isEmpty
+                    && link.layout.transcript.place == .end && abs(collectionView.contentOffset.y - endOffset()) < 0.5
+            }
+        }
+        window.traitOverrides.userInterfaceStyle = .light
+        try await settles("open", .large, .light, .regular)
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        try await settles("larger text", .accessibility3, .light, .regular)
+        window.traitOverrides.legibilityWeight = .bold
+        try await settles("bold text", .accessibility3, .light, .bold)
+        window.traitOverrides.userInterfaceStyle = .dark
+        try await settles("dark", .accessibility3, .dark, .bold)
+        window.traitOverrides.preferredContentSizeCategory = .large
+        try await settles("default text", .large, .dark, .bold)
+    }
+
+    /// A row that measures moves the rows below it without UIKit sizing them again, so each row a
+    /// pass shows sizes once (t1503).
+    @Test func aRowThatMeasuresMovesTheRowsBelowWithoutSizingThemAgain() async throws {
+        let layout = TranscriptLayout<String>()
+        let rows = FittedRows(heights: (0..<60).map { CGFloat(100 + $0 % 5 * 20) })
+        let collectionView = TranscriptCollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView.selfSizingInvalidation = .disabled
+        collectionView.contentInsetAdjustmentBehavior = .never
+        collectionView.register(FittedCell.self, forCellWithReuseIdentifier: "row")
+        collectionView.dataSource = rows
+        collectionView.willLayout = {
+            layout.applyPendingItems()
+            layout.updateVisibleSize()
+            return layout.transcript.resolveIntent()
+        }
+        let controller = UIViewController()
+        controller.view = collectionView
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        layout.willApply(rows.heights.indices.map { .init(id: "\($0)", estimatedHeight: 60) })
+        collectionView.reloadData()
+        layout.applyPendingItems()
+
+        func settles(_ step: String) async throws {
+            try await waitUntil("\(step): \(misplacedCells(in: collectionView, layout: layout))", in: collectionView) {
+                let shown = collectionView.indexPathsForVisibleItems
+                return !shown.isEmpty && misplacedCells(in: collectionView, layout: layout).isEmpty
+                    && shown.allSatisfy { collectionView.cellForItem(at: $0)?.bounds.height == rows.heights[$0.item] }
+            }
+        }
+        layout.transcript.open(at: nil)
+        collectionView.setNeedsLayout()
+        try await settles("open")
+        layout.transcript.scrollTo("30")
+        collectionView.setNeedsLayout()
+        try await settles("jump")
+        #expect(rows.fits.filter { $0.value > 1 }.isEmpty, "\(rows.fits.sorted { $0.key < $1.key })")
+    }
+
+    /// A row first sized at exactly its estimate still takes each later height its content reports
+    /// (t1503).
+    @Test func aRowFirstSizedAtItsEstimateStillChangesHeight() async throws {
+        let list = try SizedList()
+        defer { list.window.isHidden = true }
+        try await list.settles("open", 27, at: 60)
+        list.content.media["27"] = 220
+        try await list.settles("grow", 27, at: 220)
+        list.content.media["27"] = 60
+        try await list.settles("shrink", 27, at: 60)
+    }
+
+    /// A row that first shows in a reused cell of its own height still takes a later height (t1503, 11322).
+    @Test func aRowShownInAReusedCellOfItsHeightStillChangesHeight() async throws {
+        let list = try SizedList()
+        defer { list.window.isHidden = true }
+        try await list.settles("open", 27, at: 60)
+        // A row at a time, so each new row at the top takes the cell of one that left the bottom.
+        var shown: [ObjectIdentifier: String] = [:]
+        for row in (12...18).reversed() {
+            for case let cell as TranscriptCell<TranscriptCellContent<SizedRow>> in list.collectionView.subviews {
+                if shown[ObjectIdentifier(cell)] == nil { shown[ObjectIdentifier(cell)] = cell.id }
+            }
+            list.link.scrollTo("\(row)", padding: 0)
+            try await list.settles("scroll to \(row)", row, at: 60, atEnd: false)
+        }
+        let cell = try #require(list.collectionView.cellForItem(at: IndexPath(item: 14, section: 0)))
+        #expect(shown[ObjectIdentifier(cell)].map { $0 != "14" } == true, "row 14's cell is new")
+        list.content.media["14"] = 220
+        try await list.settles("grow", 14, at: 220, atEnd: false)
+    }
+
+    /// A row that keeps its height through Bold Text still takes a later height (t1503, 11322).
+    @Test func aRowThatKeepsItsHeightThroughBoldTextStillChangesHeight() async throws {
+        let list = try SizedList()
+        defer { list.window.isHidden = true }
+        list.content.media["27"] = 80
+        try await list.settles("open", 27, at: 80)
+        list.window.traitOverrides.legibilityWeight = .bold
+        try await waitUntil("bold: 27 drew \(list.drawn.values["27"] ?? "-")", in: list.host.view) {
+            list.drawn.values["27"] == "\(LegibilityWeight.bold)"
+        }
+        try await list.settles("bold", 27, at: 80)
+        list.content.media["27"] = 220
+        try await list.settles("grow", 27, at: 220)
+    }
+
+    /// A row whose value changes, like a reaction on one message, redraws in its cell with nothing
+    /// else on the list changing, while the rows around it keep what they drew (t1503).
+    @Test func aRowWhoseValueChangesRedrawsInItsCell() async throws {
+        let link = TranscriptListLink()
+        let drawn = DrawnRows()
+        func list(marked: String?) -> TranscriptList<ListedRow> {
+            TranscriptList(rows: (0..<30).map { ListedRow(id: "\($0)", text: Text("Message \($0)"), isMarked: "\($0)" == marked,
+                                                           drawn: drawn) },
+                           item: \.item, viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+                           isFinding: false, link: link)
+        }
+        let host = UIHostingController(rootView: list(marked: nil))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        link.open(at: nil, pinned: false)
+        try await waitUntil("the end shows", in: host.view) { drawn.ids.contains("29") }
+
+        drawn.ids = []
+        host.rootView = list(marked: "28")
+        try await waitUntil("row 28 draws, drew \(drawn.ids)", in: host.view) { drawn.ids.contains("28") }
+        #expect(drawn.ids == ["28"])
     }
 
     /// Scrolling back keeps loading older pages all the way to the first message, whether the list
@@ -579,6 +860,29 @@ struct TranscriptTests {
 }
 
 
+/// Each shown cell that isn't where the layout puts its row, or that overlaps or leaves a gap below the
+/// cell above it, so each cell starts where the one above ends.
+@MainActor
+private func misplacedCells(in collectionView: UICollectionView, layout: TranscriptLayout<String>) -> [String] {
+    let paths = collectionView.indexPathsForVisibleItems.sorted()
+    var misplaced: [String] = []
+    for (index, path) in paths.enumerated() {
+        guard let cell = collectionView.cellForItem(at: path),
+              let item = layout.layoutAttributesForItem(at: path) else { continue }
+        if abs(cell.frame.minY - item.frame.minY) >= 0.5 || abs(cell.frame.height - item.frame.height) >= 0.5 {
+            misplaced.append("cell \(path.item) at \(cell.frame.minY) of \(cell.frame.height) for \(item.frame.minY) of \(item.frame.height)")
+        }
+        guard index > 0, paths[index - 1].item == path.item - 1,
+              let above = collectionView.cellForItem(at: paths[index - 1]),
+              let aboveItem = layout.layoutAttributesForItem(at: paths[index - 1]) else { continue }
+        let gap = cell.frame.minY - above.frame.maxY
+        if abs(gap - (item.frame.minY - aboveItem.frame.maxY)) >= 0.5 {
+            misplaced.append("cell \(path.item) starts \(gap) after cell \(path.item - 1)")
+        }
+    }
+    return misplaced
+}
+
 @MainActor @Observable
 private final class ShownChannel {
     var store: ChannelStore
@@ -598,5 +902,156 @@ private struct SwitchingChannelScreen: View {
         .environment(model.interaction(for: store.target!))
         .environment(model.artifactSession(for: store))
         .environment(model.gallery(for: store))
+    }
+}
+
+
+
+/// What each row of a hosted list draws, changing without the list's rows changing.
+@MainActor @Observable
+private final class ChangingRows {
+    var text: [String: String] = [:]
+    var media: [String: CGFloat] = [:]
+}
+
+private struct ChangingRow: View, @MainActor Equatable {
+    let id: String
+    let content: ChangingRows
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.content === rhs.content }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(content.text[id] ?? "Message \(id)").font(.body.monospaced())
+            Color.clear.frame(height: content.media[id] ?? 0)
+        }
+    }
+}
+
+/// The environment each row of a hosted list last drew in, by id.
+@MainActor
+private final class DrawnEnvironments {
+    var values: [String: String] = [:]
+}
+
+/// A hosted list's row of wrapping text, which records the environment it draws in.
+private struct EnvironmentRow: View, @MainActor Equatable {
+    let id: String
+    let drawn: DrawnEnvironments?
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.legibilityWeight) private var weight
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+
+    var body: some View {
+        let _ = drawn?.values[id] = "\(size) \(scheme) \(weight ?? .regular)"
+        Text("Message \(id): " + String(repeating: "words that wrap ", count: 3 + Int(id)! % 5 * 2))
+    }
+}
+
+/// A hosted list's row exactly as tall as its content says, 60 points unless it says otherwise.
+private struct SizedRow: View, @MainActor Equatable {
+    let id: String
+    let content: ChangingRows
+    let drawn: DrawnEnvironments
+    @Environment(\.legibilityWeight) private var weight
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.content === rhs.content }
+
+    var body: some View {
+        let _ = drawn.values[id] = "\(weight ?? .regular)"
+        Color.clear.frame(height: content.media[id] ?? 60)
+    }
+}
+
+/// Thirty `SizedRow`s, estimated at 60 points, in a hosted list that opens at the end.
+@MainActor
+private struct SizedList {
+    let link = TranscriptListLink()
+    let content = ChangingRows()
+    let drawn = DrawnEnvironments()
+    let host: UIHostingController<TranscriptList<SizedRow>>
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+    let collectionView: TranscriptCollectionView
+
+    init() throws {
+        let (content, drawn) = (content, drawn)
+        host = UIHostingController(rootView: TranscriptList(
+            rows: (0..<30).map { SizedRow(id: "\($0)", content: content, drawn: drawn) },
+            item: { .init(id: $0.id, estimatedHeight: 60) },
+            viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+            isFinding: false, link: link))
+        host.safeAreaRegions = []
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.layoutIfNeeded()
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        link.open(at: nil, pinned: false)
+    }
+
+    func height(of item: Int) -> CGFloat? {
+        collectionView.cellForItem(at: IndexPath(item: item, section: 0))?.bounds.height
+    }
+
+    func settles(_ step: String, _ item: Int, at expected: CGFloat, atEnd: Bool = true) async throws {
+        try await waitUntil("\(step): \(item) is \(String(describing: height(of: item))), \(misplacedCells(in: collectionView, layout: link.layout))",
+                            in: host.view) {
+            height(of: item) == expected && misplacedCells(in: collectionView, layout: link.layout).isEmpty
+                && (!atEnd || link.layout.transcript.place == .end)
+        }
+    }
+}
+
+/// Rows of set heights in a plain collection view, counting how many times UIKit sizes each.
+private final class FittedRows: NSObject, UICollectionViewDataSource {
+    let heights: [CGFloat]
+    var fits: [Int: Int] = [:]
+
+    init(heights: [CGFloat]) { self.heights = heights }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { heights.count }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "row", for: indexPath) as! FittedCell
+        cell.rows = self
+        return cell
+    }
+}
+
+private final class FittedCell: UICollectionViewCell {
+    weak var rows: FittedRows?
+
+    override func preferredLayoutAttributesFitting(_ attributes: UICollectionViewLayoutAttributes)
+        -> UICollectionViewLayoutAttributes {
+        let fitted = attributes.copy() as! UICollectionViewLayoutAttributes
+        guard let rows else { return fitted }
+        rows.fits[attributes.indexPath.item, default: 0] += 1
+        fitted.size.height = rows.heights[attributes.indexPath.item]
+        return fitted
+    }
+}
+
+/// The rows a hosted list drew, by id, in order.
+@MainActor
+private final class DrawnRows {
+    var ids: [String] = []
+}
+
+/// A hosted list's row of text, which records each time it draws.
+private struct ListedRow: View, @MainActor Equatable {
+    let id: String
+    let text: Text
+    var isMarked = false
+    var drawn: DrawnRows?
+
+    var item: Transcript<String>.Item { .init(id: id, estimatedHeight: 80) }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.text == rhs.text && lhs.isMarked == rhs.isMarked }
+
+    var body: some View {
+        let _ = drawn?.ids.append(id)
+        text.bold(isMarked)
     }
 }
