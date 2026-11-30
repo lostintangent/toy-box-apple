@@ -201,13 +201,22 @@ public struct TranscriptMarkdown: View {
         return joined
     }
 
+    @ViewBuilder
     private func inline(_ text: String, size: CGFloat? = nil, fragment: TranscriptMarkdownText.Fragment,
                         highlights: TranscriptMarkdownHighlights?) -> some View {
         let result = linkingFiles(transcriptInlineMarkdown(text, agents: agents, textScale: textScale,
                                                            fontSize: size ?? bodySize, codeSize: codeSize,
                                                            mentionInk: mentionInk), source: text)
-        return TranscriptLinkedText(value: highlights?.applying(to: result, fragment: fragment) ?? result,
-                                    selectable: selectable)
+        let value = highlights?.applying(to: result, fragment: fragment) ?? result
+        #if os(macOS)
+        if selectable, value.runs[\.link].contains(where: { $0.0 != nil }) {
+            TranscriptLinkedText(value: value)
+        } else {
+            Text(value)
+        }
+        #else
+        Text(value)
+        #endif
     }
 }
 
@@ -297,6 +306,7 @@ private struct TranscriptTextSelection: ViewModifier {
     }
 }
 
+#if os(macOS)
 /// Selectable text on the Mac lays an AppKit text view over itself that selects and copies but never
 /// follows a link. So selectable text carries each link's URL into its layout, and a native `Link` sits
 /// over each one, leaving every other click and drag to selection. The links stay with their text, so
@@ -307,45 +317,36 @@ private struct TranscriptLinkedText: View {
     }
 
     let value: AttributedString
-    let selectable: Bool
 
     var body: some View {
-        #if os(macOS)
-        let runs = value.runs[\.link]
-        if selectable, runs.contains(where: { $0.0 != nil }) {
-            runs.reduce(Text(verbatim: "")) { text, run in
-                let segment = Text(AttributedString(value[run.1]))
-                return Text("\(text)\(run.0.map { segment.customAttribute(Target(url: $0)) } ?? segment)")
-            }
-            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
-                GeometryReader { proxy in
-                    let targets = layouts.flatMap { anchored in
-                        let origin = proxy[anchored.origin]
-                        return anchored.layout.flatMap { $0 }.compactMap { run in
-                            run[Target.self].map {
-                                (run.typographicBounds.rect.offsetBy(dx: origin.x, dy: origin.y), $0.url)
-                            }
+        value.runs[\.link].reduce(Text(verbatim: "")) { text, run in
+            let segment = Text(AttributedString(value[run.1]))
+            return Text("\(text)\(run.0.map { segment.customAttribute(Target(url: $0)) } ?? segment)")
+        }
+        .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+            GeometryReader { proxy in
+                let targets = layouts.flatMap { anchored in
+                    let origin = proxy[anchored.origin]
+                    return anchored.layout.flatMap { $0 }.compactMap { run in
+                        run[Target.self].map {
+                            (run.typographicBounds.rect.offsetBy(dx: origin.x, dy: origin.y), $0.url)
                         }
                     }
-                    ForEach(targets.indices, id: \.self) { index in
-                        let (rect, url) = targets[index]
-                        Link(destination: url) { Color.clear.contentShape(Rectangle()) }
-                            .frame(width: rect.width, height: rect.height)
-                            .position(x: rect.midX, y: rect.midY)
-                            .pointerStyle(.link)
-                    }
                 }
-                // The text already lists its links for accessibility.
-                .accessibilityHidden(true)
+                ForEach(targets.indices, id: \.self) { index in
+                    let (rect, url) = targets[index]
+                    Link(destination: url) { Color.clear.contentShape(Rectangle()) }
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                        .pointerStyle(.link)
+                }
             }
-        } else {
-            Text(value)
+            // The text already lists its links for accessibility.
+            .accessibilityHidden(true)
         }
-        #else
-        Text(value)
-        #endif
     }
 }
+#endif
 
 /// Draws Copy Code like a borderless button, without the AppKit control that costs every code
 /// block about a millisecond to build.
