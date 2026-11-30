@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
 import { catalogEntry, createCatalogRoute, workingAgents } from "./channels/catalog-stream.ts";
-import { createDemoServer, type DemoServer } from "./channels/demo-server.ts";
+import { createDemoServer, loadDemoFixture, type DemoServer } from "./channels/demo-server.ts";
+import { createGroupedChannels } from "./channels/grouped-channels.ts";
 import { type Snapshot } from "./channels/types.ts";
 import { createDemoPushRoutes } from "./channels/push-routes.ts";
 import { writeHistoryPage } from "./channels/history-channel.ts";
@@ -11,24 +12,29 @@ import { createDemoProviderRoutes } from "./channels/provider-routes.ts";
 import { createDemoModelRoutes } from "./channels/model-routes.ts";
 import { createDemoServerRoutes } from "./channels/server-routes.ts";
 
-function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" | "onChange">, port: number) {
+function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" | "onChange" | "isDeleted">, port: number) {
     const push = createDemoPushRoutes();
     const screens = createDemoScreens();
     const terminal = createDemoTerminal();
     const release = createDemoServerRoutes(demo.server, { id: `studio-demo-${port}`, computer: "Studio Demo" });
     const providers = createDemoProviderRoutes();
+    const grouped = createGroupedChannels(loadDemoFixture(), demo.snapshot().channel.id);
     const models = createDemoModelRoutes(() => demo.snapshot() as Snapshot);
     demo.server.on("upgrade", (request, socket, head) => {
         if (!terminal.upgrade(request, socket, head)) screens.upgrade(request, socket, head);
     });
     const catalog = createCatalogRoute(() => {
         const { lead: { name, role, avatar }, channel, request, members, presence } = demo.snapshot();
+        const deleted = demo.isDeleted();
         return {
-            lead: { name, role, avatar }, channels: [catalogEntry(channel, request)], members,
-            working: workingAgents(presence),
+            lead: { name, role, avatar },
+            channels: [...(deleted ? [] : [catalogEntry(channel, request)]), ...grouped.entries()],
+            members: deleted ? [] : members,
+            working: deleted ? [] : workingAgents(presence),
         };
     });
     demo.onChange(catalog.publish);
+    grouped.onChange(catalog.publish);
     const handlers = demo.server.listeners("request");
     if (handlers.length !== 1) throw new Error("Expected the demo server's single HTTP handler.");
     const originalHandler = handlers[0];
@@ -58,9 +64,10 @@ function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" |
         }
         if (models.handle(request, response, url)) return;
         if (providers.handle(request, response, url)) return;
+        if (grouped.handle(request, response, url)) return;
         originalHandler(request, response);
     });
-    return { push, catalog, screens, terminal, release };
+    return { push, catalog, screens, terminal, release, grouped };
 }
 
 if (import.meta.main) {
@@ -90,7 +97,7 @@ if (import.meta.main) {
             new URL("./fixtures/interaction-notes-long.md", import.meta.url)
         ).text());
     }
-    const { catalog, screens, terminal, release } = installDemoCatalogRoutes(demo, port);
+    const { catalog, screens, terminal, release, grouped } = installDemoCatalogRoutes(demo, port);
     demo.server.on("error", error => { console.error(error); process.exitCode = 1; });
     demo.server.listen(port, "127.0.0.1", () => {
         console.log(`Toy Box fixture: http://127.0.0.1:${port} · channel ${demo.snapshot().channel.id}`);
@@ -102,6 +109,7 @@ if (import.meta.main) {
             screens.close();
             terminal.close();
             release.close();
+            void grouped.close();
             const wasUp = release.isUp;
             void demo.close().catch(error => {
                 // A server down for a restart has stopped listening already.

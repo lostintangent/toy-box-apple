@@ -134,6 +134,64 @@ struct CatalogTests {
         #expect(mock.requests.count == 1)
     }
 
+    /// A catalog on its stream, whose channel writes answer with `answer` or a 500, held until the
+    /// test finishes them.
+    @MainActor private func catalogHoldingWrites(answer: MockResponse) async throws -> (ChannelCatalogStore, MockTransport) {
+        let mock = MockTransport(catalogOnly: true) { request, _ in
+            guard request.httpMethod != "GET" else { return try .catalogStream(Self.served) }
+            var response = answer
+            response.keepOpen = true
+            return response
+        }
+        let catalog = ChannelCatalogStore(api: try mock.api())
+        catalog.connect()
+        try await eventually { catalog.isLoaded }
+        return (catalog, mock)
+    }
+
+    @Test(arguments: [false, true])
+    @MainActor func anEditShowsAtOnceKeepsThroughTheStreamAndSettlesToTheServersAnswer(refused: Bool) async throws {
+        var answer = testState().channel
+        answer.group = .pinned
+        answer.name = "Renamed"
+        answer.purpose = "From the server"
+        let response = try refused ? MockResponse(status: 500) : MockResponse.json(answer)
+        let (catalog, mock) = try await catalogHoldingWrites(answer: response)
+        defer { catalog.disconnect() }
+        let store = catalog.channel(id: "test")
+        _ = try store.apply(.snapshot(testState()))
+        let edit = Task { await catalog.edit(.init(name: "Renamed", group: .set(.pinned)), for: "test") }
+        try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test") == 1 }
+        #expect(store.details?.name == "Renamed" && store.details?.group == .pinned)
+        var streamed = testState().channel
+        streamed.purpose = "Streamed"
+        #expect(mock.sendPendingBody(try catalogFrame("channel.upserted", ("channel", streamed)), path: "/api/v1/channels") == 1)
+        try await eventually { catalog.channels.first?.purpose == "Streamed" }
+        #expect(catalog.channels.first?.name == "Renamed" && catalog.channels.first?.group == .pinned)
+        mock.finishPendingResponses(path: "/api/v1/channels/test")
+        await edit.value
+        let shown = try #require(catalog.channels.first)
+        #expect([shown.name, shown.purpose] == (refused ? ["Test", "Streamed"] : ["Renamed", "From the server"]))
+        #expect(shown.group == (refused ? nil : .pinned))
+        #expect(store.details?.name == shown.name && store.details?.group == shown.group)
+        let patch = try #require(mock.requests.first { $0.httpMethod == "PATCH" })
+        #expect(try JSONDecoder().decode(JSONValue.self, from: requestBody(patch))
+                == .object(["name": .string("Renamed"), "group": .string("pinned")]))
+    }
+
+    @Test(arguments: [false, true])
+    @MainActor func aDeleteRemovesTheChannelAtOnceAndSettlesToTheServersAnswer(refused: Bool) async throws {
+        let (catalog, mock) = try await catalogHoldingWrites(answer: MockResponse(status: refused ? 500 : 204))
+        defer { catalog.disconnect() }
+        let delete = Task { await catalog.delete("test") }
+        try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test") == 1 }
+        #expect(catalog.channels.isEmpty)
+        mock.finishPendingResponses(path: "/api/v1/channels/test")
+        await delete.value
+        #expect(catalog.channels.map(\.id) == (refused ? ["test"] : []))
+        #expect(mock.requests.filter { $0.httpMethod == "DELETE" }.count == 1)
+    }
+
     @Test @MainActor func keepalivesMoveTheRefreshTimeOnlyOnceTheCatalogHasArrivedAndAtMostEachInterval() async throws {
         let mock = MockTransport(catalogOnly: true) { _, count in
             switch count {
