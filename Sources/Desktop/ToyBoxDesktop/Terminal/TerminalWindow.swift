@@ -17,6 +17,7 @@ struct TerminalWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage(TerminalWindow.serverKey) private var server = ""
+    @AppStorage("textScale") private var textScale = 1.0
 
     private var catalog: ChannelCatalogStore? { model.catalogs.first(at: server) }
     /// The server's name. One still to open goes by its address.
@@ -30,7 +31,8 @@ struct TerminalWindow: View {
             Group {
                 if let catalog {
                     let shell = model.terminals.shell(on: catalog.api)
-                    TerminalView(shell)
+                    // The conversation's code size, following View > Text Size.
+                    TerminalView(shell, fontSize: 12 * textScale)
                         .onChange(of: shell.hasEnded) { _, hasEnded in
                             if hasEnded { dismissWindow() }
                         }
