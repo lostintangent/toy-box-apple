@@ -3,6 +3,7 @@ import ToyBoxIntelligence
 import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
+import TranscriptKit
 
 struct ConversationTranscript: View {
     private static let endID = "transcript-end"
@@ -39,6 +40,7 @@ struct ConversationTranscript: View {
     @ViewState private var opening = TranscriptOpening()
     @ViewState private var layoutTurns = TranscriptLayoutTurns()
     @ViewState var find: TranscriptFind
+    @ViewState private var listLink = TranscriptListLink()
     private let slowSendDelay: Duration
 
     init(store: ChannelStore, find: TranscriptFind = TranscriptFind(), slowSendDelay: Duration = .seconds(1)) {
@@ -258,7 +260,56 @@ struct ConversationTranscript: View {
         scrollToLatest(using: proxy)
     }
 
-    private func scrollViewport(proxy: ScrollViewProxy) -> some View {
+    @ViewBuilder private func scrollViewport(proxy: ScrollViewProxy) -> some View {
+        if TranscriptListSpike.isEnabled {
+            collectionViewport
+        } else {
+            swiftUIViewport(proxy: proxy)
+        }
+    }
+
+    /// Spike t1492: the conversation on AppKit's collection view and the shared Transcript.
+    private var collectionViewport: some View {
+        let items = TranscriptItem.items(rows)
+        let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let channel = TranscriptRowChannel(agents: store.roster, id: store.id,
+                                           historyStart: store.messages.first?.sequence ?? 0, api: store.api)
+        let statusReactions = store.statusReactions
+        let findHighlights = find.highlights(TranscriptFindHighlight.mac)
+        let bookmarks = Set(store.bookmarks)
+        let requestChoices = TranscriptRequestChoices(request: store.request, store: store,
+                                                      isConnected: store.phase.isConnected)
+        let listRows = items.map { Transcript<String>.Item(id: $0.id, estimatedHeight: 120, holdsPlace: true) }
+        return GeometryReader { proxy in
+            TranscriptList(rows: listRows, viewID: interaction.messageView, insets: proxy.safeAreaInsets,
+                           link: listLink) { id in
+                if let item = byID[id] {
+                    TranscriptRowContent(item: item, channel: channel, statusReactions: statusReactions,
+                                         highlightedSequence: revealer.highlightedSequence, catchUp: nil, store: store,
+                                         requestChoices: requestChoices,
+                                         expandedMessageIds: expandedMessageIds,
+                                         findHighlights: findHighlights, bookmarks: bookmarks,
+                                         isConnected: store.phase.isConnected,
+                                         onSetExpanded: { id, expands in
+                                             listLink.setExpanded(expands, forRow: id)
+                                             if expands { expandedMessageIds.insert(id) } else { expandedMessageIds.remove(id) }
+                                         })
+                        .equatable()
+                        .padding(.top, Self.gap(above: item))
+                        .modifier(ConversationRail())
+                }
+            }
+            .ignoresSafeArea(edges: .vertical)
+        }
+        .overlay { emptyState }
+        .onAppear { listLink.open(at: nil, pinned: false) }
+        .onChange(of: listLink.wantsEarlierRows) { _, wants in
+            if wants { Task { await loadOlder() } }
+        }
+        .onChange(of: listLink.isAtEnd) { _, atEnd in isAtBottom = atEnd }
+    }
+
+    private func swiftUIViewport(proxy: ScrollViewProxy) -> some View {
         ScrollView {
             conversationRows()
                 .environment(\.transcriptPointer, pointer)
