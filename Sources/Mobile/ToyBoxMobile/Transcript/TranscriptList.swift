@@ -187,6 +187,9 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
         let changed = drawing != self.drawing
             ? self.rows.keys.filter { rows[$0] != nil }
             : self.rows.compactMap { id, row in rows[id].flatMap { $0 != row ? id : nil } }
+        // A row that changed kind needs a cell of its new kind, so it reloads instead.
+        let changes = Changes(reloaded: changed.filter { list.kind(self.rows[$0]!) != list.kind(rows[$0]!) },
+                              all: changed)
         self.rows = rows
         self.environment = environment
         self.drawing = drawing
@@ -199,10 +202,10 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
         layout.transcript.followsOnAppend = !list.isFinding
         let rowsChanged = items.map(\.id) != layout.transcript.items.map(\.id)
         if rowsChanged {
-            apply(items, reconfiguring: changed, usingReloadData: previous.map { $0.viewID != list.viewID } ?? false)
+            apply(items, changing: changes, usingReloadData: previous.map { $0.viewID != list.viewID } ?? false)
         } else if !changed.isEmpty {
             var snapshot = dataSource.snapshot()
-            snapshot.reconfigureItems(changed)
+            changes.apply(to: &snapshot)
             TranscriptListTrace.log("reconfigure \(changed.count)")
             dataSource.apply(snapshot, animatingDifferences: false)
         }
@@ -265,14 +268,27 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
         }
     }
 
-    /// Applies a new set of rows, and gives the rows in `changed` their new values. UIKit reconfigures
-    /// those in their cells, shown or built ahead, and every other cell keeps what it draws.
-    private func apply(_ rows: [Transcript<String>.Item], reconfiguring changed: [String], usingReloadData: Bool) {
+    /// The rows that stay and draw differently. UIKit reconfigures each in its cell, shown or built
+    /// ahead, except one that changed kind, which takes a new cell of its kind. Every other cell keeps
+    /// what it draws.
+    private struct Changes {
+        let reloaded: [String]
+        let all: [String]
+
+        func apply(to snapshot: inout NSDiffableDataSourceSnapshot<Int, String>) {
+            let reloaded = Set(reloaded)
+            snapshot.reconfigureItems(all.filter { !reloaded.contains($0) })
+            snapshot.reloadItems(Array(reloaded))
+        }
+    }
+
+    /// Applies a new set of rows, and gives the rows in `changes` their new values.
+    private func apply(_ rows: [Transcript<String>.Item], changing changes: Changes, usingReloadData: Bool) {
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
         snapshot.appendItems(rows.map(\.id))
-        if !usingReloadData { snapshot.reconfigureItems(changed) }
-        TranscriptListTrace.log("apply n \(rows.count) changed \(changed.count)\(usingReloadData ? " reload" : "")")
+        if !usingReloadData { changes.apply(to: &snapshot) }
+        TranscriptListTrace.log("apply n \(rows.count) changed \(changes.all.count)\(usingReloadData ? " reload" : "")")
         layout.willApply(rows, usingReloadData: usingReloadData)
         if usingReloadData {
             // A different view is a new list, so the old offset goes with it. Left past the new

@@ -316,7 +316,7 @@ private struct TranscriptListRowView: View, @MainActor Equatable {
 
     /// Each kind draws its own views, so a cell reused for a row of its kind updates them in place.
     enum Kind: CaseIterable {
-        case olderHistory, divider, catchUp, user, agent, system, sending, empty
+        case olderHistory, divider, catchUp, user, agent, system, empty
     }
 
     var kind: Kind {
@@ -329,7 +329,8 @@ private struct TranscriptListRowView: View, @MainActor Equatable {
             case .agent: .agent
             case .system: .system
             }
-        case .sending: .sending
+        // A sent message keeps its cell when its echo lands.
+        case .sending: .user
         case .empty: .empty
         }
     }
