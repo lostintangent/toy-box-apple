@@ -87,7 +87,7 @@ struct ChannelEditor: View {
                 .disabled(isSaving)
             Button(channel == nil
                    ? (isSaving ? "Creating\u{2026}" : "Create Channel")
-                   : (isSaving ? "Saving\u{2026}" : "Save")) { submit() }
+                   : "Save") { submit() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSave)
         }

@@ -1,7 +1,7 @@
 import ToyBoxKit
 import Foundation
 
-/// What New Channel and Edit Channel hold while you type, and the one request they send.
+/// What New Channel and Edit Channel hold while you type, and what they send.
 public struct ChannelForm: Sendable {
     /// The channel being edited, or nil for a new one.
     public let channel: ChannelDetails?
@@ -31,16 +31,19 @@ public struct ChannelForm: Sendable {
         return nextName != channel.name || nextPurpose != (channel.purpose ?? "") || model != channel.model
     }
 
-    /// Creates the channel, or sends only what changed.
-    public func submit(to api: ChannelAPI) async throws -> Channel {
-        guard let model else { throw ChannelAPIError.invalidMessage("Choose a lead model.") }
-        guard let channel else {
-            return try await api.createChannel(.init(
-                name: nextName, purpose: nextPurpose.isEmpty ? nil : nextPurpose, model: model))
-        }
-        return try await api.editChannel(id: channel.id, changes: .init(
+    /// Only what Edit Channel changed, or nil for a new channel.
+    public var edit: EditChannelInput? {
+        guard let channel else { return nil }
+        return .init(
             name: nextName == channel.name ? nil : nextName,
             purpose: nextPurpose == (channel.purpose ?? "") ? nil : nextPurpose.isEmpty ? .clear : .set(nextPurpose),
-            model: model == channel.model ? nil : model))
+            model: model == channel.model ? nil : model)
+    }
+
+    /// Creates the channel.
+    public func create(on api: ChannelAPI) async throws -> Channel {
+        guard let model else { throw ChannelAPIError.invalidMessage("Choose a lead model.") }
+        return try await api.createChannel(.init(
+            name: nextName, purpose: nextPurpose.isEmpty ? nil : nextPurpose, model: model))
     }
 }

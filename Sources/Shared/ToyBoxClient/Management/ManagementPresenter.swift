@@ -129,25 +129,28 @@ public final class ManagementPresenter {
 
     /// Sends the flow's one write to `catalog`, then closes the flow unless another has replaced it.
     /// The live catalog and channel show what it changed. A failure keeps the entries, says why and
-    /// returns focus to the field that had it.
+    /// returns focus to the field that had it. Edit Channel closes at once, since the catalog shows
+    /// its changes while they're sent.
     public func save(on catalog: ChannelCatalogStore) async {
         guard let flow, !flow.isDeletion, pendingSince == nil else { return }
+        if case .editChannel(let target) = flow {
+            self.flow = nil
+            if let edit = channelForm.edit { await catalog.edit(edit, for: target.channelID) }
+            return
+        }
         let visit = visit, focused = focus, channelForm = channelForm, memberForm = memberForm
         let started = ContinuousClock.now
         pendingSince = started
         error = nil
         defer { if pendingSince == started { pendingSince = nil } }
         do {
-            var created: Channel?
             switch flow {
             case .addMember(let target, _), .editMember(let target, _):
                 _ = try await memberForm.submit(to: catalog.api, channelId: target.channelID)
+                if self.visit == visit { self.flow = nil }
             default:
-                let saved = try await channelForm.submit(to: catalog.api)
-                if flow.isNewChannel { created = saved }
-            }
-            if self.visit == visit {
-                if let created { didCreate(created, on: catalog.api.baseURL.absoluteString) } else { self.flow = nil }
+                let created = try await channelForm.create(on: catalog.api)
+                if self.visit == visit { didCreate(created, on: catalog.api.baseURL.absoluteString) }
             }
         } catch {
             guard self.visit == visit else { return }
@@ -160,19 +163,22 @@ public final class ManagementPresenter {
     }
 
     /// Sends a deletion once, then closes whatever asked unless another flow has replaced it. A
-    /// failure only says so, and the live list shows whether it landed.
+    /// failure only says so, and the live list shows whether it landed. A channel leaves the list at
+    /// once and closes its question, since the catalog shows the delete while it's sent.
     public func delete(_ deletion: ManagementFlow, on catalog: ChannelCatalogStore) async {
         guard deletion.isDeletion, self.deletion?.failed != false else { return }
+        if case .deleteChannel(let target) = deletion {
+            if flow == deletion { flow = nil }
+            await catalog.delete(target.channelID)
+            return
+        }
         let origin = flow
         self.deletion = (deletion, false)
         do {
-            switch deletion {
-            case .removeMember(let target, let id):
+            if case .removeMember(let target, let id) = deletion {
                 try await catalog.api.removeMember(channelId: target.channelID, agentId: id)
-            case .deleteRoutine(let target, let id):
+            } else if case .deleteRoutine(let target, let id) = deletion {
                 try await catalog.api.deleteRoutine(channelId: target.channelID, routineId: id)
-            default:
-                if let target = deletion.target { try await catalog.api.deleteChannel(id: target.channelID) }
             }
             if self.deletion?.flow == deletion { self.deletion = nil }
             if flow == origin { flow = nil }

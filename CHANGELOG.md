@@ -10,12 +10,17 @@
 
 - The Screen and Terminal buttons at the bottom of the sidebar look right again, and each one lights up cleanly when you point at it.
 - The terminal's text now matches the size of code in your conversations, and grows and shrinks with View > Text Size like the rest of the app.
+- Saving a channel's changes or deleting a channel now takes effect the moment you confirm, instead of waiting on your server.
 
 ## iPhone 0.1.59
 
 ### Features
 
 - When a shell gets stuck or cluttered, you can now reset the terminal from its title menu and start over with a fresh shell, without leaving the terminal.
+
+### Bugs/Polish
+
+- Saving a channel's changes or deleting a channel now takes effect the moment you confirm, instead of waiting on your server.
 
 ## iPhone 0.1.58
 

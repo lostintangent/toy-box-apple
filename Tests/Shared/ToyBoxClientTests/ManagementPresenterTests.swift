@@ -48,28 +48,38 @@ struct ManagementPresenterTests {
         #expect(presenter.channelForm.name == "Workshop")
     }
 
-    @Test func aSavedEditShowsThroughTheCatalogStreamItLeavesOpen() async throws {
+    @Test func aChannelEditOrDeleteClosesAtOnceAndShowsInTheList() async throws {
         let channel = testState().channel
         let edited = { var edited = channel; edited.name = "Edited"; return edited }()
         let mock = MockTransport(catalogOnly: true) { request, _ in
-            request.httpMethod == "PATCH"
-                ? try .json(edited)
-                : try .catalogStream(ChannelCatalog(lead: testLeadProfile, channels: [channel]))
+            switch request.httpMethod {
+            case "PATCH": try .json(edited)
+            case "DELETE": MockResponse(status: 204)
+            default: try .catalogStream(ChannelCatalog(lead: testLeadProfile, channels: [channel]))
+            }
         }
         let catalog = ChannelCatalogStore(api: try mock.api())
         catalog.connect()
         defer { catalog.disconnect() }
         try await eventually { catalog.phase == .connected }
+        let target = try #require(catalog.target(channel.id))
         let presenter = ManagementPresenter()
-        presenter.present(.editChannel(try #require(catalog.target(channel.id))))
+
+        // Save closes Edit Channel before the server answers, with the new name already listed.
+        presenter.present(.editChannel(target))
         presenter.channelForm = ChannelForm(ChannelDetails(channel))
         presenter.channelForm.name = "Edited"
-        await presenter.save(on: catalog)
-        #expect(presenter.flow == nil)
+        let save = Task.immediate { await presenter.save(on: catalog) }
+        #expect(presenter.flow == nil && catalog.channels.map(\.name) == ["Edited"])
+        await save.value
 
-        #expect(mock.sendPendingBody(try catalogFrame("channel.upserted", ("channel", edited))) == 1)
-        try await eventually { catalog.channels.map(\.name) == ["Edited"] }
-        #expect(mock.requests.map(\.httpMethod) == ["GET", "PATCH"])
+        // A confirmed delete closes its question and leaves the list before the server answers.
+        let deletion = ManagementFlow.deleteChannel(target)
+        presenter.present(deletion)
+        let delete = Task.immediate { await presenter.delete(deletion, on: catalog) }
+        #expect(presenter.flow == nil && presenter.deletion == nil && catalog.channels.isEmpty)
+        await delete.value
+        #expect(mock.requests.map(\.httpMethod) == ["GET", "PATCH", "DELETE"])
     }
 
     @Test func aFailedWriteKeepsItsFlowAndEntries() async throws {
