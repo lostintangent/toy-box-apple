@@ -438,6 +438,80 @@ struct TranscriptTests {
         try await atEnd("shorter bottom inset", width: 466, bottom: 56)
     }
 
+    /// A visible row whose content changes height on its own, with its ID and the list's rows unchanged,
+    /// takes its new height without animating and keeps the reader's place: text that rewraps at the
+    /// same ideal size, a summary that grows and an image that arrives late (t1503).
+    @Test func aVisibleRowThatChangesHeightOnItsOwnGrowsInPlace() async throws {
+        let link = TranscriptListLink()
+        let rows = (0..<30).map { Transcript<String>.Item(id: "\($0)", estimatedHeight: 60) }
+        let content = ChangingRows()
+        let host = UIHostingController(rootView: TranscriptList(
+            rows: rows, viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+            isFinding: false, link: link) { ChangingRow(id: $0, content: content) })
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        link.open(at: nil, pinned: false)
+
+        // Two lines of monospaced text with the same characters, so the same ideal size: one of short
+        // words that fill each line, one of words too long for two to share a line.
+        let width: CGFloat = 466 - 32
+        let advance = ("a" as NSString).size(withAttributes: [
+            .font: UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular),
+        ]).width
+        let word = String(repeating: "x", count: Int(width / advance) / 2 + 1)
+        let long = Array(repeating: word, count: 4).joined(separator: " ")
+        let short = String((0..<long.count).map { $0.isMultiple(of: 2) || $0 == long.count - 1 ? "a" : " " })
+        func fit(_ text: String, in width: CGFloat) -> CGSize {
+            let proposed = CGSize(width: width, height: .greatestFiniteMagnitude)
+            return UIHostingController(rootView: Text(text).font(.body.monospaced())).sizeThatFits(in: proposed)
+        }
+        try #require(fit(short, in: .greatestFiniteMagnitude) == fit(long, in: .greatestFiniteMagnitude))
+        try #require(fit(long, in: width).height > fit(short, in: width).height + 10)
+        content.text["27"] = short
+
+        func endOffset() -> CGFloat {
+            collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
+        }
+        func misfits() -> [String]? {
+            let shown = collectionView.indexPathsForVisibleItems.compactMap { path in
+                collectionView.cellForItem(at: path).map { (rows[path.item].id, $0.bounds) }
+            }
+            guard !shown.isEmpty else { return nil }
+            return shown.compactMap { id, bounds in
+                let fit = ceil(UIHostingController(rootView: ChangingRow(id: id, content: content))
+                    .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+                return bounds.width == width && abs(fit - bounds.height) < 1 ? nil : "\(id) is \(bounds.size) for \(fit)"
+            }
+        }
+        var moves: [String] = []
+        func settles(_ step: String) async throws {
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits()))",
+                                in: host.view) {
+                for cell in collectionView.visibleCells {
+                    let keys = [cell.layer, cell.contentView.layer].flatMap { $0.animationKeys() ?? [] }
+                    if !keys.isEmpty { moves.append("\(step): \(keys)") }
+                }
+                if link.layout.transcript.place != .end { moves.append("\(step): left the end") }
+                return link.layout.transcript.place == .end && misfits()?.isEmpty == true
+                    && abs(collectionView.contentOffset.y - endOffset()) < 0.5
+            }
+        }
+        try await settles("open")
+        content.text["27"] = long
+        try await settles("rewrap")
+        content.text["28"] = (content.text["28"] ?? "") + String(repeating: " and a summary that keeps growing", count: 6)
+        try await settles("summary")
+        content.media["27"] = 160
+        try await settles("image")
+        #expect(moves.isEmpty, "\(moves)")
+    }
+
     /// Unfolded, the split view keeps one channel screen and swaps its store. Message numbers count
     /// per channel, so a quieter channel opened after reading a busy one still marks itself read.
     @Test func switchingToAChannelWithLowerSequencesStillMarksItRead() async throws {
@@ -521,5 +595,26 @@ private struct SwitchingChannelScreen: View {
         .environment(model.interaction(for: store.target!))
         .environment(model.artifactSession(for: store))
         .environment(model.gallery(for: store))
+    }
+}
+
+
+
+/// What each row of a hosted list draws, changing without the list's rows changing.
+@MainActor @Observable
+private final class ChangingRows {
+    var text: [String: String] = [:]
+    var media: [String: CGFloat] = [:]
+}
+
+private struct ChangingRow: View {
+    let id: String
+    let content: ChangingRows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(content.text[id] ?? "Message \(id)").font(.body.monospaced())
+            Color.clear.frame(height: content.media[id] ?? 0)
+        }
     }
 }
