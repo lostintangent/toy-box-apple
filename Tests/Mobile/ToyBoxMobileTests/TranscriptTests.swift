@@ -490,25 +490,27 @@ struct TranscriptTests {
             }
         }
         var moves: [String] = []
+        func animations() -> [String] {
+            ([collectionView.layer] + collectionView.visibleCells.flatMap { [$0.layer, $0.contentView.layer] })
+                .flatMap { $0.animationKeys() ?? [] }
+        }
         func settles(_ step: String) async throws {
             try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits()))",
                                 in: host.view) {
-                for cell in collectionView.visibleCells {
-                    let keys = [cell.layer, cell.contentView.layer].flatMap { $0.animationKeys() ?? [] }
-                    if !keys.isEmpty { moves.append("\(step): \(keys)") }
-                }
+                let keys = animations()
+                if !keys.isEmpty { moves.append("\(step): \(keys)") }
                 if link.layout.transcript.place != .end { moves.append("\(step): left the end") }
                 return link.layout.transcript.place == .end && misfits()?.isEmpty == true
                     && abs(collectionView.contentOffset.y - endOffset()) < 0.5
             }
         }
         try await settles("open")
-        content.text["27"] = long
-        try await settles("rewrap")
         content.text["28"] = (content.text["28"] ?? "") + String(repeating: " and a summary that keeps growing", count: 6)
         try await settles("summary")
         content.media["27"] = 160
         try await settles("image")
+        content.text["27"] = long
+        try await settles("rewrap")
         #expect(moves.isEmpty, "\(moves)")
     }
 
