@@ -7,6 +7,7 @@ import ToyBoxUI
 import Testing
 @testable import ToyBoxDesktop
 import ToyBoxTesting
+import TranscriptKit
 
 @MainActor
 @Suite("Channel message Find")
@@ -69,24 +70,24 @@ struct TranscriptFindTests {
         #expect(TranscriptFind.renderedText(message(1, source), agents: []) == stream.text)
 
         let crossBlock = TranscriptMarkdownHighlights(blocks: blocks,
-            highlight: .mac(query: "cafe\nready", isCurrent: true))
+            highlight: TranscriptFindHighlight.mac(query: "cafe\nready", isCurrent: true).markdown)
         #expect(highlighted(crossBlock.applying(to: AttributedString("Caf\u{00e9}"), fragment: .init(block: 0)))
                 == ["Caf\u{00e9}"])
         let ready = transcriptInlineMarkdown("**ready** now", agents: [], mentionInk: TranscriptMentionInk().color)
         #expect(highlighted(crossBlock.applying(to: ready,
                                                fragment: .init(block: 1))) == ["ready"])
         let crossCell = TranscriptMarkdownHighlights(blocks: blocks,
-            highlight: .mac(query: "cafe  ready", isCurrent: false))
+            highlight: TranscriptFindHighlight.mac(query: "cafe  ready", isCurrent: false).markdown)
         #expect(highlighted(crossCell.applying(to: AttributedString("caf\u{00e9}"),
                                               fragment: .init(block: 3, row: 1, column: 0))) == ["caf\u{00e9}"])
         #expect(highlighted(crossCell.applying(to: AttributedString("ready"),
                                               fragment: .init(block: 3, row: 1, column: 1))) == ["ready"])
         let code = TranscriptMarkdownHighlights(blocks: blocks,
-            highlight: .mac(query: "**literal**", isCurrent: true))
+            highlight: TranscriptFindHighlight.mac(query: "**literal**", isCurrent: true).markdown)
         #expect(highlighted(code.applying(to: AttributedString("  **literal** cafe"),
                                          fragment: .init(block: 2))) == ["**literal**"])
         let marker = TranscriptMarkdownHighlights(blocks: blocks,
-            highlight: .mac(query: "2. cafe", isCurrent: true))
+            highlight: TranscriptFindHighlight.mac(query: "2. cafe", isCurrent: true).markdown)
         #expect(highlighted(marker.applying(to: AttributedString("2."), fragment: .init(block: 4))) == ["2."])
         #expect(highlighted(marker.applying(to: AttributedString("cafe ready"),
                                            fragment: .init(block: 4, column: 1))) == ["cafe"])

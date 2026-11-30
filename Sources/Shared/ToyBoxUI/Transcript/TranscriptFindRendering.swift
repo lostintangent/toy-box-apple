@@ -1,5 +1,6 @@
-import ToyBoxClient
 import SwiftUI
+import ToyBoxClient
+import TranscriptKit
 
 public struct TranscriptFindHighlight: Equatable {
     public let query: String
@@ -14,23 +15,15 @@ public struct TranscriptFindHighlight: Equatable {
         self.foreground = foreground
     }
 
+    /// Find's matches for Markdown, the current one opaque and the rest translucent.
+    public var markdown: TranscriptMarkdown.Highlight {
+        TranscriptMarkdown.Highlight(ranges: { [query] in TranscriptFindPattern(query).ranges(in: $0) },
+                                     background: background.opacity(isCurrent ? 1 : 0.45), foreground: foreground)
+    }
+
     public func applying(to value: AttributedString, ranges: [Range<Int>]? = nil,
                          offset: Int = 0) -> AttributedString {
-        let plain = String(value.characters)
-        let occurrences = ranges ?? TranscriptFindPattern(query).ranges(in: plain)
-        let bounds = offset..<(offset + plain.utf16.count)
-        var result = value
-        for occurrence in occurrences {
-            let lower = max(bounds.lowerBound, occurrence.lowerBound)
-            let upper = min(bounds.upperBound, occurrence.upperBound)
-            guard lower < upper,
-                  let range = Range(NSRange(location: lower - offset, length: upper - lower), in: plain),
-                  let start = AttributedString.Index(range.lowerBound, within: result),
-                  let end = AttributedString.Index(range.upperBound, within: result) else { continue }
-            result[start..<end].backgroundColor = background.opacity(isCurrent ? 1 : 0.45)
-            result[start..<end].foregroundColor = foreground
-        }
-        return result
+        markdown.applying(to: value, ranges: ranges, offset: offset)
     }
 }
 

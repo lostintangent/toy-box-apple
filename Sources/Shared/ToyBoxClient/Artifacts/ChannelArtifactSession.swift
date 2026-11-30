@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import Observation
 import OSLog
+import TranscriptKit
 
 @MainActor @Observable
 public final class ChannelArtifactSession {

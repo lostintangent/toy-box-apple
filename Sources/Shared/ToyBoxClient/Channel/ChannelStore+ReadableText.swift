@@ -1,5 +1,6 @@
 import ToyBoxKit
 import Foundation
+import TranscriptKit
 
 extension ChannelStore {
     /// About 2,000 tokens, half the on-device model's 4,096-token window, so Siri keeps room for its

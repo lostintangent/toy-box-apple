@@ -1,6 +1,7 @@
 import ToyBoxKit
 import Foundation
 import Observation
+import TranscriptKit
 
 @MainActor @Observable
 public final class TranscriptFind {

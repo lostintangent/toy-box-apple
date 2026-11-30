@@ -5,6 +5,7 @@ import SwiftUI
 import ToyBoxUI
 import UIKit
 import WebKit
+import TranscriptKit
 
 struct ArtifactViewer: View {
     @Bindable var session: ChannelArtifactSession
