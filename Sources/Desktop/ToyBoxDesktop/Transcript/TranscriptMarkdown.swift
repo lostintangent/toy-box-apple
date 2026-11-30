@@ -10,10 +10,9 @@ struct TranscriptMarkdown: View {
     var baseURL: URL?
     var selectable = true
     var findHighlight: TranscriptFindHighlight?
-    var bodySize: CGFloat = 14
-    var codeSize: CGFloat = 12
     var lineSpacing: CGFloat = 3
     var preservesLineBreaks = true
+    var bodySize: CGFloat { TranscriptKit.TranscriptMarkdown.bodySize }
     @Environment(\.channelTextScale) private var textScale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -22,7 +21,7 @@ struct TranscriptMarkdown: View {
     var body: some View {
         TranscriptKit.TranscriptMarkdown(
             content: content, agents: agents, baseURL: baseURL, selectable: selectable,
-            findHighlight: findHighlight, bodySize: bodySize, codeSize: codeSize, lineSpacing: lineSpacing,
+            findHighlight: findHighlight, lineSpacing: lineSpacing,
             textScale: textScale, preservesLineBreaks: preservesLineBreaks,
             copyCode: TranscriptClipboard.copy,
             mentionInk: TranscriptMentionInk(surface: surface, isDark: colorScheme == .dark,
