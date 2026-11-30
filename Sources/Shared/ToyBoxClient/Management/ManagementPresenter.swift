@@ -133,9 +133,9 @@ public final class ManagementPresenter {
     /// its changes while they're sent.
     public func save(on catalog: ChannelCatalogStore) async {
         guard let flow, !flow.isDeletion, pendingSince == nil else { return }
-        if case .editChannel(let target) = flow, let edit = channelForm.edit {
+        if case .editChannel(let target) = flow {
             self.flow = nil
-            await catalog.edit(edit, for: target.channelID)
+            if let edit = channelForm.edit { await catalog.edit(edit, for: target.channelID) }
             return
         }
         let visit = visit, focused = focus, channelForm = channelForm, memberForm = memberForm
@@ -175,13 +175,10 @@ public final class ManagementPresenter {
         let origin = flow
         self.deletion = (deletion, false)
         do {
-            switch deletion {
-            case .removeMember(let target, let id):
+            if case .removeMember(let target, let id) = deletion {
                 try await catalog.api.removeMember(channelId: target.channelID, agentId: id)
-            case .deleteRoutine(let target, let id):
+            } else if case .deleteRoutine(let target, let id) = deletion {
                 try await catalog.api.deleteRoutine(channelId: target.channelID, routineId: id)
-            default:
-                break
             }
             if self.deletion?.flow == deletion { self.deletion = nil }
             if flow == origin { flow = nil }
