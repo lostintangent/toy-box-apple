@@ -63,7 +63,10 @@ struct SidebarConnectionFooter: View {
             .labelStyle(.iconOnly)
             .symbolRenderingMode(.monochrome)
             .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
+            // A union draws its members' shared shape over their combined frame, so it takes a
+            // capsule, which a lone square button draws as a circle. A circle would be one circle
+            // between the two.
+            .buttonBorderShape(.capsule)
             .controlSize(.large)
             .help(help)
             .disabled(action == nil)
