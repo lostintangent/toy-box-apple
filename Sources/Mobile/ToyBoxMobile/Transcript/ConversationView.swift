@@ -187,7 +187,7 @@ struct ConversationView: View {
             withAnimation(.easeOut(duration: 0.2)) { showsJumpToLatest = !isAtEnd }
         }
         // Older history loads while the reader is near the top, a page at a time.
-        .task(id: list.wantsEarlierRows ? store.messages.first?.sequence : nil) { await loadOlder() }
+        .task(id: olderPage) { await loadOlder() }
         .onChange(of: read.sequence, initial: true) { _, sequence in
             if let sequence, visit.read(through: sequence, in: store) { catchUp = nil }
         }
@@ -269,11 +269,19 @@ struct ConversationView: View {
               isConnected: store.phase.isConnected)
     }
 
+    /// The page scrolling back loads next, named by the oldest loaded message, while the reader is near
+    /// the top and no page loads or failed. It reads everything the load waits on, so the load runs
+    /// again whenever any of it changes, in whatever order the store and the list report.
+    private var olderPage: Int? {
+        guard list.wantsEarlierRows, !store.isLoadingOlder, store.hasOlderMessages, store.historyError == nil
+        else { return nil }
+        return store.messages.first?.sequence
+    }
+
     /// Loads pages until one shows a row, since a Message View can filter out a whole page. Retry
-    /// asks again after an error, and otherwise the list must still want rows once the last page laid out.
+    /// asks again after an error, and otherwise it loads only the page the reader wants.
     private func loadOlder(retrying: Bool = false) async {
-        guard !store.isLoadingOlder, store.hasOlderMessages,
-              retrying || (store.historyError == nil && list.layout.transcript.wantsEarlierItems) else { return }
+        guard retrying ? !store.isLoadingOlder && store.hasOlderMessages : olderPage != nil else { return }
         let first = items.first?.id
         await store.loadOlder(until: { items.first?.id != first })
     }
