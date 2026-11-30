@@ -3,9 +3,9 @@ import Thrush
 import ToyBoxClient
 import ToyBoxUI
 
-/// A server's shell over the whole app, in Thrush's terminal view. The title is a menu that resets
-/// the shell and picks the server, even when there's one. Close and picking another server only
-/// leave the shell. Typing `exit` ends it and closes the viewer, like the web.
+/// A server's shell over the whole app, in Thrush's terminal view. The title is a menu of the
+/// servers, even when there's one. Close and picking another server only leave the shell. Typing
+/// `exit` ends it and closes the viewer, like the web.
 struct TerminalViewer: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -27,7 +27,7 @@ struct TerminalViewer: View {
                 if let catalog {
                     let shell = model.terminals.shell(on: catalog.api)
                     TerminalView(shell)
-                        .onChange(of: model.terminals.hasEnded(shell)) { _, hasEnded in
+                        .onChange(of: shell.hasEnded) { _, hasEnded in
                             if hasEnded { dismiss() }
                         }
                         .onDisappear { model.terminals.leave(shell) }
@@ -39,7 +39,7 @@ struct TerminalViewer: View {
             .toolbar(removing: .title)
             .toolbar {
                 if let catalog {
-                    ToolbarItem(placement: .topBarLeading) { titleMenu(catalog) }
+                    ToolbarItem(placement: .topBarLeading) { serverMenu(catalog.name, api: catalog.api) }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .close) { dismiss() }
@@ -49,21 +49,21 @@ struct TerminalViewer: View {
         }
     }
 
-    private func titleMenu(_ catalog: ChannelCatalogStore) -> some View {
-        let canReset = model.terminals.canReset(on: catalog.api)
-        return Menu {
-            TerminalTitleMenu(reset: canReset ? { Task { await model.terminals.reset(on: catalog.api) } } : nil,
-                              servers: model.servers, server: serverSelection)
+    private func serverMenu(_ serverName: String, api: ChannelAPI) -> some View {
+        Menu {
+            Button("Reset Terminal", systemImage: "arrow.clockwise") { Task { await model.terminals.reset(on: api) } }
+            Divider()
+            ServerPicker(model.servers, selection: serverSelection)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Terminal").font(.headline).foregroundStyle(.primary)
-                Text(catalog.name).font(.caption).foregroundStyle(.secondary)
+                Text(serverName).font(.caption).foregroundStyle(.secondary)
             }
             .lineLimit(1)
         }
         .menuIndicator(.hidden)
         .accessibilityLabel("Terminal")
-        .accessibilityValue(catalog.name)
+        .accessibilityValue(serverName)
         .accessibilityIdentifier("terminal-server-menu")
     }
 }

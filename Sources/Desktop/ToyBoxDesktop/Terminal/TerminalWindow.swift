@@ -5,11 +5,10 @@ import ToyBoxClient
 import ToyBoxTerminal
 import ToyBoxUI
 
-/// The app's one Terminal window: a server's shell in Thrush's terminal view. The title menu resets
-/// the shell and picks the server, even when there's one. The window keeps its server across
-/// relaunch, and a restored window waits for that server to open. Closing and picking another server
-/// only leave the shell. Typing `exit` ends it and closes the window, like the web, and Disconnect
-/// closes it too.
+/// The app's one Terminal window: a server's shell in Thrush's terminal view. The title menu picks
+/// the server, even when there's one. The window keeps its server across relaunch, and a restored
+/// window waits for that server to open. Closing and picking another server only leave the shell.
+/// Typing `exit` ends it and closes the window, like the web, and Disconnect closes it too.
 struct TerminalWindow: View {
     static let id = "terminal"
     /// The server the window shows, which it keeps across relaunch.
@@ -32,7 +31,7 @@ struct TerminalWindow: View {
                 if let catalog {
                     let shell = model.terminals.shell(on: catalog.api)
                     TerminalView(shell)
-                        .onChange(of: model.terminals.hasEnded(shell)) { _, hasEnded in
+                        .onChange(of: shell.hasEnded) { _, hasEnded in
                             if hasEnded { dismissWindow() }
                         }
                         .onDisappear { model.terminals.leave(shell) }
@@ -48,7 +47,12 @@ struct TerminalWindow: View {
             .toolbar {
                 ToolbarItem(placement: .navigation) {
                     ViewerTitleMenu(title: "Terminal", subtitle: serverName, help: "Terminal on \(server)") {
-                        TerminalTitleMenu(reset: reset, servers: model.servers, server: serverSelection)
+                        Button("Reset Terminal", systemImage: "arrow.clockwise") {
+                            if let api = catalog?.api { Task { await model.terminals.reset(on: api) } }
+                        }
+                        .disabled(catalog == nil)
+                        Divider()
+                        ServerPicker(model.servers, selection: serverSelection)
                     }
                 }
             }
@@ -56,12 +60,6 @@ struct TerminalWindow: View {
         .onChange(of: model.catalogs.isEmpty, initial: true) { _, isEmpty in
             if isEmpty { dismissWindow() }
         }
-    }
-
-    /// Reset, off while the window waits for its server or a reset is ending the shell.
-    private var reset: (() -> Void)? {
-        guard let api = catalog?.api, model.terminals.canReset(on: api) else { return nil }
-        return { Task { await model.terminals.reset(on: api) } }
     }
 
     /// Whether the window is open, even minimized.
