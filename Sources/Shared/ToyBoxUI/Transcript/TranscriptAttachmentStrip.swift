@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// A message's attachments in one row, 8 points apart, that scrolls sideways once they overflow.
-/// Each app supplies its own tiles. The row keeps the tile the image viewer presents in view, so
+/// One tile is about 240 points at most, which fits the narrowest lane, so it skips the scroll view.
+/// Choosing by count means a resize or a loading image never swaps the tiles' views. Each app
+/// supplies its own tiles. The row keeps the tile the image viewer presents in view, so
 /// the viewer can close into it.
 public struct TranscriptAttachmentStrip<Tile: View>: View {
     let count: Int
@@ -21,13 +23,26 @@ public struct TranscriptAttachmentStrip<Tile: View>: View {
     static var shadowRoom: CGFloat { 4 }
 
     public var body: some View {
+        if count > 1 {
+            scrollingTiles
+        } else {
+            tiles
+                .frame(maxWidth: .infinity, alignment: alignment == .trailing ? .trailing : .leading)
+        }
+    }
+
+    private var tiles: some View {
+        HStack(alignment: .top, spacing: Self.spacing) {
+            ForEach(0..<count, id: \.self) { index in tile(index).id(index) }
+        }
+    }
+
+    private var scrollingTiles: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: Self.spacing) {
-                    ForEach(0..<count, id: \.self) { index in tile(index).id(index) }
-                }
-                // Room for the tiles' shadows inside the strip's clip, without moving its edges.
-                .padding(Self.shadowRoom)
+                tiles
+                    // Room for the tiles' shadows inside the strip's clip, without moving its edges.
+                    .padding(Self.shadowRoom)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(-Self.shadowRoom)
