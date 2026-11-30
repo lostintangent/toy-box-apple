@@ -134,6 +134,8 @@ public struct TranscriptMarkdown: View {
                         codeContent
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    // A reused row starts another message's code at its start.
+                    .id(code)
                 }
             }
             .padding(10)
@@ -142,6 +144,7 @@ public struct TranscriptMarkdown: View {
             ScrollView(.horizontal) {
                 table(rows, block: block.id, highlights: highlights)
             }
+            .id(rows)
             // Preserve the viewport's flexibility without stretching the measured rows.
             .frame(maxHeight: .infinity, alignment: .topLeading)
         case .rule:

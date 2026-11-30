@@ -97,7 +97,7 @@ struct ConversationView: View {
                     .empty
                 }
                 return TranscriptListRowView(row: row, content: content, edge: edge, dismissKeyboard: dismissKeyboard)
-            }, item: \.row.transcriptItem, viewID: interaction.messageView, insets: proxy.safeAreaInsets,
+            }, kind: \.kind, item: \.row.transcriptItem, viewID: interaction.messageView, insets: proxy.safeAreaInsets,
                            isFinding: find.isPresented, link: list)
             // The rows scroll under the bars and keyboard, which reach them as the list's insets.
             .ignoresSafeArea()
@@ -314,6 +314,26 @@ private struct TranscriptListRowView: View, @MainActor Equatable {
         case empty
     }
 
+    /// Each kind draws its own views, so a cell reused for a row of its kind updates them in place.
+    enum Kind: CaseIterable {
+        case olderHistory, divider, catchUp, user, agent, system, sending, empty
+    }
+
+    var kind: Kind {
+        switch content {
+        case .olderHistory: .olderHistory
+        case .divider(let divider): divider.catchUp == nil ? .divider : .catchUp
+        case .item(let item):
+            switch item.item.content {
+            case .user: .user
+            case .agent: .agent
+            case .system: .system
+            }
+        case .sending: .sending
+        case .empty: .empty
+        }
+    }
+
     let row: TranscriptListRow
     let content: Content
     let edge: CGFloat
@@ -341,7 +361,8 @@ private struct TranscriptListRowView: View, @MainActor Equatable {
             case .item(let item):
                 item.padding(.horizontal, edge)
             case .sending(let sending):
-                sending.padding(.horizontal, edge)
+                // Its own send's slow timer, rather than the last send its cell showed.
+                sending.padding(.horizontal, edge).id(sending.message.id)
             case .empty:
                 Color.clear.frame(height: 0)
             }

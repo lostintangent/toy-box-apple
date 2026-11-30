@@ -261,6 +261,8 @@ struct TranscriptAgentMessage: View {
                             .controlSize(.small)
                             .font(.footnote)
                             .padding(.bottom, 12)
+                            // A choice made holds for its own request, not the next one its row shows.
+                            .id(entry.message.sequence)
                         }
                     }
                         .padding(.horizontal, 12)
