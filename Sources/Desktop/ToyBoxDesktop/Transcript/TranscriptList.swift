@@ -388,7 +388,7 @@ enum TranscriptListItemCost {
     }
 
     private static let file: FileHandle? = {
-        let path = "/tmp/tbm-transcript-t1492s/list.log"
+        let path = "/tmp/tbm-transcript-t1512s/list.log"
         FileManager.default.createFile(atPath: path, contents: nil)
         return FileHandle(forWritingAtPath: path)
     }()
@@ -397,7 +397,7 @@ enum TranscriptListItemCost {
     static func note(_ line: String) {
         log(line)
         file?.seekToEndOfFile()
-        file?.write(Data("\(line)\n".utf8))
+        file?.write(Data(String(format: "%.3f %@\n", CACurrentMediaTime(), line).utf8))
     }
 
     static var sizedSinceLayout = (count: 0, nanoseconds: UInt64(0))

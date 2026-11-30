@@ -381,9 +381,16 @@ final class PerformanceBenchmark {
             try? await Task.sleep(for: .milliseconds(300))
             _ = await settled()
             let loaded = store.messages.count
+            var pages: [(at: CFTimeInterval, count: Int)] = []
+            var start: CFTimeInterval?
             let gesture = WheelGesture(window: window, over: scroll, geometry: nil,
                                        speed: up ? Self.scrollSpeed : -Self.scrollSpeed, distance: 200_000) { [weak self] in
                 guard let self else { return true }
+                let now = CACurrentMediaTime()
+                if start == nil { start = now }
+                if store.messages.count != (pages.last?.count ?? loaded) {
+                    pages.append((now - (start ?? now), store.messages.count))
+                }
                 return up ? !store.hasOlderMessages && self.offsetFromTop(scroll) < 1 : self.gapToEnd(scroll) < 1
             }
             meter.reset()
@@ -399,6 +406,10 @@ final class PerformanceBenchmark {
                   + String(format: "%.1f ms/s hitch time, %.1f s, %.0f ms main-thread CPU, %.2f CPU ms a row",
                            hitches, frames.seconds, cpuMilliseconds, cpuMilliseconds / Double(max(rows, 1))),
                   value: hitches, budget: Budget.scrollHitches, unit: " ms/s")
+            info("Frames over 34 ms \(up ? "up" : "down")", frames.longFrames
+                .map { String(format: "%.0f ms at %.2f s", $0.ms, $0.at) }.joined(separator: ", "))
+            info("Pages \(up ? "up" : "down") from \(String(format: "%.3f", start ?? 0))", pages.map { String(format: "%d at %.2f s", $0.count, $0.at) }
+                .joined(separator: ", "))
         }
     }
 
@@ -1329,6 +1340,7 @@ private final class WheelGesture: NSObject {
         var seconds: CFTimeInterval = 0
         var duration: CFTimeInterval = 1.0 / 60
         var over50 = 0
+        var longFrames: [(at: CFTimeInterval, ms: Double)] = []
         var drift = BenchmarkScrollDrift()
         var delivery = BenchmarkScrollDelivery()
     }
@@ -1424,6 +1436,7 @@ private final class WheelGesture: NSObject {
             frames.dropped += spanned - 1
             frames.longest = max(frames.longest, elapsed)
             if elapsed > 0.05 { frames.over50 += 1 }
+            if elapsed > 0.034 { frames.longFrames.append((now - (first ?? now), elapsed * 1000)) }
             frames.seconds = now - (first ?? now)
         } else {
             first = now
