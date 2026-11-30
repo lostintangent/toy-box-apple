@@ -242,9 +242,7 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
         if usingReloadData {
             // A different view is a new list, so the old offset goes with it. Left past the new
             // content's end, UIKit would animate it back while the layout lands.
-            collectionView.isWriting = true
-            collectionView.contentOffset.y = -collectionView.adjustedContentInset.top
-            collectionView.isWriting = false
+            collectionView.write(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top))
             dataSource.applySnapshotUsingReloadData(snapshot)
         } else {
             dataSource.apply(snapshot, animatingDifferences: false)
@@ -255,17 +253,9 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
     /// Writes the place once a target resolved, now that the pass committed the content size.
     private func didLayout(resolved: Bool) {
         if resolved, abs(collectionView.contentOffset.y - layout.targetContentOffset.y) >= 0.5 {
-            write()
+            collectionView.write(layout.targetContentOffset)
         }
         link.report()
-    }
-
-    /// The one scroll write a target makes, which also stops a coasting flick.
-    private func write() {
-        TranscriptListTrace.log("write \(layout.transcript.place) \(layout.targetContentOffset.y) from \(collectionView.contentOffset.y)")
-        collectionView.isWriting = true
-        collectionView.setContentOffset(layout.targetContentOffset, animated: false)
-        collectionView.isWriting = false
     }
 
     // MARK: The reader
@@ -350,7 +340,7 @@ final class TranscriptCollectionView: UICollectionView {
     var willLayout: (() -> Bool)?
     var didLayout: ((Bool) -> Void)?
     /// Set around the list's own write, which is never the reader's scroll.
-    var isWriting = false
+    private(set) var isWriting = false
     /// From an accessibility scroll until its offset lands, since VoiceOver's scroll is the reader's.
     var isAccessibilityScrolling = false
     /// An accessibility scroll that landed without animating.
@@ -370,14 +360,18 @@ final class TranscriptCollectionView: UICollectionView {
         let resolved = willLayout?() ?? false
         if resolved, let layout = collectionViewLayout as? TranscriptLayout<String> {
             // Before the first pass, the target is where the pass builds its cells.
-            TranscriptListTrace.log("write \(layout.transcript.place) \(layout.targetContentOffset.y) from \(contentOffset.y)")
-            // Not `contentOffset =`, which leaves a flick coasting.
-            isWriting = true
-            setContentOffset(layout.targetContentOffset, animated: false)
-            isWriting = false
+            write(layout.targetContentOffset)
         }
         super.layoutSubviews()
         didLayout?(resolved)
+    }
+
+    /// The list's own scroll, which also stops a coasting flick, unlike `contentOffset =`.
+    func write(_ offset: CGPoint) {
+        TranscriptListTrace.log("write \(offset.y) from \(contentOffset.y)")
+        isWriting = true
+        setContentOffset(offset, animated: false)
+        isWriting = false
     }
 }
 
