@@ -520,6 +520,16 @@ Management routes (documented in Toy Box's Channels `AGENTS.md`):
 | `POST /api/v1/channels/:id/routines/:routineId/run` | Run a routine now (204) |
 | `DELETE /api/v1/channels/:id/routines/:routineId` | Delete a routine (204) |
 
+**Channel changes show at once.** Editing, pinning, archiving and deleting a channel don't wait
+for the server on either app. `ChannelCatalogStore` keeps the changes the server hasn't answered,
+in the order the user made them, and `channels`, which every view reads, is `state` with them
+applied, so a snapshot sent before the server saw a change can't undo it. `edit(_:for:)` takes
+the `PATCH` body and `delete(_:)` the channel. Each sends its one request, applies the server's
+answer to `state` and drops its change. A change that fails is just dropped, so the server's
+channel shows again, with no alert, and doing it again is the retry. An open channel still learns
+it was deleted from its own stream. Creating a channel and every member and routine write still
+wait for the server.
+
 Errors return `{error}`, and every JSON answer is `Cache-Control: no-store`. A malformed request
 is 400 "Invalid request.", a missing channel, member or routine is 404,
 and a domain rejection such as a taken mention is 422 with a user-facing message. An unexpected
@@ -1107,7 +1117,8 @@ discards the draft exactly as Cancel would, labeled "Cancel". Create, Add and Sa
 `Button(role: .confirm)` at `.confirmationAction`: iOS draws the blue glass checkmark, the same
 prominent treatment as Send. Their accessibility labels stay "Create Channel", "Add Agent" and
 "Save", and while a write is pending the checkmark gives way to the small delayed spinner, with
-the label becoming "Creating…", "Adding…" or "Saving…". The confirm stays disabled until the
+the label becoming "Creating…", "Adding…" or "Saving…". Edit Channel's Save never waits, since it
+closes the sheet at once. The confirm stays disabled until the
 form can save. Never hand-place, restyle or regroup these items. The system places both, so
 where it reports a trailing vertical bar, as on the folded Duo, they join that column the way
 Settings' close does. Where it reports a leading vertical bar, keep the bar horizontal as
@@ -1210,10 +1221,8 @@ Do not reorder it for presence or attention. Refresh preserves scroll and select
 **Pinned and archived.** A channel's `group` files it within its server, and changes nothing else,
 so an archived channel keeps running, notifying and showing its request. Every menu that offers
 Edit Channel… adds Pin Channel or Unpin Channel and Archive Channel or Unarchive Channel before it.
-The row moves at once: `ChannelCatalogStore.setGroup` shows the choice until its one `PATCH`
-setting `group` to `"pinned"`, `"archived"` or `null` answers, then shows the server's. A change
-that doesn't land just shows the server's group again, with no alert, and choosing again is the
-retry. They're offered and disabled wherever Edit Channel… is.
+Each is an edit of `group` alone, so the row moves at once, as [Protocol](#protocol) says.
+They're offered and disabled wherever Edit Channel… is.
 
 Rows follow the Mail and Messages list pattern: who or what on the left, when on the right, and
 detail beneath. Each row is at least 52 high (scaled with text size), with 8 horizontal and 8
@@ -3279,9 +3288,11 @@ alert's title names the target, its message is the consequence above, and it off
 destructive action and Cancel. On iPhone, a channel row's revealed Delete is the one exception:
 Edit's red minus or a short trailing swipe reveals it, and tapping it deletes the channel with no
 alert, because revealing it was the confirmation. Full swipe stays off. Every deletion is disabled
-while disconnected or once the target is gone. It sends one request, removes nothing
-optimistically and adds no pending UI. A failure, which in practice means the app lost its server,
-follows with one generic alert, such as "Couldn't Delete Channel", with no detail and OK.
+while disconnected or once the target is gone. A channel leaves the list the moment it's
+confirmed, and Edit Channel's Save closes the sheet at once, as Channel changes show at once
+says. Removing an agent and deleting a routine send one request, remove nothing optimistically
+and add no pending UI. Their failure, which in practice means the app lost its server, follows
+with one generic alert, such as "Couldn't Remove Agent", with no detail and OK.
 
 Settings uses a native scene with General and Notifications sections. The Mac adds a Servers tab
 between them for the servers (see [Several servers](#several-servers)), each with its Server
