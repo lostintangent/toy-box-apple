@@ -228,9 +228,12 @@ public final class ChannelCatalogStore {
         changes.append(change)
         defer { changes.removeAll { $0.id == change.id } }
         guard let answer = try? await api.editChannel(id: channelId, changes: edit), var catalog = state,
-              let index = catalog.channels.firstIndex(where: { $0.id == channelId }) else { return }
-        // The answer can be older than the list, so it settles only what the edit changed.
-        catalog.channels[index] = catalog.channels[index].applying(edit, answer: answer)
+              let current = catalog.channels.first(where: { $0.id == channelId }) else { return }
+        // An answer as far along as the list replaces its row, and an older one settles only what the
+        // edit changed, so newer activity and a request stay. A read only moves forward either way.
+        var channel = answer.latestSequence >= current.latestSequence ? answer : current.applying(edit, answer: answer)
+        channel.read(through: current.seenThrough)
+        catalog.apply(.channelUpserted(channel))
         state = catalog
     }
 

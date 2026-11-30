@@ -183,6 +183,22 @@ struct CatalogTests {
                 == .object(["name": .string("Renamed"), "group": .string("pinned")]))
     }
 
+    /// The answer can be the first the app hears of newer activity, like a request, which then shows.
+    @Test @MainActor func aNewerAnswerShowsItsActivity() async throws {
+        var answer = testState().channel
+        answer.group = .pinned
+        answer.latestSequence = 9
+        answer.requestSequence = 9
+        answer.request = testMessage(9)
+        let (catalog, mock) = try await catalogHoldingWrites(answer: .json(answer))
+        defer { catalog.disconnect() }
+        let edit = Task { await catalog.edit(.init(group: .set(.pinned)), for: "test") }
+        try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test") == 1 }
+        mock.finishPendingResponses(path: "/api/v1/channels/test")
+        await edit.value
+        #expect(catalog.channels.first?.request?.sequence == 9 && catalog.channels.first?.group == .pinned)
+    }
+
     @Test(arguments: [false, true])
     @MainActor func aDeleteRemovesTheChannelAtOnceAndSettlesToTheServersAnswer(refused: Bool) async throws {
         let (catalog, mock) = try await catalogHoldingWrites(answer: MockResponse(status: refused ? 500 : 204))
