@@ -206,7 +206,7 @@ and are there again when it comes back.
   healthy server's name starts at the header's edge. On the Mac, the name is secondary, the same
   color as the footer's status line at rest. The header keeps the sidebar's own section header
   inset, which puts its leading edge 4 points inside the search field's edge, and every header has the same room above it, whether it follows the
-  search field or another server's last row, matching the gap between two servers. On the phone, the name is followed by how many channels the server has, in
+  search field or another server's last row, matching the gap between two servers. On the phone, the name is followed by how many unarchived channels the server has, in
   the header's font and secondary color, once its catalog has loaded. A failing server shows only
   its header's orange or red dot, never a notice in the list, so a server in the list always
   shows its channels. On the Mac the header's help adds the readable failure, and on the
@@ -1148,6 +1148,7 @@ disabled whenever the updater's `canCheckForUpdates` is false, including in bund
 | View | Show/Hide Sidebar | `Ctrl-Cmd-S` |
 | View | Show/Hide Overview | `Cmd-Option-0` |
 | View | All Messages / Your Messages | `Cmd-1` / `Cmd-2` |
+| View | Show Archived Channels (a checkmark item) | |
 | View | Refresh (the channel list) | `Cmd-R` |
 | View | Text Size: Larger / Smaller / Default | `Cmd-+` / `Cmd--` / `Cmd-0` |
 | Channel | Next / Previous Channel | `Ctrl-Tab` / `Ctrl-Shift-Tab` |
@@ -1219,10 +1220,28 @@ with one (see [Several servers](#several-servers)).
 Do not reorder it for presence or attention. Refresh preserves scroll and selection.
 
 **Pinned and archived.** A channel's `group` files it within its server, and changes nothing else,
-so an archived channel keeps running, notifying and showing its request. Every menu that offers
-Edit Channel… adds Pin Channel or Unpin Channel and Archive Channel or Unarchive Channel before it.
-Each is an edit of `group` alone, so the row moves at once, as [Protocol](#protocol) says.
-They're offered and disabled wherever Edit Channel… is.
+so an archived channel keeps running and notifying. Every menu that offers Edit Channel… adds Pin
+Channel or Unpin Channel and Archive Channel or Unarchive Channel before it. Each is an edit of
+`group` alone, so the row moves at once, as [Protocol](#protocol) says. They're offered and
+disabled wherever Edit Channel… is.
+
+- **Pinned channels lead their server,** newest first, then the rest, newest first. A pinned row
+  adds only a `pin.fill` (9 points on the Mac, 11 on the phone, secondary) 4 points before its
+  time, and VoiceOver adds "Pinned". On the Mac, the mic a hover shows replaces only the time, so
+  the pin stays. There's no Pinned heading.
+- **Archived channels stay out of the list** until View > Show Archived Channels on the Mac, or
+  Show Archived Channels in a title menu on the phone list's "Toy Box" title
+  (`toolbarTitleMenu`), is on. It's off at first, and each device keeps its own. Archiving the
+  open channel leaves it open, and its menus still offer Unarchive.
+- **When shown, an Archived row ends each server** that has an archived channel: `archivebox` in
+  the mark's slot, then "Archived" (13 medium, secondary) and its count (tertiary), with a
+  trailing chevron. It's 36 high on the Mac and at least 44 on the phone, starts folded, and
+  clicking or tapping it opens its channels beneath it, unindented, each keeping its own marks.
+  The row itself shows no attention, since archiving is a choice to stop watching.
+- **What the list sums up leaves archived channels out:** the phone's server count, a collapsed
+  server's waiting symbol, the phone's Needs You card and Next Channel Needing Attention. Search
+  covers archived channels only while they're shown, and opens the Archived row while it has a
+  match.
 
 Rows follow the Mail and Messages list pattern: who or what on the left, when on the right, and
 detail beneath. Each row is at least 52 high (scaled with text size), with 8 horizontal and 8
