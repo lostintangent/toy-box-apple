@@ -9,6 +9,7 @@ struct ChannelSidebar: View {
     @Environment(ManagementPresenter.self) private var management
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.channelTextScale) private var scale
     @Binding var selection: ChannelTarget?
     var searchFocusRequest: UUID
     /// Talk to Lead's request to open the recorder on the open channel's row.
@@ -201,12 +202,13 @@ struct ChannelSidebar: View {
         rows(channels(in: catalog), listing: listing, requests: requests)
         if !archived.isEmpty {
             let isOpen = isArchiveOpen(catalog)
-            SidebarArchivedRow(count: archived.count, isOpen: isOpen) {
+            SidebarArchivedRow(count: archived.count, isOpen: isOpen, scale: scale) {
                 let server = catalog.api.baseURL
                 withAnimation {
                     if openArchives.contains(server) { openArchives.remove(server) } else { openArchives.insert(server) }
                 }
             }
+            .modifier(SidebarHoverFill())
             .listRowInsets(EdgeInsets())
             if isOpen { rows(archived, listing: listing, requests: requests) }
         }
@@ -433,54 +435,21 @@ private struct OpenFolderWithMenu: View {
     }
 }
 
-/// The Archived row that ends a server's channels while Show Archived Channels is on. Its chevron
-/// turns down while the archived channels show beneath it, and it never shows their attention.
-private struct SidebarArchivedRow: View {
-    let count: Int
-    let isOpen: Bool
-    let toggle: () -> Void
+/// The Archived row's hover, in the rows' own fill.
+private struct SidebarHoverFill: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.channelTextScale) private var scale
     @ViewState private var isHovered = false
 
-    var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 10) {
-                // In the mark's slot.
-                Image(systemName: "archivebox").font(.system(size: 14 * scale)).frame(width: 30)
-                    .foregroundStyle(.secondary)
-                // Each part takes its own level, since a tertiary inside a secondary dims twice. The
-                // count sits as far from its name as the inspector's section counts do.
-                HStack(alignment: .firstTextBaseline, spacing: ChannelOverviewHeaderLayout.nameCountGap) {
-                    Text("Archived").foregroundStyle(.secondary)
-                    Text(count, format: .number).foregroundStyle(.tertiary)
-                }
-                .font(.system(size: 13 * scale, weight: .medium))
-                Spacer(minLength: 0)
-                // Centered on the rows' attention marks.
-                Image(systemName: "chevron.forward")
-                    .font(.system(size: 10 * scale, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .frame(width: 16)
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08))
+                    .padding(.horizontal, -6)
+                    .opacity(isHovered ? 1 : 0)
+                    .animation(.easeOut(duration: 0.12), value: isHovered)
             }
-            .padding(.horizontal, 8)
-            .frame(minHeight: 36 * scale)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background {
-            // The rows' own hover fill.
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08))
-                .padding(.horizontal, -6)
-                .opacity(isHovered ? 1 : 0)
-                .animation(.easeOut(duration: 0.12), value: isHovered)
-        }
-        .onHover { isHovered = $0 }
-        .accessibilityLabel("Archived")
-        .accessibilityValue("\(count) \(count == 1 ? "channel" : "channels")")
-        .accessibilityHint(isOpen ? "Hides the archived channels" : "Shows the archived channels")
+            .onHover { isHovered = $0 }
     }
 }
 
