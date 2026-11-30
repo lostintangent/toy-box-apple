@@ -118,7 +118,10 @@ open class TranscriptLayout<ID: Hashable>: UICollectionViewLayout {
                                            withOriginalAttributes original: UICollectionViewLayoutAttributes)
         -> UICollectionViewLayoutInvalidationContext {
         let context = super.invalidationContext(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original)
-        updateHeight(preferred.size.height, forItemAt: preferred.indexPath.item, in: context)
+        let index = preferred.indexPath.item
+        // UIKit invalidates the measured item, and every item below it moves with it.
+        context.invalidateItems(at: itemsBelow(index))
+        updateHeight(preferred.size.height, forItemAt: index, in: context)
         return context
     }
 
@@ -128,9 +131,13 @@ open class TranscriptLayout<ID: Hashable>: UICollectionViewLayout {
         guard transcript.items.indices.contains(index), abs(height - transcript.items[index].frame.height) >= 0.5
         else { return }
         let context = UICollectionViewLayoutInvalidationContext()
-        context.invalidateItems(at: [IndexPath(item: index, section: 0)])
+        context.invalidateItems(at: [IndexPath(item: index, section: 0)] + itemsBelow(index))
         updateHeight(height, forItemAt: index, in: context)
         invalidateLayout(with: context)
+    }
+
+    private func itemsBelow(_ index: Int) -> [IndexPath] {
+        (index + 1 ..< transcript.items.count).map { IndexPath(item: $0, section: 0) }
     }
 
     private func updateHeight(_ height: CGFloat, forItemAt index: Int, in context: UICollectionViewLayoutInvalidationContext) {

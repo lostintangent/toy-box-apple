@@ -443,11 +443,12 @@ struct TranscriptTests {
             }
         }
         func atEnd(_ step: String, width: CGFloat, bottom: CGFloat) async throws {
-            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits(width: width)))",
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits(width: width))), \(misplacedCells(in: collectionView, layout: link.layout))",
                                 in: host.view) {
                 collectionView.bounds.width == width && collectionView.contentInset.bottom == bottom
                     && link.layout.transcript.place == .end
                     && abs(collectionView.contentOffset.y - endOffset()) < 0.5 && misfits(width: width)?.isEmpty == true
+                    && misplacedCells(in: collectionView, layout: link.layout).isEmpty
             }
         }
         try await atEnd("open", width: 466, bottom: 80)
@@ -517,12 +518,13 @@ struct TranscriptTests {
                 .flatMap { $0.animationKeys() ?? [] }
         }
         func settles(_ step: String) async throws {
-            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits()))",
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits())), \(misplacedCells(in: collectionView, layout: link.layout))",
                                 in: host.view) {
                 let keys = animations()
                 if !keys.isEmpty { moves.append("\(step): \(keys)") }
                 if link.layout.transcript.place != .end { moves.append("\(step): left the end") }
                 return link.layout.transcript.place == .end && misfits()?.isEmpty == true
+                    && misplacedCells(in: collectionView, layout: link.layout).isEmpty
                     && abs(collectionView.contentOffset.y - endOffset()) < 0.5
             }
         }
@@ -534,6 +536,66 @@ struct TranscriptTests {
         content.text["27"] = long
         try await settles("rewrap")
         #expect(moves.isEmpty, "\(moves)")
+    }
+
+    /// A new text size, Bold Text or appearance reaches every shown row, which redraws in it, and each row
+    /// that changes height measures once at its new size while the reader stays at the end. Hosted rows
+    /// see only the environment the list passes them (t1503).
+    @Test func rowsTakeANewTextSizeBoldTextAndAppearanceInPlace() async throws {
+        let link = TranscriptListLink()
+        let drawn = DrawnEnvironments()
+        let host = UIHostingController(rootView: TranscriptList(
+            rows: (0..<30).map { EnvironmentRow(id: "\($0)", drawn: drawn) }, item: { .init(id: $0.id, estimatedHeight: 60) },
+            viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+            isFinding: false, link: link))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        link.open(at: nil, pinned: false)
+
+        func endOffset() -> CGFloat {
+            collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
+        }
+        func shown() -> [(id: String, bounds: CGRect)] {
+            collectionView.indexPathsForVisibleItems.compactMap { path in
+                collectionView.cellForItem(at: path).map { ("\(path.item)", $0.bounds) }
+            }
+        }
+        let width: CGFloat = 466 - 32
+        /// Each shown row that drew in another environment or isn't its height in this one.
+        func stale(_ size: DynamicTypeSize, _ scheme: ColorScheme, _ weight: LegibilityWeight) -> [String] {
+            shown().compactMap { id, bounds in
+                let fit = ceil(UIHostingController(rootView: EnvironmentRow(id: id, drawn: nil)
+                    .environment(\.dynamicTypeSize, size).environment(\.legibilityWeight, weight))
+                    .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+                let expected = "\(size) \(scheme) \(weight)"
+                return drawn.values[id] == expected && abs(fit - bounds.height) < 1
+                    ? nil : "\(id) drew \(drawn.values[id] ?? "-") at \(bounds.height) for \(expected) at \(fit)"
+            }
+        }
+        func settles(_ step: String, _ size: DynamicTypeSize, _ scheme: ColorScheme, _ weight: LegibilityWeight) async throws {
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(stale(size, scheme, weight)), \(misplacedCells(in: collectionView, layout: link.layout))",
+                                in: host.view) {
+                !shown().isEmpty && stale(size, scheme, weight).isEmpty
+                    && misplacedCells(in: collectionView, layout: link.layout).isEmpty
+                    && link.layout.transcript.place == .end && abs(collectionView.contentOffset.y - endOffset()) < 0.5
+            }
+        }
+        window.traitOverrides.userInterfaceStyle = .light
+        try await settles("open", .large, .light, .regular)
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        try await settles("larger text", .accessibility3, .light, .regular)
+        window.traitOverrides.legibilityWeight = .bold
+        try await settles("bold text", .accessibility3, .light, .bold)
+        window.traitOverrides.userInterfaceStyle = .dark
+        try await settles("dark", .accessibility3, .dark, .bold)
+        window.traitOverrides.preferredContentSizeCategory = .large
+        try await settles("default text", .large, .dark, .bold)
     }
 
     /// A row whose value changes, like a reaction on one message, redraws in its cell with nothing
@@ -627,6 +689,29 @@ struct TranscriptTests {
 }
 
 
+/// Each shown cell that isn't where the layout puts its row, or that overlaps or leaves a gap below the
+/// cell above it, so each cell starts where the one above ends.
+@MainActor
+private func misplacedCells(in collectionView: UICollectionView, layout: TranscriptLayout<String>) -> [String] {
+    let paths = collectionView.indexPathsForVisibleItems.sorted()
+    var misplaced: [String] = []
+    for (index, path) in paths.enumerated() {
+        guard let cell = collectionView.cellForItem(at: path),
+              let item = layout.layoutAttributesForItem(at: path) else { continue }
+        if abs(cell.frame.minY - item.frame.minY) >= 0.5 || abs(cell.frame.height - item.frame.height) >= 0.5 {
+            misplaced.append("cell \(path.item) at \(cell.frame.minY) of \(cell.frame.height) for \(item.frame.minY) of \(item.frame.height)")
+        }
+        guard index > 0, paths[index - 1].item == path.item - 1,
+              let above = collectionView.cellForItem(at: paths[index - 1]),
+              let aboveItem = layout.layoutAttributesForItem(at: paths[index - 1]) else { continue }
+        let gap = cell.frame.minY - above.frame.maxY
+        if abs(gap - (item.frame.minY - aboveItem.frame.maxY)) >= 0.5 {
+            misplaced.append("cell \(path.item) starts \(gap) after cell \(path.item - 1)")
+        }
+    }
+    return misplaced
+}
+
 @MainActor @Observable
 private final class ShownChannel {
     var store: ChannelStore
@@ -669,6 +754,28 @@ private struct ChangingRow: View, @MainActor Equatable {
             Text(content.text[id] ?? "Message \(id)").font(.body.monospaced())
             Color.clear.frame(height: content.media[id] ?? 0)
         }
+    }
+}
+
+/// The environment each row of a hosted list last drew in, by id.
+@MainActor
+private final class DrawnEnvironments {
+    var values: [String: String] = [:]
+}
+
+/// A hosted list's row of wrapping text, which records the environment it draws in.
+private struct EnvironmentRow: View, @MainActor Equatable {
+    let id: String
+    let drawn: DrawnEnvironments?
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.legibilityWeight) private var weight
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+
+    var body: some View {
+        let _ = drawn?.values[id] = "\(size) \(scheme) \(weight ?? .regular)"
+        Text("Message \(id): " + String(repeating: "words that wrap ", count: 3 + Int(id)! % 5 * 2))
     }
 }
 

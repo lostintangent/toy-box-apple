@@ -96,6 +96,7 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
     private var list: TranscriptList<Row>?
     private var rows: [String: Row] = [:]
     private var environment = EnvironmentValues()
+    private var drawing: RowEnvironment?
     private var isScrollingToTop = false
     private var trace: TranscriptListTrace?
 
@@ -174,13 +175,20 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
         self.list = list
         let items = list.rows.map(list.item)
         let rows = Dictionary(zip(items.map(\.id), list.rows), uniquingKeysWith: { first, _ in first })
-        let textSizeChanged = environment.dynamicTypeSize != self.environment.dynamicTypeSize
+        let drawing = RowEnvironment(environment)
+        let resizesRows = self.drawing.map(drawing.resizesRows) ?? false
         // A row that stays and draws differently, or every row when what they draw around them changed.
-        let changed = Self.redrawsRows(from: self.environment, to: environment)
+        let changed = drawing != self.drawing
             ? self.rows.keys.filter { rows[$0] != nil }
             : self.rows.compactMap { id, row in rows[id].flatMap { $0 != row ? id : nil } }
         self.rows = rows
         self.environment = environment
+        self.drawing = drawing
+        if resizesRows {
+            // Before the rows take the change, so each measures once at its new size and keeps the
+            // reader's passage as it does.
+            layout.transcript.invalidateHeights()
+        }
         // Find pauses following, and closing it catches up unless the reader moved meanwhile.
         layout.transcript.followsOnAppend = !list.isFinding
         let rowsChanged = items.map(\.id) != layout.transcript.items.map(\.id)
@@ -204,11 +212,7 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
                                               trailing: list.insets.trailing)
         let marginsChanged = layout.margins != margins
         layout.margins = margins
-        if textSizeChanged, previous != nil {
-            // Every row measures again at the new size, and each keeps the reader's passage as it does.
-            layout.transcript.invalidateHeights()
-            layout.invalidateLayout()
-        }
+        if resizesRows { layout.invalidateLayout() }
         if rowsChanged || insetsChanged || marginsChanged {
             layout.updateVisibleSize()
             layout.keepPlace()
@@ -218,16 +222,42 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
         link.report()
     }
 
-    /// Whether a change around the list changes how its rows draw. Hosted rows see only the
-    /// environment the list passes them, so each takes the change.
-    private static func redrawsRows(from old: EnvironmentValues, to new: EnvironmentValues) -> Bool {
-        old.dynamicTypeSize != new.dynamicTypeSize || old.colorScheme != new.colorScheme
-            || old.colorSchemeContrast != new.colorSchemeContrast || old.displayScale != new.displayScale
-            || old.horizontalSizeClass != new.horizontalSizeClass || old.legibilityWeight != new.legibilityWeight
-            || old.layoutDirection != new.layoutDirection || old.locale != new.locale
-            || old.timeZone != new.timeZone || old.calendar != new.calendar
-            || old.accessibilityReduceMotion != new.accessibilityReduceMotion
-            || old.accessibilityVoiceOverEnabled != new.accessibilityVoiceOverEnabled
+    /// What rows read from the environment around the list, copied as values. A stored
+    /// `EnvironmentValues` reads values that come from UIKit's traits, like the text size and color
+    /// scheme, as they are now, so it always matches the next one.
+    private struct RowEnvironment: Equatable {
+        let dynamicTypeSize: DynamicTypeSize
+        let legibilityWeight: LegibilityWeight?
+        let colorScheme: ColorScheme
+        let colorSchemeContrast: ColorSchemeContrast
+        let displayScale: CGFloat
+        let horizontalSizeClass: UserInterfaceSizeClass?
+        let layoutDirection: LayoutDirection
+        let locale: Locale
+        let timeZone: TimeZone
+        let calendar: Calendar
+        let reduceMotion: Bool
+        let voiceOver: Bool
+
+        init(_ environment: EnvironmentValues) {
+            dynamicTypeSize = environment.dynamicTypeSize
+            legibilityWeight = environment.legibilityWeight
+            colorScheme = environment.colorScheme
+            colorSchemeContrast = environment.colorSchemeContrast
+            displayScale = environment.displayScale
+            horizontalSizeClass = environment.horizontalSizeClass
+            layoutDirection = environment.layoutDirection
+            locale = environment.locale
+            timeZone = environment.timeZone
+            calendar = environment.calendar
+            reduceMotion = environment.accessibilityReduceMotion
+            voiceOver = environment.accessibilityVoiceOverEnabled
+        }
+
+        /// A new text size or Bold Text changes how text wraps, so every row measures again.
+        func resizesRows(from old: Self) -> Bool {
+            dynamicTypeSize != old.dynamicTypeSize || legibilityWeight != old.legibilityWeight
+        }
     }
 
     /// Applies a new set of rows, and gives the rows in `changed` their new values. UIKit reconfigures
