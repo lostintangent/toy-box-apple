@@ -161,6 +161,7 @@ final class TranscriptListController<Row: View>: NSObject {
     }
 
     func update(_ list: TranscriptList<Row>, environment: EnvironmentValues) {
+        TranscriptListItemCost.countUpdate(reshows: collectionView.visibleItems().count)
         let previous = self.list
         self.list = list
         self.environment = environment
@@ -241,6 +242,7 @@ final class TranscriptListController<Row: View>: NSObject {
         guard !collectionView.isWriting, !collectionView.isLayingOut, !isClamped,
               layout.transcript.intent == nil || isLiveScrolling,
               abs(scrollView.contentView.bounds.origin.y - layout.targetContentOffset.y) >= 0.5 else { return }
+        collectionView.travelsUp = scrollView.contentView.bounds.origin.y < layout.targetContentOffset.y
         TranscriptListItemCost.log("reader clip \(scrollView.contentView.bounds.origin.y) target \(layout.targetContentOffset.y) inLayout \(collectionView.isLayingOut) live \(isLiveScrolling) doc \(collectionView.frame.height) intent \(String(describing: layout.transcript.intent)) place \(layout.transcript.place)")
         readerScrolled(isScrolling: isLiveScrolling)
     }
@@ -263,7 +265,7 @@ struct TranscriptCellContent<Row: View>: View {
     let resize: (String, CGFloat) -> Void
 
     var body: some View {
-        row.environment(\.self, environment).id(id)
+        row.environment(\.self, environment).id(TranscriptListSpike.dropsIdentity ? AnyHashable(0) : AnyHashable(id))
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { resize(id, $0.height) }
     }
@@ -277,6 +279,32 @@ final class TranscriptCollectionView: NSCollectionView {
     var isWriting = false
 
     var isLayingOut = false
+
+    /// Whether the reader last scrolled up, which the list sets, since the clip also moves when rows
+    /// above change height.
+    var travelsUp = false
+
+    /// AppKit grows the overdraw a little each idle turn, mostly below the clip. Scrolling up, the same
+    /// growth goes above it instead, so the rows the reader is moving toward are built and measured
+    /// before they arrive.
+    override func prepareContent(in rect: NSRect) {
+        let visible = visibleRect
+        guard !TranscriptListSpike.preparesAsAppKit, rect.contains(visible) else {
+            super.prepareContent(in: rect)
+            TranscriptListItemCost.notePrepared(proposed: rect, visible: visible, prepared: preparedContentRect, up: travelsUp)
+            return
+        }
+        // AppKit's proposal grows behind the travel, so its growth is turned to face it, a step per turn
+        // at most so each idle turn builds about a row.
+        let above = visible.minY - rect.minY, below = rect.maxY - visible.maxY
+        let prepared = preparedContentRect.intersects(visible) ? preparedContentRect : visible
+        let current = max(travelsUp ? visible.minY - prepared.minY : prepared.maxY - visible.maxY, 0)
+        let ahead = min(max(above, below), current + TranscriptListSpike.prepareStep)
+        let top = travelsUp ? max(visible.minY - ahead, bounds.minY) : visible.minY
+        let bottom = travelsUp ? visible.maxY : min(visible.maxY + ahead, bounds.maxY)
+        super.prepareContent(in: NSRect(x: rect.minX, y: top, width: rect.width, height: bottom - top))
+        TranscriptListItemCost.notePrepared(proposed: rect, visible: visible, prepared: preparedContentRect, up: travelsUp)
+    }
 
     override func layout() {
         isLayingOut = true
@@ -312,7 +340,7 @@ final class TranscriptListItem<Content: View>: NSCollectionViewItem {
     private(set) var id: String?
     private(set) var version = 0
 
-    override func loadView() { view = NSView() }
+    override func loadView() { view = TranscriptListItemView() }
 
     func show(_ content: Content, id: String, version: Int) {
         self.id = id
@@ -324,10 +352,30 @@ final class TranscriptListItem<Content: View>: NSCollectionViewItem {
         let host = NSHostingController(rootView: content)
         host.sizingOptions = []
         host.safeAreaRegions = []
-        host.view.frame = view.bounds
-        host.view.autoresizingMask = [.width, .height]
+        // A row has no toolbar or title to hand the window.
+        host.sceneBridgingOptions = []
+        if TranscriptListSpike.rendersTwice {
+            host.view.frame = view.bounds
+            host.view.autoresizingMask = [.width, .height]
+        }
         view.addSubview(host.view)
         self.host = host
+    }
+
+    /// The host takes only a measured row's frame, so it lays out and renders once, at the row's true
+    /// size, rather than once at the estimate and again when the measure lands.
+    private func place(_ size: CGSize) {
+        guard !TranscriptListSpike.rendersTwice, let host, host.view.frame.size != size else { return }
+        host.view.frame = CGRect(origin: .zero, size: size)
+    }
+
+    override func apply(_ attributes: NSCollectionViewLayoutAttributes) {
+        super.apply(attributes)
+        if let layout = collectionView?.collectionViewLayout as? TranscriptLayout<String>,
+           let index = attributes.indexPath?.item, layout.transcript.items.indices.contains(index),
+           layout.transcript.items[index].isMeasured {
+            place(attributes.size)
+        }
     }
 
     override func preferredLayoutAttributesFitting(_ attributes: NSCollectionViewLayoutAttributes)
@@ -338,14 +386,28 @@ final class TranscriptListItem<Content: View>: NSCollectionViewItem {
            let index = attributes.indexPath?.item, layout.transcript.items.indices.contains(index) {
             let measured = layout.transcript.items[index].isMeasured
             TranscriptListItemCost.classify(measured: measured, visible: attributes.frame.intersects(collectionView.visibleRect))
-            if measured { return attributes }
+            if measured {
+                place(attributes.size)
+                return attributes
+            }
         }
         let start = DispatchTime.now().uptimeNanoseconds
         let height = host.sizeThatFits(in: CGSize(width: attributes.size.width, height: .greatestFiniteMagnitude)).height
         TranscriptListItemCost.record(DispatchTime.now().uptimeNanoseconds - start)
         let preferred = attributes.copy() as! NSCollectionViewLayoutAttributes
         preferred.size.height = ceil(height)
+        place(preferred.size)
         return preferred
+    }
+}
+
+/// Times the hosted row's own layout and render pass, which AppKit runs after the collection view's.
+final class TranscriptListItemView: NSView {
+    override func layout() {
+        super.layout()
+        let start = DispatchTime.now().uptimeNanoseconds
+        for subview in subviews { subview.layoutSubtreeIfNeeded() }
+        TranscriptListItemCost.recordRender(DispatchTime.now().uptimeNanoseconds - start)
     }
 }
 
@@ -359,7 +421,7 @@ enum TranscriptListItemCost {
     }
 
     private static let file: FileHandle? = {
-        let path = "/tmp/tbm-transcript-t1492s/list.log"
+        let path = "/tmp/tbm-transcript-t1498s/list.log"
         FileManager.default.createFile(atPath: path, contents: nil)
         return FileHandle(forWritingAtPath: path)
     }()
@@ -375,6 +437,17 @@ enum TranscriptListItemCost {
 
     static var kinds = (measured: 0, offscreen: 0)
 
+    private static var lastPrepared = ""
+
+    static func notePrepared(proposed: NSRect, visible: NSRect, prepared: NSRect, up: Bool) {
+        let line = String(format: "prepare %@ proposed %d above %d below, prepared %d above %d below",
+                          up ? "up" : "down", Int(visible.minY - proposed.minY), Int(proposed.maxY - visible.maxY),
+                          Int(visible.minY - prepared.minY), Int(prepared.maxY - visible.maxY))
+        guard line != lastPrepared else { return }
+        lastPrepared = line
+        note(line)
+    }
+
     static func classify(measured: Bool, visible: Bool) {
         if measured { kinds.measured += 1 }
         if !visible { kinds.offscreen += 1 }
@@ -384,6 +457,24 @@ enum TranscriptListItemCost {
         defer { sizedSinceLayout = (0, 0); kinds = (0, 0) }
         return String(format: "%d rows sized in %.1f ms (%d already measured, %d offscreen)", sizedSinceLayout.count,
                       Double(sizedSinceLayout.nanoseconds) / 1e6, kinds.measured, kinds.offscreen)
+    }
+
+    private static var updates = (count: 0, reshows: 0)
+    private static var renders: [UInt64] = []
+
+    static func countUpdate(reshows: Int) {
+        updates.count += 1
+        updates.reshows += reshows
+        if updates.count % 50 == 0 { note("updates \(updates.count), visible rows reshown \(updates.reshows)") }
+    }
+
+    static func recordRender(_ nanoseconds: UInt64) {
+        guard nanoseconds > 20_000 else { return }
+        renders.append(nanoseconds)
+        guard renders.count % 50 == 0 else { return }
+        let sorted = renders.sorted()
+        let ms = { (value: UInt64) in String(format: "%.2f", Double(value) / 1_000_000) }
+        note("rendered \(renders.count) rows, median \(ms(sorted[sorted.count / 2])) ms, p90 \(ms(sorted[sorted.count * 9 / 10])) ms, max \(ms(sorted.last!)) ms")
     }
 
     static func record(_ nanoseconds: UInt64) {
@@ -406,7 +497,17 @@ enum TranscriptListSpike {
     /// benchmark times the same insert.
     static let pagesAtTop = UserDefaults.standard.string(forKey: "TranscriptList")?.hasPrefix("collection-top") == true
     static let skipsReshow = UserDefaults.standard.string(forKey: "TranscriptList")?.hasSuffix("-noreshow") == true
-    static let preparesVisibleOnly = UserDefaults.standard.string(forKey: "TranscriptList")?.hasSuffix("-visible") == true
+    /// `-appkit` leaves the overdraw to AppKit, for comparing with building ahead.
+    static let preparesAsAppKit = UserDefaults.standard.string(forKey: "TranscriptList")?.hasSuffix("-appkit") == true
+    /// `-noid` reuses a host's row state for the next message, to measure what the identity reset costs.
+    static let dropsIdentity = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-noid") == true
+    /// `-twopass` lets each host follow its item's frame, rendering at the estimate first.
+    static let rendersTwice = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-twopass") == true
+    /// How far one idle turn grows the rows built ahead, from `TranscriptListPrepareStep`.
+    static let prepareStep: CGFloat = {
+        let step = UserDefaults.standard.double(forKey: "TranscriptListPrepareStep")
+        return step > 0 ? step : 80
+    }()
 }
 
 #if TOY_BOX_BENCHMARK
