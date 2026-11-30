@@ -1,5 +1,17 @@
 # Changelog
 
+## Mac 0.1.60
+
+### Features
+
+- When a shell gets stuck or cluttered, you can now reset the terminal from its title menu and start over with a fresh shell, right in the same window.
+
+## iPhone 0.1.59
+
+### Features
+
+- When a shell gets stuck or cluttered, you can now reset the terminal from its title menu and start over with a fresh shell, without leaving the terminal.
+
 ## iPhone 0.1.58
 
 ### Bugs/Polish
