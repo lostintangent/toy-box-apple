@@ -479,11 +479,9 @@ refusal or an image the platform can't decode shows the `#` until the URL change
 
 Bookmarks belong to the user, and every client of the server shares them. A snapshot carries
 `bookmarks`, the bookmarked sequences in ascending order, and the `bookmarks` event replaces the
-whole list. A resume keeps the last list. `ChannelStore.setBookmarked` shows the change at once
-and makes one attempt. The stream's echo confirms it, and a failure undoes it and sets
-`bookmarkFailure`, which says whether it was a removal. Changing it again is the retry, which is
-safe because both routes are idempotent. Writes go out in order, so a quick second toggle can't
-overtake the first.
+whole list. A resume keeps the last list. `ChannelStore.setBookmarked` shows the change until its
+one attempt answers, then shows the server's list, so a change that doesn't land just goes back.
+Changing it again is the retry, which is safe because both routes are idempotent.
 `ChannelStore.bookmarkList` is the list both apps show, newest first, and the tray counts it
 toward its visibility. Each `ChannelBookmark` carries its message once that page of history
 loads, and until then the row draws a placeholder. `preview(agents:)` is its first line of plain
@@ -2355,10 +2353,9 @@ while hovered.
 Bookmark is one of its actions. Using that action announces "Bookmarked" or "Bookmark removed"
 once. The Mac's chip and the phone's mark are hidden, since the label carries the state.
 
-**Failed writes.** A toggle shows at once and makes one attempt. If the write fails, the mark goes
-back and the channel window shows one alert, "Couldn't Bookmark Message" or "Couldn't Remove
-Bookmark", with the readable failure and OK. Toggling again is the retry. Removing from either
-list reports through the same alert.
+**Failed writes.** A toggle shows at once and makes one attempt. If it doesn't land, the mark just
+goes back, with no alert, and toggling again is the retry. Removing from either list works the
+same way.
 
 **Opening the list.** On the Mac, Bookmarks leads the composer tray while the channel has any: a
 28-high borderless button with the blue `bookmark.fill` and the count in the tray's 12-point
