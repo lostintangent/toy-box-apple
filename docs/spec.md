@@ -526,8 +526,9 @@ in the order the user made them, and `channels`, which every view reads, is `sta
 applied, so a snapshot sent before the server saw a change can't undo it. `edit(_:for:)` takes
 the `PATCH` body and `delete(_:)` the channel. Each sends its one request, applies the server's
 answer to `state` and drops its change. A change that fails is just dropped, so the server's
-channel shows again, with no alert, and doing it again is the retry. An open channel still learns
-it was deleted from its own stream. Creating a channel and every member and routine write still
+channel shows again, with no alert, and doing it again is the retry. An open channel reads its
+name, purpose, model and group from its row in `channels` too, never from its own snapshot, so its
+window and the list always agree. It still learns it was deleted from its own stream. Creating a channel and every member and routine write still
 wait for the server.
 
 Errors return `{error}`, and every JSON answer is `Cache-Control: no-store`. A malformed request
