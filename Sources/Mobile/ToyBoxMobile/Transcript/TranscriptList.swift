@@ -127,7 +127,7 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
         let registration = UICollectionView.CellRegistration<TranscriptCell<TranscriptCellContent<Row>>, String> {
             [weak self] cell, _, id in
             guard let self, let content = self.content(id) else { return }
-            cell.show(content, id: id, in: self)
+            cell.show(content, id: id, layout: self.layout, in: self)
         }
         dataSource = .init(collectionView: collectionView) { collectionView, indexPath, id in
             collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: id)
@@ -163,7 +163,7 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
     }
 
     /// A shown row whose content changed height, like text that rewraps or an image that loads, takes its
-    /// new height in this pass, and one that first fits its estimate counts as measured.
+    /// new height in this pass.
     private func rowChangedHeight(_ height: CGFloat, id: String) {
         guard let index = layout.transcript.items.firstIndex(where: { $0.id == id }) else { return }
         layout.updateHeight(ceil(height), forItemAt: index)
@@ -402,9 +402,11 @@ final class TranscriptCollectionView: UICollectionView {
 final class TranscriptCell<Content: View>: UICollectionViewCell {
     private var host: UIHostingController<Content>?
     private(set) var id: String?
+    private weak var layout: TranscriptLayout<String>?
 
-    func show(_ content: Content, id: String, in parent: UIViewController) {
+    func show(_ content: Content, id: String, layout: TranscriptLayout<String>, in parent: UIViewController) {
         self.id = id
+        self.layout = layout
         if let host {
             host.rootView = content
             return
@@ -436,6 +438,9 @@ final class TranscriptCell<Content: View>: UICollectionViewCell {
         -> UICollectionViewLayoutAttributes {
         let fitted = attributes.copy() as! UICollectionViewLayoutAttributes
         fitted.size.height = height(forWidth: attributes.size.width)
+        if abs(fitted.size.height - attributes.size.height) < 0.5 {
+            layout?.itemFitsItsHeight(at: attributes.indexPath.item)
+        }
         return fitted
     }
 }

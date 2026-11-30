@@ -127,16 +127,19 @@ open class TranscriptLayout<ID: Hashable>: UICollectionViewLayout {
     public func updateHeight(_ height: CGFloat, forItemAt index: Int) {
         guard transcript.items.indices.contains(index) else { return }
         let item = transcript.items[index]
-        if abs(height - item.frame.height) < 0.5 {
-            // UIKit sizes an item that fits its current height without asking the layout, so this is its measure.
-            if !item.isMeasured { transcript.updateHeight(height, forItem: item.id) }
-            return
-        }
-        guard item.isMeasured else { return }
+        guard item.isMeasured, abs(height - item.frame.height) >= 0.5 else { return }
         let context = UICollectionViewLayoutInvalidationContext()
         context.invalidateItems(at: [IndexPath(item: index, section: 0)] + itemsBelow(index))
         updateHeight(height, forItemAt: index, in: context)
         invalidateLayout(with: context)
+    }
+
+    /// UIKit sizes a cell that fits its item's current height without asking the layout, so the cell
+    /// reports that measure here, which moves nothing.
+    public func itemFitsItsHeight(at index: Int) {
+        guard transcript.items.indices.contains(index), !transcript.items[index].isMeasured else { return }
+        let item = transcript.items[index]
+        transcript.updateHeight(item.frame.height, forItem: item.id)
     }
 
     private func itemsBelow(_ index: Int) -> [IndexPath] {

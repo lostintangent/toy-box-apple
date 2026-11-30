@@ -642,37 +642,48 @@ struct TranscriptTests {
     /// A row first sized at exactly its estimate still takes each later height its content reports
     /// (t1503).
     @Test func aRowFirstSizedAtItsEstimateStillChangesHeight() async throws {
-        let link = TranscriptListLink()
-        let content = ChangingRows()
-        let host = UIHostingController(rootView: TranscriptList(
-            rows: (0..<30).map { SizedRow(id: "\($0)", content: content) }, item: { .init(id: $0.id, estimatedHeight: 60) },
-            viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
-            isFinding: false, link: link))
-        host.safeAreaRegions = []
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
-        window.rootViewController = host
-        window.isHidden = false
-        defer { window.isHidden = true }
-        host.view.layoutIfNeeded()
-        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
-        let collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
-        link.open(at: nil, pinned: false)
+        let list = try SizedList()
+        defer { list.window.isHidden = true }
+        try await list.settles("open", 27, at: 60)
+        list.content.media["27"] = 220
+        try await list.settles("grow", 27, at: 220)
+        list.content.media["27"] = 60
+        try await list.settles("shrink", 27, at: 60)
+    }
 
-        func height(of item: Int) -> CGFloat? {
-            collectionView.cellForItem(at: IndexPath(item: item, section: 0))?.bounds.height
-        }
-        func settles(_ step: String, _ expected: CGFloat) async throws {
-            try await waitUntil("\(step): 27 is \(String(describing: height(of: 27))), \(misplacedCells(in: collectionView, layout: link.layout))",
-                                in: host.view) {
-                height(of: 27) == expected && misplacedCells(in: collectionView, layout: link.layout).isEmpty
-                    && link.layout.transcript.place == .end
+    /// A row that first shows in a reused cell of its own height still takes a later height (t1503, 11322).
+    @Test func aRowShownInAReusedCellOfItsHeightStillChangesHeight() async throws {
+        let list = try SizedList()
+        defer { list.window.isHidden = true }
+        try await list.settles("open", 27, at: 60)
+        // A row at a time, so each new row at the top takes the cell of one that left the bottom.
+        var shown: [ObjectIdentifier: String] = [:]
+        for row in (12...18).reversed() {
+            for case let cell as TranscriptCell<TranscriptCellContent<SizedRow>> in list.collectionView.subviews {
+                if shown[ObjectIdentifier(cell)] == nil { shown[ObjectIdentifier(cell)] = cell.id }
             }
+            list.link.scrollTo("\(row)", padding: 0)
+            try await list.settles("scroll to \(row)", row, at: 60, atEnd: false)
         }
-        try await settles("open", 60)
-        content.media["27"] = 220
-        try await settles("grow", 220)
-        content.media["27"] = 60
-        try await settles("shrink", 60)
+        let cell = try #require(list.collectionView.cellForItem(at: IndexPath(item: 14, section: 0)))
+        #expect(shown[ObjectIdentifier(cell)].map { $0 != "14" } == true, "row 14's cell is new")
+        list.content.media["14"] = 220
+        try await list.settles("grow", 14, at: 220, atEnd: false)
+    }
+
+    /// A row that keeps its height through Bold Text still takes a later height (t1503, 11322).
+    @Test func aRowThatKeepsItsHeightThroughBoldTextStillChangesHeight() async throws {
+        let list = try SizedList()
+        defer { list.window.isHidden = true }
+        list.content.media["27"] = 80
+        try await list.settles("open", 27, at: 80)
+        list.window.traitOverrides.legibilityWeight = .bold
+        try await waitUntil("bold: 27 drew \(list.drawn.values["27"] ?? "-")", in: list.host.view) {
+            list.drawn.values["27"] == "\(LegibilityWeight.bold)"
+        }
+        try await list.settles("bold", 27, at: 80)
+        list.content.media["27"] = 220
+        try await list.settles("grow", 27, at: 220)
     }
 
     /// A row whose value changes, like a reaction on one message, redraws in its cell with nothing
@@ -860,11 +871,53 @@ private struct EnvironmentRow: View, @MainActor Equatable {
 private struct SizedRow: View, @MainActor Equatable {
     let id: String
     let content: ChangingRows
+    let drawn: DrawnEnvironments
+    @Environment(\.legibilityWeight) private var weight
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.content === rhs.content }
 
     var body: some View {
+        let _ = drawn.values[id] = "\(weight ?? .regular)"
         Color.clear.frame(height: content.media[id] ?? 60)
+    }
+}
+
+/// Thirty `SizedRow`s, estimated at 60 points, in a hosted list that opens at the end.
+@MainActor
+private struct SizedList {
+    let link = TranscriptListLink()
+    let content = ChangingRows()
+    let drawn = DrawnEnvironments()
+    let host: UIHostingController<TranscriptList<SizedRow>>
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+    let collectionView: TranscriptCollectionView
+
+    init() throws {
+        let (content, drawn) = (content, drawn)
+        host = UIHostingController(rootView: TranscriptList(
+            rows: (0..<30).map { SizedRow(id: "\($0)", content: content, drawn: drawn) },
+            item: { .init(id: $0.id, estimatedHeight: 60) },
+            viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+            isFinding: false, link: link))
+        host.safeAreaRegions = []
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.layoutIfNeeded()
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        link.open(at: nil, pinned: false)
+    }
+
+    func height(of item: Int) -> CGFloat? {
+        collectionView.cellForItem(at: IndexPath(item: item, section: 0))?.bounds.height
+    }
+
+    func settles(_ step: String, _ item: Int, at expected: CGFloat, atEnd: Bool = true) async throws {
+        try await waitUntil("\(step): \(item) is \(String(describing: height(of: item))), \(misplacedCells(in: collectionView, layout: link.layout))",
+                            in: host.view) {
+            height(of: item) == expected && misplacedCells(in: collectionView, layout: link.layout).isEmpty
+                && (!atEnd || link.layout.transcript.place == .end)
+        }
     }
 }
 
