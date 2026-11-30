@@ -21,21 +21,32 @@ public struct TranscriptAttachmentStrip<Tile: View>: View {
     static var shadowRoom: CGFloat { 4 }
 
     public var body: some View {
+        // A scroll view is costly to build, so only tiles too wide to fit get one.
+        ViewThatFits(in: .horizontal) {
+            tiles
+                .frame(maxWidth: .infinity, alignment: alignment == .trailing ? .trailing : .leading)
+            scrollingTiles
+        }
+    }
+
+    private var tiles: some View {
+        HStack(alignment: .top, spacing: Self.spacing) {
+            ForEach(0..<count, id: \.self) { index in tile(index).id(index) }
+        }
+    }
+
+    private var scrollingTiles: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: Self.spacing) {
-                    ForEach(0..<count, id: \.self) { index in tile(index).id(index) }
-                }
-                // Room for the tiles' shadows inside the strip's clip, without moving its edges.
-                .padding(Self.shadowRoom)
+                tiles
+                    // Room for the tiles' shadows inside the strip's clip, without moving its edges.
+                    .padding(Self.shadowRoom)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(-Self.shadowRoom)
             // Never, not hidden: with a mouse or "Always" scroll bars, hidden still shows a legacy
             // scroller, which would make an overflowing strip 17 points taller than a fitting one.
             .scrollIndicators(.never)
-            // A row that fits never bounces, so a sideways drag across it stays with the transcript.
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .defaultScrollAnchor(alignment, for: .alignment)
             .onChange(of: presented) { _, position in
                 guard let position else { return }

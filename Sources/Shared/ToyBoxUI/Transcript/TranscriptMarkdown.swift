@@ -137,8 +137,14 @@ public struct TranscriptMarkdown: View {
             .padding(10)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
         case .table(let rows):
-            ScrollView(.horizontal) {
-                table(rows, block: block.id, highlights: highlights)
+            let tableContent = table(rows, block: block.id, highlights: highlights)
+            // Like a code block, only a table too wide to fit gets a scroll view.
+            ViewThatFits(in: .horizontal) {
+                tableContent
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView(.horizontal) {
+                    tableContent
+                }
             }
             // Preserve the viewport's flexibility without stretching the measured rows.
             .frame(maxHeight: .infinity, alignment: .topLeading)
