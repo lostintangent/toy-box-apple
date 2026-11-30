@@ -2011,10 +2011,11 @@ scroll edge effects and interactive keyboard dismissal.
 **The Mac's stack.** The Mac scrolls the conversation with SwiftUI's own tools wherever those meet
 the rules above, and adds code only where they don't, each addition naming the gap it measured.
 Its rows sit in a `LazyVStack`, and a row the lazy stack hasn't built is placed by its ID, which
-builds it in the same write. The phone's collection view doesn't carry over: on macOS 27, each
-SwiftUI row hosted in `NSCollectionView` renders on its own, about 4.5 ms per row plus its first
-sizing, and building rows ahead of the scroll only moves that cost earlier. A first scroll up
-through history dropped 1 to 15 frames per pass where the stack dropped 0 or 1. `scrollPosition(id:)` alone doesn't meet those rules. Measured with
+builds it in the same write. The Mac moves to the phone's list, `TranscriptKit`'s layout in an
+`NSCollectionView` with each row hosted in a cell, once a first scroll up through history drops no
+more frames than the stack does. A hosted row costs what its SwiftUI views cost, so the rows get
+cheap first, as below. Until it moves, the stack and the rules in this section stand.
+`scrollPosition(id:)` alone doesn't meet those rules. Measured with
 real rows and real trackpad events over history-demo, these are the gaps the Mac's own follow,
 hold and resize code covers. It shares the landing's target, Reveal's paging and the viewport's
 reading rules with the phone:
@@ -2033,6 +2034,12 @@ audience, display text and reactions once, and when messages only append, rebuil
 row rather than from the start. Give each row only the values it renders and compare rows, so a new
 message, status or reaction re-renders only the rows it changed. Only a message that can collapse
 measures its own height, so a new message lays out once rather than again when its height arrives.
+A row's cost is its SwiftUI views, not parsing its text, so each row draws with as few views as it
+needs. `TranscriptKit` owns Markdown, parsing a message once and drawing it, and Toy Box passes in
+what's its own: mentions, file links and Find's highlights. Consecutive prose draws as one text.
+A table or code block scrolls sideways only when it doesn't fit,
+as an attachment strip does only when its tiles don't, and a short message that can't reach the
+collapse height draws without Show More.
 Compile Markdown and mention patterns once, not once per row. The transcript reads only the
 `messages`, `roster`, `statusReactions`, `presence` and `request` slices, so task, artifact, routine
 and detail events don't re-render it.
