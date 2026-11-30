@@ -1997,19 +1997,24 @@ move lands once its row is present, and the reader's own scroll cancels it. Ever
 heights, an older page, the width or the text size keeps the place in the same layout pass that
 causes it, so no frame shows a row moving the reader didn't move, and none of those changes writes
 the scroll. Following is the place being the end. It ends when the reader scrolls more than 48
-points above the end and returns when they come back within it. Only opening, a send, Jump to
-Latest, Reveal and closing Find write the offset, once each, from the transcript's own row tops. The
-module's thin `TranscriptLayout`, a `UICollectionViewLayout`, uses the platform's own hooks:
-self-sizing reports heights, and the platform's offset adjustment keeps the place. The list keeps
-UIKit's own scroll edge effects and interactive keyboard dismissal.
+points above the end and returns when they come back within it. Only the reader's own scroll moves
+the place: a finger, its coast, the status bar's tap or an accessibility scroll. When UIKit moves
+the offset itself, as it does when the list's size or insets change for the app switcher's
+snapshots, the place stays and the layout keeps it. Only opening, a send, Jump to Latest, Reveal
+and closing Find write the offset, once each, from the transcript's own row tops. The module's thin
+`TranscriptLayout`, a `UICollectionViewLayout`, uses the platform's own hooks: self-sizing reports
+heights, and the platform's offset adjustment keeps the place. Rows never slide into place. A
+reused cell's first measurement is the height of the row it now shows, and a height change moves
+the rows and the offset in the same frame, with neither animated. The list keeps UIKit's own
+scroll edge effects and interactive keyboard dismissal.
 
 **The Mac's stack.** The Mac scrolls the conversation with SwiftUI's own tools wherever those meet
 the rules above, and adds code only where they don't, each addition naming the gap it measured.
 Its rows sit in a `LazyVStack`, and a row the lazy stack hasn't built is placed by its ID, which
-builds it in the same write. The phone's collection view doesn't carry over: on macOS 27,
-`NSCollectionView` prepares nothing ahead of an upward scroll and each hosted SwiftUI row runs two
-passes, about 6.7 ms per new row, so a first scroll up through history dropped 11 to 38 frames
-where the stack dropped none. `scrollPosition(id:)` alone doesn't meet those rules. Measured with
+builds it in the same write. The phone's collection view doesn't carry over: on macOS 27, each
+SwiftUI row hosted in `NSCollectionView` renders on its own, about 4.5 ms per row plus its first
+sizing, and building rows ahead of the scroll only moves that cost earlier. A first scroll up
+through history dropped 1 to 15 frames per pass where the stack dropped 0 or 1. `scrollPosition(id:)` alone doesn't meet those rules. Measured with
 real rows and real trackpad events over history-demo, these are the gaps the Mac's own follow,
 hold and resize code covers. It shares the landing's target, Reveal's paging and the viewport's
 reading rules with the phone:
