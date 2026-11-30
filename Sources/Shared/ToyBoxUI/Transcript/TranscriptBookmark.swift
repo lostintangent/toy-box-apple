@@ -46,24 +46,3 @@ public struct TranscriptBookmark: Equatable {
         lhs.isBookmarked == rhs.isBookmarked && lhs.isEnabled == rhs.isEnabled
     }
 }
-
-extension View {
-    /// The one alert for a bookmark change the server refused, which the store has already undone.
-    /// It observes the error in its own view, so a change never redraws the transcript.
-    public func transcriptBookmarkAlert(_ store: ChannelStore) -> some View {
-        background { TranscriptBookmarkAlert(store: store) }
-    }
-}
-
-private struct TranscriptBookmarkAlert: View {
-    let store: ChannelStore
-
-    var body: some View {
-        Color.clear
-            .alert(error: Binding(get: { store.bookmarkFailure },
-                                  set: { if $0 == nil { store.dismissBookmarkFailure() } })) { _ in
-                Button("OK", role: .cancel) {}
-            } message: { Text($0.error) }
-            .accessibilityHidden(true)
-    }
-}

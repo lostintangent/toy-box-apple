@@ -106,7 +106,6 @@ struct ConversationTranscript: View {
     var body: some View {
         resolveOpening()
         return content
-            .transcriptBookmarkAlert(store)
             .onChange(of: showsViewerMessage) { shown, showing in
                 // A deleted message or channel closes the viewer at once. A pending send isn't in the
                 // history yet, so only a message that leaves the history closes it.

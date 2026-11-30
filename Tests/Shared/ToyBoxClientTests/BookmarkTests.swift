@@ -1,6 +1,5 @@
 import ToyBoxKit
 import Foundation
-import Synchronization
 import Testing
 @testable import ToyBoxClient
 import ToyBoxTesting
@@ -33,46 +32,33 @@ struct BookmarkTests {
         // Another device clears them, and nothing local holds either one.
         _ = try store.apply(.change(.bookmarks([]), revision: 13))
         #expect(store.bookmarks == [])
-        #expect(store.bookmarkFailure == nil)
         #expect(mock.requests.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")" } == [
             "PUT /api/v1/channels/test/bookmarks/2", "PUT /api/v1/channels/test/bookmarks/3",
         ])
     }
 
-    @Test func aRejectedChangeIsUndoneAndSaysWhy() async throws {
+    @Test func aRefusedChangeGoesBack() async throws {
         let mock = MockTransport { _, _ in
             MockResponse(status: 422, body: Data(#"{"error":"Bookmark a user or agent message in this Channel."}"#.utf8))
         }
         let store = try connectedStore(mock, bookmarks: [2])
         await store.setBookmarked(false, sequence: 2)
         #expect(store.bookmarks == [2])
-        let failure = try #require(store.bookmarkFailure)
-        #expect(failure.sequence == 2 && failure.isRemoval)
-        #expect(failure.error == "Bookmark a user or agent message in this Channel.")
         #expect(mock.requests.count == 1)
-        store.dismissBookmarkFailure()
-        #expect(store.bookmarkFailure == nil)
     }
 
-    /// A quick second toggle waits for the first write, so the server can't apply them out of order.
-    @Test func togglesWriteInOrderAndEndWhereTheUserLeftThem() async throws {
-        let log = Mutex<[String]>([])
-        let mock = MockTransport { request, count in
-            log.withLock { $0.append(request.httpMethod ?? "") }
-            return MockResponse(status: 204, keepOpen: count == 1)
-        }
+    /// A quick second change goes out without waiting for the first, and only the last one shows.
+    @Test func aQuickSecondChangeGoesOutAtOnceAndTheLastOneShows() async throws {
+        let mock = MockTransport { _, count in MockResponse(status: 204, keepOpen: count == 1) }
         let store = try connectedStore(mock, bookmarks: [])
         let on = Task { await store.setBookmarked(true, sequence: 2) }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
-        let off = Task { await store.setBookmarked(false, sequence: 2) }
-        try await eventually { store.bookmarks == [] }
-        log.withLock { $0.append("finished PUT") }
+        await store.setBookmarked(false, sequence: 2)
+        #expect(mock.requests.map(\.httpMethod) == ["PUT", "DELETE"])
         #expect(mock.finishPendingResponses() == 1)
         await on.value
-        await off.value
-        #expect(log.withLock { $0 } == ["PUT", "finished PUT", "DELETE"])
         #expect(store.bookmarks == [])
-        #expect(store.bookmarkFailure == nil)
+        #expect(store.state?.bookmarks == [])
     }
 
     /// The list follows each change at once, and an entry fills in when its page of history loads.

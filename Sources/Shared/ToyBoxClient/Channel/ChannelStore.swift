@@ -87,8 +87,6 @@ public final class ChannelStore {
     public private(set) var isLoadingOlder = false
     public private(set) var hasOlderMessages = true
     public private(set) var historyError: String?
-    /// The latest bookmark change that failed and was undone, until the next change or a dismissal.
-    public private(set) var bookmarkFailure: BookmarkFailure?
     /// The app's outbox, which delivers every message sent through it. Set by the catalog store.
     @ObservationIgnored public internal(set) weak var outbox: ChannelOutbox?
     /// The messages the outbox still holds for this channel, Sending or Not sent, which the
@@ -125,7 +123,6 @@ public final class ChannelStore {
     /// Bookmark changes the server hasn't answered yet, by sequence. `bookmarks` shows them over
     /// `state`, so an older list from the stream can't hide one.
     @ObservationIgnored private var bookmarkChanges: [Int: Bool] = [:]
-    @ObservationIgnored private var bookmarkWrites: Task<Void, Never>?
     @ObservationIgnored private let reconnectPolicy: ReconnectPolicy
 
     /// `sleep` waits out each grace. Tests pass one they end instead of waiting.
@@ -394,46 +391,16 @@ public final class ChannelStore {
         }
     }
 
-    /// Shows the change at once, then writes it into `state` when the server answers, so its echo
-    /// changes nothing. A failed write leaves `state` as it was and reports `bookmarkFailure`.
-    /// Bookmarking is idempotent, so a write makes one attempt and changing it again is the retry.
-    /// Writes run in order, each sending its message's latest change, so the server ends where the
-    /// user's last change left it.
+    /// Shows the change at once, until its one write answers. Then it's written into `state`, so its
+    /// echo changes nothing, or after a failure the server's bookmarks show again, and changing it
+    /// again is the retry. A later change to the message shows until its own answer.
     public func setBookmarked(_ bookmarked: Bool, sequence: Int) async {
-        guard phase.isConnected else {
-            bookmarkFailure = .init(sequence: sequence, isRemoval: !bookmarked,
-                                    error: ChannelAPIError.disconnected.localizedDescription)
-            return
-        }
-        bookmarkFailure = nil
         bookmarkChanges[sequence] = bookmarked
         syncBookmarks()
-        let previous = bookmarkWrites
-        let write = Task { [weak self] in
-            await previous?.value
-            await self?.writeBookmark(sequence)
-        }
-        bookmarkWrites = write
-        await write.value
-    }
-
-    public func dismissBookmarkFailure() {
-        bookmarkFailure = nil
-    }
-
-    private func writeBookmark(_ sequence: Int) async {
-        // An earlier write already sent this message's latest change.
-        guard let bookmarked = bookmarkChanges[sequence] else { return }
-        do {
-            try await api.bookmark(channelId: id, sequence: sequence, bookmarked: bookmarked)
-            state?.setBookmarked(bookmarked, sequence: sequence)
-        } catch {
-            // A later change to the message is still to be written, and reports its own failure.
-            if bookmarkChanges[sequence] == bookmarked {
-                bookmarkFailure = .init(sequence: sequence, isRemoval: !bookmarked, error: error.localizedDescription)
-            }
-        }
-        if bookmarkChanges[sequence] == bookmarked { bookmarkChanges[sequence] = nil }
+        let landed = (try? await api.bookmark(channelId: id, sequence: sequence, bookmarked: bookmarked)) != nil
+        guard bookmarkChanges[sequence] == bookmarked else { return }
+        bookmarkChanges[sequence] = nil
+        if landed { state?.setBookmarked(bookmarked, sequence: sequence) }
         syncBookmarks()
     }
 
@@ -532,17 +499,6 @@ public final class ChannelStore {
         for agent in state.agents { presence[agent.id] = agent.presence(isRunning: working.contains(agent.id)) }
         self.presence = presence
         reportedStatusReactions = state.agents.statusReactions(presence: presence)
-    }
-
-    /// Which change failed, so an alert can say whether it was adding or removing the bookmark.
-    public struct BookmarkFailure: Equatable, Identifiable, Sendable, LocalizedError {
-        public let id = UUID()
-        public let sequence: Int
-        public let isRemoval: Bool
-        public let error: String
-
-        /// The alert's title, which SwiftUI keeps while the alert animates away.
-        public var errorDescription: String? { isRemoval ? "Couldn't Remove Bookmark" : "Couldn't Bookmark Message" }
     }
 }
 
