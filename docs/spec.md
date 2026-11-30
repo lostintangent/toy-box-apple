@@ -2018,8 +2018,9 @@ Release with per-kind reuse, the collection view passed history-demo, 14 dropped
 stack's 17, but failed scroll-demo, 18 to 44 against none. It sizes each row in the frame the row
 appears, and a long row's first measurement takes 5.5 ms, 11 at the 90th percentile, so one layout
 that sized 7 took 65 ms. The stack's long frames fall where an older page lands instead. A hosted
-row costs what its SwiftUI views cost, so the rows get cheap first, as below. Until it moves, the
-stack and the rules in this section stand.
+row costs what its SwiftUI views cost, so the rows get cheap first, as below. Sizing rows before
+they appear, the one way past scroll-demo, is out, because it builds machinery to match a stack
+that already drops nothing there. Until it moves, the stack and the rules in this section stand.
 `scrollPosition(id:)` alone doesn't meet those rules. Measured with
 real rows and real trackpad events over history-demo, these are the gaps the Mac's own follow,
 hold and resize code covers. It shares the landing's target, Reveal's paging and the viewport's
