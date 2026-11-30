@@ -2,6 +2,7 @@ import AppKit
 import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
+import TranscriptKit
 
 struct TranscriptMarkdown: View {
     let content: String
@@ -19,7 +20,7 @@ struct TranscriptMarkdown: View {
     @Environment(\.transcriptSurface) private var surface
 
     var body: some View {
-        ToyBoxUI.TranscriptMarkdown(
+        TranscriptKit.TranscriptMarkdown(
             content: content, agents: agents, baseURL: baseURL, selectable: selectable,
             findHighlight: findHighlight, bodySize: bodySize, codeSize: codeSize, lineSpacing: lineSpacing,
             textScale: textScale, preservesLineBreaks: preservesLineBreaks,

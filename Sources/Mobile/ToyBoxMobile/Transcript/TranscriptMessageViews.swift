@@ -3,6 +3,7 @@ import ToyBoxIntelligence
 import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
+import TranscriptKit
 
 /// Everything a row needs from its channel, compared cheaply so unchanged rows skip their bodies.
 struct TranscriptRowChannel: Equatable {

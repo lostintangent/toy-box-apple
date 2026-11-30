@@ -1,4 +1,5 @@
 import Foundation
+import TranscriptKit
 
 public struct ChannelRequestMessage: Equatable, Sendable {
     public var message: ChannelMessage

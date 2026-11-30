@@ -1,6 +1,7 @@
+import SwiftUI
 import ToyBoxClient
 import ToyBoxKit
-import SwiftUI
+import TranscriptKit
 
 /// Opens the shared artifact a message's `file:` link names, in the channel a conversation shows.
 /// Markdown reads the channel's artifacts only for a message with a file link, so the link follows
@@ -19,6 +20,14 @@ public struct TranscriptFileLinks: Equatable, Sendable {
         FileReference(url)?.artifact(in: store.artifacts, folder: store.details?.directory)
     }
 
+    /// Markdown's links into the channel's artifacts.
+    var markdown: TranscriptMarkdown.FileLinks {
+        TranscriptMarkdown.FileLinks(id: ObjectIdentifier(store)) { url in
+            guard let artifact = artifact(url) else { return nil }
+            return { open(artifact) }
+        }
+    }
+
     /// Whoever sets this keeps one way to open artifacts for as long as it shows one channel.
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.store === rhs.store }
 }
@@ -31,6 +40,9 @@ extension EnvironmentValues {
     /// Set over a channel's conversation. Anywhere else, every `file:` link reads as plain text.
     public var transcriptFileLinks: TranscriptFileLinks? {
         get { self[TranscriptFileLinksKey.self] }
-        set { self[TranscriptFileLinksKey.self] = newValue }
+        set {
+            self[TranscriptFileLinksKey.self] = newValue
+            transcriptMarkdownFileLinks = newValue?.markdown
+        }
     }
 }

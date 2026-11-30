@@ -1,4 +1,4 @@
-import ToyBoxKit
+import TranscriptKit
 import Testing
 
 @Suite("Message Markdown blocks")

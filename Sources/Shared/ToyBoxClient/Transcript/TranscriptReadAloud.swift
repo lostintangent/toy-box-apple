@@ -2,6 +2,7 @@ import AVFoundation
 import ToyBoxKit
 import Observation
 import OSLog
+import TranscriptKit
 
 /// Reads a pending request aloud, one at a time across the app, so a new request replaces the one
 /// being read. The card and the transcript show Stop for the same request, since both ask this one

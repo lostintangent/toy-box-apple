@@ -33,13 +33,13 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0"),
     ]),
     targets: [
-        .target(name: "ToyBoxKit", path: "Sources/Shared/ToyBoxKit"),
-        // The conversation's list, kept free of Toy Box so it could leave as its own library.
+        // The conversation's list and its Markdown, kept free of Toy Box so it could leave as its own library.
         .target(name: "TranscriptKit", path: "Sources/Shared/TranscriptKit"),
+        .target(name: "ToyBoxKit", dependencies: ["TranscriptKit"], path: "Sources/Shared/ToyBoxKit"),
         .target(name: "ToyBoxClient", dependencies: ["ToyBoxKit", "TranscriptKit"], path: "Sources/Shared/ToyBoxClient"),
         .target(name: "ToyBoxIntelligence", dependencies: ["ToyBoxKit", "ToyBoxClient"],
                 path: "Sources/Shared/ToyBoxIntelligence"),
-        .target(name: "ToyBoxUI", dependencies: ["ToyBoxKit", "ToyBoxClient"], path: "Sources/Shared/ToyBoxUI"),
+        .target(name: "ToyBoxUI", dependencies: ["ToyBoxKit", "ToyBoxClient", "TranscriptKit"], path: "Sources/Shared/ToyBoxUI"),
         .target(name: "ToyBoxWidgetViews", dependencies: ["ToyBoxKit"], path: "Sources/Shared/ToyBoxWidgetViews",
                 swiftSettings: [.unsafeFlags(["-application-extension"])]),
         // Only the apps link the terminal, keeping Thrush out of every extension.
@@ -103,7 +103,7 @@ let package = Package(
             name: "ToyBoxDesktop",
             dependencies: [
                 "ToyBoxKit", "ToyBoxClient", "ToyBoxIntelligence", "ToyBoxUI",
-                "ToyBoxControlIntents", "ToyBoxTerminal",
+                "ToyBoxControlIntents", "ToyBoxTerminal", "TranscriptKit",
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "Thrush", package: "thrush"),
             ],
@@ -112,7 +112,7 @@ let package = Package(
             swiftSettings: [.define("TOY_BOX_BENCHMARK", .when(configuration: .debug))],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
-        .testTarget(name: "ToyBoxDesktopTests", dependencies: ["ToyBoxDesktop", "ToyBoxTesting"], path: "Tests/Desktop/ToyBoxDesktopTests"),
+        .testTarget(name: "ToyBoxDesktopTests", dependencies: ["ToyBoxDesktop", "ToyBoxTesting", "TranscriptKit"], path: "Tests/Desktop/ToyBoxDesktopTests"),
         .testTarget(name: "ToyBoxDesktopShareTests", dependencies: ["ToyBoxDesktopShare"],
                     path: "Tests/Desktop/Extensions/ToyBoxDesktopShareTests"),
         .testTarget(name: "ToyBoxDesktopWidgetTests", dependencies: ["ToyBoxDesktopWidget"],
@@ -120,13 +120,13 @@ let package = Package(
     ]) + [
         .testTarget(
             name: "ToyBoxKitTests",
-            dependencies: ["ToyBoxKit"],
+            dependencies: ["ToyBoxKit", "TranscriptKit"],
             path: "Tests/Shared/ToyBoxKitTests",
             resources: [.copy("Fixtures")]
         ),
         .testTarget(name: "TranscriptKitTests", dependencies: ["TranscriptKit"], path: "Tests/Shared/TranscriptKitTests"),
         .testTarget(name: "ToyBoxClientTests", dependencies: ["ToyBoxClient", "ToyBoxTesting"], path: "Tests/Shared/ToyBoxClientTests"),
-        .testTarget(name: "ToyBoxUITests", dependencies: ["ToyBoxUI", "ToyBoxTesting"], path: "Tests/Shared/ToyBoxUITests"),
+        .testTarget(name: "ToyBoxUITests", dependencies: ["ToyBoxUI", "ToyBoxTesting", "TranscriptKit"], path: "Tests/Shared/ToyBoxUITests"),
         .testTarget(name: "ToyBoxTerminalTests", dependencies: ["ToyBoxTerminal"], path: "Tests/Shared/ToyBoxTerminalTests"),
         .testTarget(
             name: "ToyBoxIntelligenceTests",

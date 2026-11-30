@@ -10,6 +10,7 @@ import AppKit
 import UIKit
 #endif
 import ToyBoxTesting
+@testable import TranscriptKit
 
 @Suite("Shared transcript rendering inputs")
 struct TranscriptMarkdownTests {
@@ -124,7 +125,7 @@ struct TranscriptMarkdownTests {
         #expect(stream.text == "\u{1f44b} Caf\u{00e9}\nready now")
         let highlight = TranscriptFindHighlight(query: "cafe\nrea", isCurrent: isCurrent,
                                                 background: .yellow, foreground: .black)
-        let highlights = TranscriptMarkdownHighlights(blocks: blocks, highlight: highlight)
+        let highlights = TranscriptMarkdownHighlights(blocks: blocks, highlight: highlight.markdown)
         let heading = highlights.applying(to: AttributedString("\u{1f44b} Caf\u{00e9}"), fragment: .init(block: 0))
         let body = transcriptInlineMarkdown("**ready** now", agents: [], mentionInk: { _ in .purple })
         let decorated = highlights.applying(to: body, fragment: .init(block: 1))

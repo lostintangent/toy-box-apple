@@ -1,4 +1,5 @@
 import Foundation
+import TranscriptKit
 
 extension ChannelNotification {
     /// The words one notification shows. Each app adds its own title and renders this body.

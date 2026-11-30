@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ToyBoxKit
+import TranscriptKit
 
 struct FileReferenceTests {
     @Test func anEscapedRelativeLinkWithoutAFolderNamesTheNewestArtifactAtThatPath() throws {

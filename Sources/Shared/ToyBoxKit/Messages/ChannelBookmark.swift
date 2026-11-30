@@ -1,4 +1,5 @@
 import Foundation
+import TranscriptKit
 
 /// One entry in the bookmarks list. Its message is nil until the page of history holding it loads,
 /// so the list draws a placeholder in its place.
