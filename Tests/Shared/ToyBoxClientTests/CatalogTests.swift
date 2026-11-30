@@ -149,12 +149,17 @@ struct CatalogTests {
         return (catalog, mock)
     }
 
+    /// The answer here is the first the list hears of a request, which then shows with the edit.
     @Test(arguments: [false, true])
     @MainActor func anEditShowsAtOnceKeepsThroughTheStreamAndSettlesToTheServersAnswer(refused: Bool) async throws {
         var answer = testState().channel
-        answer.group = .pinned
         answer.name = "Renamed"
-        answer.purpose = "From the server"
+        answer.purpose = "Streamed"
+        answer.group = .pinned
+        answer.revision = 2
+        answer.latestSequence = 9
+        answer.requestSequence = 9
+        answer.request = testMessage(9)
         let response = try refused ? MockResponse(status: 500) : MockResponse.json(answer)
         let (catalog, mock) = try await catalogHoldingWrites(answer: response)
         defer { catalog.disconnect() }
@@ -162,21 +167,46 @@ struct CatalogTests {
         _ = try store.apply(.snapshot(testState()))
         let edit = Task { await catalog.edit(.init(name: "Renamed", group: .set(.pinned)), for: "test") }
         try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test") == 1 }
-        #expect(store.details?.name == "Renamed" && store.details?.group == .pinned)
+        #expect(store.details?.name == "Renamed" && catalog.channels.first?.group == .pinned)
         var streamed = testState().channel
         streamed.purpose = "Streamed"
+        streamed.revision = 1
         #expect(mock.sendPendingBody(try catalogFrame("channel.upserted", ("channel", streamed)), path: "/api/v1/channels") == 1)
         try await eventually { catalog.channels.first?.purpose == "Streamed" }
         #expect(catalog.channels.first?.name == "Renamed" && catalog.channels.first?.group == .pinned)
         mock.finishPendingResponses(path: "/api/v1/channels/test")
         await edit.value
-        let shown = try #require(catalog.channels.first)
-        #expect([shown.name, shown.purpose] == (refused ? ["Test", "Streamed"] : ["Renamed", "From the server"]))
-        #expect(shown.group == (refused ? nil : .pinned))
-        #expect(store.details?.name == shown.name && store.details?.group == shown.group)
+        #expect(catalog.channels.first == (refused ? streamed : answer))
+        #expect(store.details?.name == catalog.channels.first?.name)
         let patch = try #require(mock.requests.first { $0.httpMethod == "PATCH" })
         #expect(try JSONDecoder().decode(JSONValue.self, from: requestBody(patch))
                 == .object(["name": .string("Renamed"), "group": .string("pinned")]))
+    }
+
+    /// A row from a later revision already carries the edit, so a slow answer changes nothing, whether
+    /// that row moved the model at the same sequence or brought a request.
+    @Test(arguments: [false, true])
+    @MainActor func anOlderAnswerKeepsTheListsLaterRow(bringsRequest: Bool) async throws {
+        var answer = testState().channel
+        answer.group = .pinned
+        let (catalog, mock) = try await catalogHoldingWrites(answer: .json(answer))
+        defer { catalog.disconnect() }
+        let edit = Task { await catalog.edit(.init(group: .set(.pinned)), for: "test") }
+        try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test") == 1 }
+        var later = answer
+        later.revision = 1
+        if bringsRequest {
+            later.latestSequence = 9
+            later.requestSequence = 9
+            later.request = testMessage(9)
+        } else {
+            later.model = .init(provider: "test", name: "newer")
+        }
+        #expect(mock.sendPendingBody(try catalogFrame("channel.upserted", ("channel", later)), path: "/api/v1/channels") == 1)
+        try await eventually { catalog.state?.channels.first?.revision == 1 }
+        mock.finishPendingResponses(path: "/api/v1/channels/test")
+        await edit.value
+        #expect(catalog.channels.first == later)
     }
 
     @Test(arguments: [false, true])

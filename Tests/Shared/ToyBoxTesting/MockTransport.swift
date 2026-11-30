@@ -56,7 +56,8 @@ package final class MockTransport: Sendable {
     struct State {
         var requests: [URLRequest] = []
         var stops = 0
-        var pending: [ObjectIdentifier: MockURLProtocol] = [:]
+        /// Held responses, oldest first.
+        var pending: [MockURLProtocol] = []
         var observers: [UUID: AsyncStream<Void>.Continuation] = [:]
     }
     let state = Mutex(State())
@@ -78,7 +79,7 @@ package final class MockTransport: Sendable {
     package var pendingResponseCount: Int { state.withLock { $0.pending.count } }
 
     package func pendingCount(for path: String) -> Int {
-        state.withLock { state in state.pending.values.filter { $0.request.url?.path == path }.count }
+        state.withLock { state in state.pending.filter { $0.request.url?.path == path }.count }
     }
 
     func observeChanges(_ continuation: AsyncStream<Void>.Continuation) -> UUID {
@@ -97,7 +98,7 @@ package final class MockTransport: Sendable {
     }
 
     func hold(_ response: MockURLProtocol) {
-        state.withLock { $0.pending[ObjectIdentifier(response)] = response }
+        state.withLock { $0.pending.append(response) }
         changed()
     }
 
@@ -105,18 +106,18 @@ package final class MockTransport: Sendable {
         if answersItself(response.request) { return }
         state.withLock {
             $0.stops += 1
-            $0.pending.removeValue(forKey: ObjectIdentifier(response))
+            $0.pending.removeAll { $0 === response }
         }
         changed()
     }
 
-    /// Finishes every held response, or only those for `path`.
+    /// Finishes every held response, or only those for `path`, oldest first, up to `limit`.
     @discardableResult
-    package func finishPendingResponses(path: String? = nil) -> Int {
+    package func finishPendingResponses(path: String? = nil, limit: Int = .max) -> Int {
         let pending = state.withLock { state in
-            let pending = state.pending.filter { path == nil || $0.value.request.url?.path == path }
-            for key in pending.keys { state.pending[key] = nil }
-            return Array(pending.values)
+            let pending = Array(state.pending.filter { path == nil || $0.request.url?.path == path }.prefix(limit))
+            state.pending.removeAll { response in pending.contains { $0 === response } }
+            return pending
         }
         changed()
         for response in pending {
@@ -128,7 +129,7 @@ package final class MockTransport: Sendable {
     /// Sends `data` to every held response, or only to those for `path`.
     @discardableResult
     package func sendPendingBody(_ data: Data, path: String? = nil) -> Int {
-        let pending = state.withLock { Array($0.pending.values) }
+        let pending = state.withLock { $0.pending }
             .filter { path == nil || $0.request.url?.path == path }
         for response in pending {
             response.client?.urlProtocol(response, didLoad: data)

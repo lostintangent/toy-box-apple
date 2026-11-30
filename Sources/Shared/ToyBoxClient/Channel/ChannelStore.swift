@@ -41,7 +41,7 @@ public final class ChannelStore {
 
     // Narrow projections of `state`, so an event invalidates only the views that read what it
     // changed. A new message moves `messages` and nothing else.
-    /// Its name, purpose, model and group come from the channel's row in the catalog's list once
+    /// Its name, purpose and model come from the channel's row in the catalog's list once
     /// there is one, edits on their way included, so the open channel and its row always agree.
     public private(set) var details: ChannelDetails?
     /// The channel's row in its catalog's list, which the catalog keeps current.
@@ -120,9 +120,9 @@ public final class ChannelStore {
     @ObservationIgnored private var readWrite: Task<Void, Never>?
     @ObservationIgnored private var pendingRead = 0
     @ObservationIgnored private var acknowledgedRead = 0
-    /// Bookmark changes the server hasn't answered yet, by sequence. `bookmarks` shows them over
-    /// `state`, so an older list from the stream can't hide one.
-    @ObservationIgnored private var bookmarkChanges: [Int: Bool] = [:]
+    /// Bookmark changes the server hasn't answered yet, by sequence, each with its write's ID.
+    /// `bookmarks` shows them over `state`, so an older list from the stream can't hide one.
+    @ObservationIgnored private var bookmarkChanges: [Int: (bookmarked: Bool, write: UUID)] = [:]
     @ObservationIgnored private let reconnectPolicy: ReconnectPolicy
 
     /// `sleep` waits out each grace. Tests pass one they end instead of waiting.
@@ -395,18 +395,19 @@ public final class ChannelStore {
     /// echo changes nothing, or after a failure the server's bookmarks show again, and changing it
     /// again is the retry. A later change to the message shows until its own answer.
     public func setBookmarked(_ bookmarked: Bool, sequence: Int) async {
-        bookmarkChanges[sequence] = bookmarked
+        let write = UUID()
+        bookmarkChanges[sequence] = (bookmarked, write)
         syncBookmarks()
         let landed = (try? await api.bookmark(channelId: id, sequence: sequence, bookmarked: bookmarked)) != nil
-        guard bookmarkChanges[sequence] == bookmarked else { return }
+        guard bookmarkChanges[sequence]?.write == write else { return }
         bookmarkChanges[sequence] = nil
-        if landed { state?.setBookmarked(bookmarked, sequence: sequence) }
-        syncBookmarks()
+        // Writing `state` shows the bookmarks again through its slices.
+        if landed, state != nil { state?.setBookmarked(bookmarked, sequence: sequence) } else { syncBookmarks() }
     }
 
     private func syncBookmarks() {
         var shown = state
-        for (sequence, bookmarked) in bookmarkChanges { shown?.setBookmarked(bookmarked, sequence: sequence) }
+        for (sequence, change) in bookmarkChanges { shown?.setBookmarked(change.bookmarked, sequence: sequence) }
         bookmarks = shown?.bookmarks ?? []
         bookmarkList = ChannelBookmark.list(bookmarks, in: messages)
     }
@@ -468,7 +469,6 @@ public final class ChannelStore {
             details.name = row.name
             details.purpose = row.purpose
             details.model = row.model
-            details.group = row.group
         }
         self.details = details
     }

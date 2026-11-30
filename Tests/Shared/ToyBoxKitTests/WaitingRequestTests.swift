@@ -130,27 +130,6 @@ struct WaitingRequestTests {
             """)
     }
 
-    @Test func liveDetailsReplaceOnlyDescriptiveFieldsAndTheLiveRequest() {
-        let original = Channel(id: "studio", name: "Catalog", purpose: "Old purpose", directory: "/old",
-                               model: .init(provider: "old", name: "old"),
-                               tasks: [.init(id: "task", title: "Keep the catalog task")],
-                               latestSequence: 40, seenThrough: 20, completedSequence: 35, requestSequence: 30,
-                               updatedAt: "2026-10-24T08:00:00Z")
-        var changed = Channel(id: "studio", name: "Live", directory: "/new",
-                              model: .init(provider: "new", name: "new"),
-                              latestSequence: 99, seenThrough: 98, completedSequence: 97, requestSequence: 96,
-                              updatedAt: "2026-10-25T08:00:00Z")
-        changed.preview = .init(kind: "url", url: "/new-preview")
-        let projected = ChannelDetails(changed).applying(to: original, requestSequence: nil)
-        changed.tasks = original.tasks
-        changed.latestSequence = original.latestSequence
-        changed.seenThrough = original.seenThrough
-        changed.completedSequence = original.completedSequence
-        changed.updatedAt = original.updatedAt
-        changed.requestSequence = nil
-        #expect(projected == changed)
-    }
-
     @Test func aTargetSurvivesItsIdentifierWhateverItsChannelIsCalled() throws {
         let target = try #require(ChannelTarget(serverURL: "HTTPS://Toy.Example:443/base/", channelID: "a&b=c+d e"))
         #expect(ChannelTarget(identifier: target.identifier) == target)

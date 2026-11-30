@@ -210,7 +210,7 @@ struct ChannelDetailView: View {
     private func channelItems(in catalog: ChannelCatalogStore) -> some View {
         let listing = model.listing(for: catalog)
         return ForEach(catalog.channels.listOrder(showingArchived: showsArchived)) { channel in
-            Text(listing.channel(channel).name)
+            Text(channel.name)
                 .badge(Self.badge(listing.attention(channel)))
                 .tag(catalog.target(channel.id))
         }

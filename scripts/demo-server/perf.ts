@@ -54,7 +54,7 @@ const catalog = createCatalogRoute(() => {
     const { name, role, avatar } = snapshots[0].lead;
     return {
         lead: { name, role, avatar },
-        channels: snapshots.map(({ channel, request }) => catalogEntry(channel, request)),
+        channels: snapshots.map(catalogEntry),
         members: snapshots.flatMap(snapshot => snapshot.members),
         working: [...running].sort(),
     };

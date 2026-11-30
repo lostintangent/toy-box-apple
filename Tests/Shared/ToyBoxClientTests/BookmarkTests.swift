@@ -47,18 +47,23 @@ struct BookmarkTests {
         #expect(mock.requests.count == 1)
     }
 
-    /// A quick second change goes out without waiting for the first, and only the last one shows.
-    @Test func aQuickSecondChangeGoesOutAtOnceAndTheLastOneShows() async throws {
-        let mock = MockTransport { _, count in MockResponse(status: 204, keepOpen: count == 1) }
+    /// Each change goes out at once, and its write's answer settles only that change, so a refused
+    /// first bookmark can't clear the same bookmark chosen again after it.
+    @Test func aWritesAnswerSettlesOnlyItsOwnChange() async throws {
+        let mock = MockTransport { _, count in MockResponse(status: count == 1 ? 500 : 204, keepOpen: count != 2) }
         let store = try connectedStore(mock, bookmarks: [])
-        let on = Task { await store.setBookmarked(true, sequence: 2) }
+        let first = Task { await store.setBookmarked(true, sequence: 2) }
         try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
         await store.setBookmarked(false, sequence: 2)
-        #expect(mock.requests.map(\.httpMethod) == ["PUT", "DELETE"])
+        let last = Task { await store.setBookmarked(true, sequence: 2) }
+        try await eventually(observing: mock) { mock.pendingResponseCount == 2 }
+        #expect(mock.requests.map(\.httpMethod) == ["PUT", "DELETE", "PUT"])
+        #expect(mock.finishPendingResponses(limit: 1) == 1)
+        await first.value
+        #expect(store.bookmarks == [2])
         #expect(mock.finishPendingResponses() == 1)
-        await on.value
-        #expect(store.bookmarks == [])
-        #expect(store.state?.bookmarks == [])
+        await last.value
+        #expect(store.bookmarks == [2] && store.state?.bookmarks == [2])
     }
 
     /// The list follows each change at once, and an entry fills in when its page of history loads.

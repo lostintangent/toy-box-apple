@@ -1,9 +1,9 @@
-// A pinned and an archived channel beside a demo's own. Each is a
-// short, read conversation between you and its lead, with no members or request, and older than the
-// demo's channel, so that channel stays first in the catalog.
+// A demo's catalog: its own channel, then a pinned and an archived one. Each of those is a short,
+// read conversation between you and its lead, with no members or request, and older than the demo's
+// channel, so that channel stays first in the catalog.
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { catalogEntry } from "./catalog-stream.ts";
-import { createDemoServer } from "./demo-server.ts";
+import { catalogEntry, createCatalogRoute, workingAgents } from "./catalog-stream.ts";
+import { createDemoServer, type DemoServer } from "./demo-server.ts";
 import { remapChannel, type Snapshot } from "./types.ts";
 
 const channels = [
@@ -23,8 +23,11 @@ const channels = [
     },
 ] as const;
 
-/** `source` is the demo fixture, and each channel's ID is `base` and its group, like `studio-demo-pinned`. */
-export function createGroupedChannels(source: Snapshot, base: string, now = Date.now()) {
+/** `source` is the demo fixture, and each grouped channel's ID is the demo's and its group, like
+ *  `studio-demo-pinned`. The catalog streams every change to any of them. */
+export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange" | "isDeleted">, source: Snapshot,
+                                  now = Date.now()) {
+    const base = demo.snapshot().channel.id;
     const demos = channels.map(({ group, name, purpose, age, messages }) => {
         const id = `${base}-${group}`;
         const { lead: { status: _, ...lead }, ...snapshot } = remapChannel(source, id);
@@ -47,20 +50,30 @@ export function createGroupedChannels(source: Snapshot, base: string, now = Date
         const handler = demo.server.listeners("request")[0] as (request: IncomingMessage, response: ServerResponse) => void;
         return { path: `/api/v1/channels/${encodeURIComponent(demo.snapshot().channel.id)}`, handler };
     });
+    const catalog = createCatalogRoute(() => {
+        const snapshot = demo.snapshot();
+        const { lead: { name, role, avatar }, members, presence } = snapshot;
+        const deleted = demo.isDeleted();
+        const grouped = demos.filter(grouped => !grouped.isDeleted()).map(grouped => catalogEntry(grouped.snapshot()));
+        return {
+            lead: { name, role, avatar },
+            channels: [...(deleted ? [] : [catalogEntry(snapshot)]), ...grouped],
+            members: deleted ? [] : members,
+            working: deleted ? [] : workingAgents(presence),
+        };
+    });
+    for (const source of [demo, ...demos]) source.onChange(catalog.publish);
     return {
-        /** The channels as the catalog lists them. */
-        entries: () => demos.filter(demo => !demo.isDeleted()).map(demo => {
-            const { channel, request } = demo.snapshot();
-            return catalogEntry(channel, request);
-        }),
-        /** Calls `listener` after each change to either channel. */
-        onChange(listener: () => void) { for (const demo of demos) demo.onChange(listener); },
-        /** Serves either channel's routes, and only those. */
+        serve: catalog.serve,
+        /** Serves either grouped channel's routes, and only those. */
         handle(request: IncomingMessage, response: ServerResponse, url: URL): boolean {
             const route = handlers.find(({ path }) => url.pathname === path || url.pathname.startsWith(`${path}/`));
             route?.handler(request, response);
             return route !== undefined;
         },
-        close: () => Promise.all(demos.map(demo => demo.close())),
+        close() {
+            catalog.close();
+            return Promise.all(demos.map(demo => demo.close()));
+        },
     };
 }

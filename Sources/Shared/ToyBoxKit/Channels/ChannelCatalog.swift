@@ -50,7 +50,8 @@ public enum ChannelCatalogEvent: Decodable, Equatable, Sendable {
 
 public extension ChannelCatalog {
     /// Applies a change the way the web channel list does. Channels stay newest first, then by ID,
-    /// a new member goes first, and a deleted channel takes its members with it.
+    /// a row replaces one only from the same revision or later, a new member goes first, and a deleted
+    /// channel takes its members with it.
     mutating func apply(_ event: ChannelCatalogEvent) {
         switch event {
         case .snapshot(let catalog):
@@ -58,6 +59,7 @@ public extension ChannelCatalog {
         case .working(let ids):
             working = ids
         case .channelUpserted(let channel):
+            if let current = channels.first(where: { $0.id == channel.id }), current.revision > channel.revision { return }
             channels.removeAll { $0.id == channel.id }
             channels.append(channel)
             channels.sort { $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id < $1.id }
