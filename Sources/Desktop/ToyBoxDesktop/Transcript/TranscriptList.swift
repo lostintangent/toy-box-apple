@@ -13,6 +13,9 @@ final class TranscriptListLink {
     private(set) var isAtEnd = true
     private(set) var wantsEarlierRows = false
     @ObservationIgnored private var reportsSoon = false
+    /// Called on every move of the content, with whether the reader moved it, so a row carried under a
+    /// still pointer waits before it selects its text, as on main.
+    @ObservationIgnored var contentDidMove: ((Bool) -> Void)?
 
     var hasLanded: Bool { layout.transcript.intent != .open }
 
@@ -229,6 +232,7 @@ final class TranscriptListController<Row: View>: NSObject {
 
     @objc private func boundsDidChange() {
         defer { link.report() }
+        link.contentDidMove?(isLiveScrolling || !layout.transcript.isAtEnd)
         // The clip view clamps its origin to the document, which grows to the transcript's height after
         // the layout does, so a clamp short of the place isn't the reader.
         let clip = scrollView.contentView.bounds
@@ -259,7 +263,7 @@ struct TranscriptCellContent<Row: View>: View {
     let resize: (String, CGFloat) -> Void
 
     var body: some View {
-        row.environment(\.self, environment)
+        row.environment(\.self, environment).id(id)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { resize(id, $0.height) }
     }

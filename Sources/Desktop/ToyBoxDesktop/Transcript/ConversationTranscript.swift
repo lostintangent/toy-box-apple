@@ -296,12 +296,16 @@ struct ConversationTranscript: View {
                         .equatable()
                         .padding(.top, Self.gap(above: item))
                         .modifier(ConversationRail())
+                        .environment(\.transcriptPointer, pointer)
                 }
             }
             .ignoresSafeArea(edges: .vertical)
         }
         .overlay { emptyState }
-        .onAppear { listLink.open(at: nil, pinned: false) }
+        .onAppear {
+            listLink.contentDidMove = { [pointer] byReader in pointer.contentDidMove(byReader: byReader) }
+            listLink.open(at: nil, pinned: false)
+        }
         .onChange(of: listLink.wantsEarlierRows) { _, wants in
             if wants { Task { await loadOlder() } }
         }
