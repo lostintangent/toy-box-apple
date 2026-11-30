@@ -86,7 +86,7 @@ struct ChannelEditor: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 ManagementConfirmButton(
-                    label: saving ? (channel == nil ? "Creating…" : "Saving…") : channel == nil ? "Create Channel" : "Save",
+                    label: channel == nil ? (saving ? "Creating…" : "Create Channel") : "Save",
                     pendingSince: presenter.pendingSince, identifier: "channel-submit", action: submit)
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!canSave)

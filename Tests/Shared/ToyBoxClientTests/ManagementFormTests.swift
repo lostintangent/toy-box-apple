@@ -24,7 +24,7 @@ struct ManagementFormTests {
         form.name = "  Discussion  "
         form.purpose = purpose
         form.model = model
-        let body = try await sentBody { _ = try await form.submit(to: $0) }
+        let body = try await sentBody { _ = try await form.create(on: $0) }
         var expected: [String: JSONValue] = [
             "name": .string("Discussion"),
             "model": .object(["provider": .string("test"), "name": .string("test")])
@@ -41,7 +41,8 @@ struct ManagementFormTests {
         #expect(!form.isSubmittable)
         form.purpose = "  "
         #expect(form.isSubmittable)
-        let body = try await sentBody { _ = try await form.submit(to: $0) }
+        let edit = try #require(form.edit)
+        let body = try await sentBody { _ = try await $0.editChannel(id: "test", changes: edit) }
         #expect(body == .object(["purpose": .null]))
     }
 
