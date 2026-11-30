@@ -138,7 +138,7 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
             layout.updateVisibleSize()
             return layout.transcript.resolveIntent()
         }
-        collectionView.didLayout = { [weak self] resolved in self?.didLayout(resolved: resolved) }
+        collectionView.didLayout = { [weak self] in self?.link.report() }
         collectionView.didAccessibilityScroll = { [weak self] in self?.readerScrolled(isScrolling: false) }
         setContentScrollView(collectionView, for: .all)
         if TranscriptListTrace.isOn {
@@ -250,14 +250,6 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
         layout.applyPendingItems()
     }
 
-    /// Writes the place once a target resolved, now that the pass committed the content size.
-    private func didLayout(resolved: Bool) {
-        if resolved, abs(collectionView.contentOffset.y - layout.targetContentOffset.y) >= 0.5 {
-            collectionView.write(layout.targetContentOffset)
-        }
-        link.report()
-    }
-
     // MARK: The reader
 
     /// A finger on the list, its coast, the status bar's scroll to the top or an accessibility scroll.
@@ -334,11 +326,11 @@ struct TranscriptCellContent<Row: View>: View {
     }
 }
 
-/// Lands a waiting target in each layout pass: it resolves before the pass, so a cold open lays out
-/// its first cells at the target, and the list writes once the pass has committed the content size.
+/// Lands a waiting target in each layout pass: it resolves and writes before the pass, so a cold
+/// open lays out its first cells at the target.
 final class TranscriptCollectionView: UICollectionView {
     var willLayout: (() -> Bool)?
-    var didLayout: ((Bool) -> Void)?
+    var didLayout: (() -> Void)?
     /// Set around the list's own write, which is never the reader's scroll.
     private(set) var isWriting = false
     /// From an accessibility scroll until its offset lands, since VoiceOver's scroll is the reader's.
@@ -363,7 +355,7 @@ final class TranscriptCollectionView: UICollectionView {
             write(layout.targetContentOffset)
         }
         super.layoutSubviews()
-        didLayout?(resolved)
+        didLayout?()
     }
 
     /// The list's own scroll, which also stops a coasting flick, unlike `contentOffset =`.
