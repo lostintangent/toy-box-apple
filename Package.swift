@@ -103,7 +103,7 @@ let package = Package(
             name: "ToyBoxDesktop",
             dependencies: [
                 "ToyBoxKit", "ToyBoxClient", "ToyBoxIntelligence", "ToyBoxUI",
-                "ToyBoxControlIntents", "ToyBoxTerminal",
+                "ToyBoxControlIntents", "ToyBoxTerminal", "TranscriptKit",
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "Thrush", package: "thrush"),
             ],
