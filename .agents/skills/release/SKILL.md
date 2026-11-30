@@ -15,8 +15,8 @@ build needs and each bundle contains. Read them before changing any of these.
 1. **Review it against its outcome and the spec.** A hand-off is a claim until its proof matches,
    so open the screenshots and check that the tests cover the promise.
 2. **Merge it into `main` with `git merge --no-ff`** once main's CI is green.
-3. **Add its release note in the same merge** if the user will notice it, following the rules
-   below.
+3. **Add its release note in the same merge** only if it gives the user something they didn't
+   have, following the rules below. A refactor, or a change to how a rare failure looks, gets none.
 
 ## Write release notes
 
