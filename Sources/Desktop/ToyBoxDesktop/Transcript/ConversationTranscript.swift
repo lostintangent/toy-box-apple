@@ -281,7 +281,7 @@ struct ConversationTranscript: View {
         let listRows = items.map { Transcript<String>.Item(id: $0.id, estimatedHeight: 120, holdsPlace: true) }
         return GeometryReader { proxy in
             TranscriptList(rows: listRows, viewID: interaction.messageView, insets: proxy.safeAreaInsets,
-                           link: listLink) { id in
+                           link: listLink, kind: { byID[$0].map(Self.cellKind) ?? 0 }) { id in
                 if let item = byID[id] {
                     TranscriptRowContent(item: item, channel: channel, statusReactions: statusReactions,
                                          highlightedSequence: revealer.highlightedSequence, catchUp: nil, store: store,
@@ -310,6 +310,20 @@ struct ConversationTranscript: View {
             if wants { Task { await loadOlder() } }
         }
         .onChange(of: listLink.isAtEnd) { _, atEnd in isAtBottom = atEnd }
+    }
+
+    /// Measurement t1512: a row's reuse pool. System rows, rows with attachments, Markdown with code or a
+    /// table, and plain text each keep a host of their own shape.
+    private static func cellKind(_ item: TranscriptItem) -> Int {
+        guard case .system = item.content else {
+            let messages = item.messages
+            if messages.contains(where: { !($0.attachments ?? []).isEmpty }) { return 2 }
+            if messages.contains(where: { $0.text.contains("```") || $0.text.contains("\n|") || $0.text.hasPrefix("|") }) {
+                return 1
+            }
+            return 0
+        }
+        return 3
     }
 
     private func swiftUIViewport(proxy: ScrollViewProxy) -> some View {

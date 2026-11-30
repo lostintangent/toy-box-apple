@@ -22,7 +22,7 @@ if (import.meta.main) await main(async () => {
         options: { summaries: { type: "boolean", default: false } } });
     const scenarios = positionals.length ? positionals : ["switch", "messages", "paging", "scroll"];
     for (const scenario of scenarios) {
-        if (!["switch", "messages", "paging", "scroll", "place", "resize", "key"].includes(scenario)) {
+        if (!["switch", "messages", "paging", "scroll", "place", "resize", "key", "history"].includes(scenario)) {
             throw new Error(`Unknown scenario: ${scenario}. Use switch, messages, paging, scroll, place, resize or key.`);
         }
     }
