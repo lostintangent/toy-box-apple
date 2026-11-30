@@ -448,8 +448,10 @@ private struct SidebarArchivedRow: View {
             HStack(spacing: 10) {
                 // In the mark's slot.
                 Image(systemName: "archivebox").font(.system(size: 14 * scale)).frame(width: 30)
+                    .foregroundStyle(.secondary)
+                // Each part takes its own level, since a tertiary inside a secondary dims twice.
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("Archived")
+                    Text("Archived").foregroundStyle(.secondary)
                     Text(count, format: .number).foregroundStyle(.tertiary)
                 }
                 .font(.system(size: 13 * scale, weight: .medium))
@@ -457,10 +459,10 @@ private struct SidebarArchivedRow: View {
                 // Centered on the rows' attention marks.
                 Image(systemName: "chevron.forward")
                     .font(.system(size: 10 * scale, weight: .semibold))
+                    .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .frame(width: 16)
             }
-            .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .frame(minHeight: 36 * scale)
             .contentShape(Rectangle())

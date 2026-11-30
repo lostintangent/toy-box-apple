@@ -548,18 +548,19 @@ private struct ChannelSidebarArchivedRow: View {
         Button(action: toggle) {
             HStack(spacing: 12) {
                 // In the mark's slot.
-                Image(systemName: "archivebox").frame(width: 28)
+                Image(systemName: "archivebox").frame(width: 28).foregroundStyle(.secondary)
+                // Each part takes its own level, since a tertiary inside a secondary dims twice.
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("Archived")
+                    Text("Archived").foregroundStyle(.secondary)
                     Text(count, format: .number).foregroundStyle(.tertiary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
             }
             .font(.body)
-            .foregroundStyle(.secondary)
             .padding(.vertical, 10)
             .frame(minHeight: 44)
             .contentShape(.rect)
