@@ -211,6 +211,37 @@ open class TranscriptLayout<ID: Hashable>: NSCollectionViewLayout {
         updateVisibleSize()
     }
 
+    /// Applies rows' reported heights in one invalidation, keeping the place with AppKit's offset adjustment.
+    public func updateHeights(_ heights: [ID: CGFloat]) {
+        guard let collectionView, let clipView else { return }
+        let height = transcript.contentSize.height
+        var changed = false
+        for (id, value) in heights {
+            guard let item = transcript.items.first(where: { $0.id == id }),
+                  !item.isMeasured || abs(value - item.frame.height) >= 0.5 else { continue }
+            transcript.updateHeight(value, forItem: id)
+            changed = true
+        }
+        guard changed else { return }
+        let context = NSCollectionViewLayoutInvalidationContext()
+        context.invalidateItems(at: Set(collectionView.indexPathsForVisibleItems()))
+        context.contentSizeAdjustment = NSSize(width: 0, height: transcript.contentSize.height - height)
+        context.contentOffsetAdjustment = CGPoint(x: 0, y: targetContentOffset.y - clipView.bounds.origin.y)
+        invalidateLayout(with: context)
+    }
+
+    /// An insert moves the place with the document's height in the same invalidation, so AppKit never
+    /// builds rows at the old top.
+    open override func invalidateLayout(with context: NSCollectionViewLayoutInvalidationContext) {
+        if context.invalidateDataSourceCounts, pending != nil, let clipView {
+            applyPendingItems()
+            if pending == nil, transcript.visibleSize.height > 0 {
+                context.contentOffsetAdjustment = CGPoint(x: 0, y: targetContentOffset.y - clipView.bounds.origin.y)
+            }
+        }
+        super.invalidateLayout(with: context)
+    }
+
     open override var collectionViewContentSize: NSSize {
         NSSize(width: clipView?.bounds.width ?? 0, height: transcript.contentSize.height)
     }
