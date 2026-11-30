@@ -9,6 +9,7 @@ import Testing
 import ToyBoxUI
 import UIKit
 import ToyBoxTesting
+import TranscriptKit
 
 @Suite("Mobile Transcript")
 @MainActor
@@ -377,6 +378,58 @@ struct TranscriptTests {
         let fileRow = strip.contentSize.width - 3 * tile.width - 3 * 8 - 2 * 4
         // The long name truncates at 200 points, so the row is its label plus the icon and padding.
         #expect(fileRow > 200 && fileRow < 260, "file row \(fileRow)")
+    }
+
+    /// The App Switcher resizes the folded Duo's list for its snapshots, and a return can shrink the bottom
+    /// inset. Each moves UIKit's offset without the reader, so the end stays in view, and every row
+    /// is as tall as its message at the width it's back to (t1501, 11194).
+    @Test func aSnapshotResizeAndAShorterBottomInsetKeepTheEndInView() async throws {
+        let link = TranscriptListLink()
+        let rows = (0..<40).map { Transcript<String>.Item(id: "\($0)", estimatedHeight: 80) }
+        func list(bottom: CGFloat) -> TranscriptList<Text> {
+            TranscriptList(rows: rows, viewID: "rows",
+                           insets: EdgeInsets(top: 0, leading: 16, bottom: bottom, trailing: 16),
+                           isFinding: false, link: link, row: message)
+        }
+        func message(_ id: String) -> Text {
+            Text("Message \(id): " + String(repeating: "a few words that wrap ", count: 2 + Int(id)! % 7 * 3))
+        }
+        let host = UIHostingController(rootView: list(bottom: 80))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        link.open(at: nil, pinned: false)
+
+        func endOffset() -> CGFloat {
+            collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
+        }
+        func misfits() -> [String] {
+            collectionView.visibleCells.compactMap { cell in
+                guard let id = (cell as? TranscriptCell<TranscriptCellContent<Text>>)?.id else { return nil }
+                let fit = UIHostingController(rootView: message(id))
+                    .sizeThatFits(in: CGSize(width: cell.bounds.width, height: .greatestFiniteMagnitude)).height
+                return abs(ceil(fit) - cell.bounds.height) < 1 ? nil : "\(id) is \(cell.bounds.height) for \(ceil(fit))"
+            }
+        }
+        func atEnd(_ step: String) async throws {
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(misfits())",
+                                in: host.view) {
+                link.layout.transcript.place == .end && collectionView.bounds.height > 0
+                    && abs(collectionView.contentOffset.y - endOffset()) < 0.5 && misfits().isEmpty
+            }
+        }
+        try await atEnd("open")
+        window.frame = CGRect(x: 0, y: 0, width: 951, height: 669)
+        try await atEnd("snapshot size")
+        window.frame = CGRect(x: 0, y: 0, width: 466, height: 678)
+        try await atEnd("back to folded")
+        host.rootView = list(bottom: 56)
+        try await atEnd("shorter bottom inset")
     }
 
     /// Unfolded, the split view keeps one channel screen and swaps its store. Message numbers count
