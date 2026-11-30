@@ -1,6 +1,6 @@
 # Benchmarks
 
-`SCRATCH_PATH=/tmp/tbm-<you> bun run benchmark [--summaries] [switch|messages|paging|scroll|place|resize|key ...]`
+`SCRATCH_PATH=/tmp/tbm-<you> bun run benchmark [--summaries] [switch|messages|paging|scroll|place|resize|key|history ...]`
 builds the release `dev.toybox.desktop.benchmark` app, runs each scenario on a fresh
 `bun run demo:perf`, prints each result against its budget and exits 1 if any is over. The spec's
 Performance budgets define busy time, saturated spans and frame gaps.
@@ -23,6 +23,10 @@ so any reference to it goes inside `#if TOY_BOX_BENCHMARK`. Prove a change that 
   edge in and out through AppKit's live resize, one step a frame, once following and once mid-read. It
   reports dropped frames, busy time a drag step and where the rows ended, without budgets. The window
   sits where the dragged edge stays clear of the screen's edges and middle, where macOS tiling snaps it.
+- `history` runs only when named. It opens `history-demo` at its latest page and wheels up through
+  every older page to the top, then back down. Each way it reports dropped frames, frames over 50 ms,
+  the longest frame and each frame over 34 ms, and on the way up when each page loaded, without
+  budgets. It's the bar for the Mac's first scroll back, so compare it against main.
 - Catch-up summaries stay off unless you pass `--summaries`.
 - Only one benchmark runs at a time on this Mac. Others wait for it, so never poll for one yourself.
 - Under load, compare main-thread CPU. Scroll's CPU ms per 1,000 native points and paging's CPU ms
