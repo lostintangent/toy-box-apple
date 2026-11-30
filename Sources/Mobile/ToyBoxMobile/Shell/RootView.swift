@@ -18,6 +18,7 @@ struct RootView: View {
     @ViewState private var isScreenUp = false
     @FocusState private var isSearchFocused: Bool
     @ViewState private var handoff: ChannelHandoffNavigation
+    @AppStorage(ShowArchivedChannels.key) private var showsArchived = false
     #if DEBUG
     @ViewState private var didRunHandoffProof = false
     #endif
@@ -256,13 +257,14 @@ struct RootView: View {
         let conversation = interaction.flatMap {
             overview.isCompactSheetPresented || (sizeClass == .compact && $0.isInspectorPresented) ? nil : $0
         }
-        // Every server's channels in list order, by identifier, since channel IDs repeat across servers.
+        // Every server's channels in list order, by identifier, since channel IDs repeat across
+        // servers. Attention leaves the archived ones out.
         let channels = model.catalogs.flatMap { catalog in
-            catalog.channels.compactMap { catalog.target($0.id) }
+            catalog.channels.listOrder(showingArchived: showsArchived).compactMap { catalog.target($0.id) }
         }
         let attention = Set(model.catalogs.flatMap { catalog in
             let listing = model.listing(for: catalog)
-            return catalog.channels.filter { listing.attention($0) != nil }.compactMap { catalog.target($0.id)?.identifier }
+            return catalog.channels.listOrder.filter { listing.attention($0) != nil }.compactMap { catalog.target($0.id)?.identifier }
         })
         return WindowCommandActions(
             messageView: interaction?.messageView ?? .all,

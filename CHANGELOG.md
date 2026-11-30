@@ -5,6 +5,7 @@
 ### Features
 
 - When a shell gets stuck or cluttered, you can now reset the terminal from its title menu and start over with a fresh shell, right in the same window.
+- You can now pin the channels you use most to the top of your list, and archive the ones you're finished with so your list stays focused.
 
 ### Bugs/Polish
 
@@ -17,6 +18,7 @@
 ### Features
 
 - When a shell gets stuck or cluttered, you can now reset the terminal from its title menu and start over with a fresh shell, without leaving the terminal.
+- You can now pin the channels you use most to the top of your list, and archive the ones you're finished with so your list stays focused.
 
 ### Bugs/Polish
 

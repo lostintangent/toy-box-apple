@@ -32,6 +32,9 @@ struct ChannelSidebar: View {
     @ViewState private var liftedCard: CGRect?
     /// The servers whose sections are collapsed, by address.
     @ViewState private var collapsed: Set<URL> = []
+    /// The servers whose Archived rows the person opened, by address.
+    @ViewState private var openArchives: Set<URL> = []
+    @AppStorage(ShowArchivedChannels.key) private var showsArchived = false
 
     init(searchFocused: FocusState<Bool>.Binding, isCollapsed: Bool) {
         self.searchFocused = searchFocused
@@ -67,23 +70,41 @@ struct ChannelSidebar: View {
         })
     }
 
-    /// Whether any of the server's channels waits for the person, as the Needs You cards and widget
-    /// count them.
+    /// Whether any of the server's channels waits for the person, as the Needs You cards count
+    /// them, leaving out the archived ones.
     private func waits(_ catalog: ChannelCatalogStore) -> Bool {
-        ![catalog].waitingRequests(open: model.openChannels).isEmpty
+        [catalog].waitingRequests(open: model.openChannels).contains { $0.channel.group != .archived }
     }
 
-    /// A server's channels that match the search.
+    /// A server's channels that match the search, pinned first.
     private func listed(in catalog: ChannelCatalogStore) -> [Listed] {
+        listed(catalog.channels.listOrder, in: catalog)
+    }
+
+    /// A server's archived channels that match the search, which its Archived row holds while
+    /// they're shown.
+    private func archived(in catalog: ChannelCatalogStore) -> [Listed] {
+        showsArchived ? listed(catalog.channels.archived, in: catalog) : []
+    }
+
+    private func listed(_ channels: [Channel], in catalog: ChannelCatalogStore) -> [Listed] {
         let listing = model.listing(for: catalog)
-        let channels = talk.ordered(catalog.channels.filter { $0.matches(trimmedQuery) }, on: catalog.api.baseURL)
-        return channels.compactMap { channel in
+        return talk.ordered(channels.filter { $0.matches(trimmedQuery) }, on: catalog.api.baseURL).compactMap { channel in
             catalog.target(channel.id).map { Listed(channel: channel, target: $0, catalog: catalog, listing: listing) }
         }
     }
 
+    /// The Archived row shows its channels once opened, and while a search matches one.
+    private func isArchiveOpen(_ catalog: ChannelCatalogStore) -> Bool {
+        openArchives.contains(catalog.api.baseURL) || !trimmedQuery.isEmpty
+    }
+
     /// Every row the list shows, through each expanded server in order.
-    private var listed: [Listed] { model.servers.shown.filter(isExpanded).flatMap(listed(in:)) }
+    private var listed: [Listed] {
+        model.servers.shown.filter(isExpanded).flatMap { catalog in
+            listed(in: catalog) + (isArchiveOpen(catalog) ? archived(in: catalog) : [])
+        }
+    }
 
     /// How far a card reaches past its row's trailing side. A folded list ends where its rows do, so
     /// the card's content steps in there instead.
@@ -92,10 +113,12 @@ struct ChannelSidebar: View {
     }
 
     /// Waiting requests in the expanded sections, newest first, except the one the unfolded detail
-    /// column already shows.
+    /// column already shows and the archived ones.
     private var waiting: [ChannelWaitingRequest] {
         let shown = isCollapsed ? nil : model.selection
-        return model.servers.shown.filter(isExpanded).waitingRequests(open: model.openChannels).filter { $0.target != shown }
+        return model.servers.shown.filter(isExpanded).waitingRequests(open: model.openChannels).filter {
+            $0.target != shown && $0.channel.group != .archived
+        }
     }
 
     private func channelList(now: Date) -> some View {
@@ -116,7 +139,7 @@ struct ChannelSidebar: View {
             List(selection: $model.selection) {
                 ForEach(model.servers.shown, id: \.api.baseURL) { catalog in
                     Section(isExpanded: expansion(of: catalog)) {
-                        section(catalog, items: listed.filter { $0.catalog === catalog }, rows: rows)
+                        section(catalog, rows: rows)
                     } header: {
                         let expansion = expansion(of: catalog)
                         ChannelSidebarServerHeader(catalog: catalog, isExpanded: expansion,
@@ -179,8 +202,9 @@ struct ChannelSidebar: View {
         var now: Date
     }
 
-    /// A server's placeholders while it first connects, then its channels.
-    @ViewBuilder private func section(_ catalog: ChannelCatalogStore, items: [Listed], rows: Rows) -> some View {
+    /// A server's placeholders while it first connects, then its channels, then its Archived row
+    /// and, while it's open, the archived channels.
+    @ViewBuilder private func section(_ catalog: ChannelCatalogStore, rows: Rows) -> some View {
         if catalog.phase == .connecting {
             ForEach(0..<3) { _ in
                 ChannelSidebarPlaceholder(isCollapsed: isCollapsed)
@@ -188,12 +212,27 @@ struct ChannelSidebar: View {
                     .listRowSeparator(.hidden)
             }
         } else {
-            ForEach(items, id: \.target) { item in
-                listRow(item, rows: rows)
+            let archived = archived(in: catalog)
+            section(listed(in: catalog), rows: rows)
+            if !archived.isEmpty {
+                let isOpen = isArchiveOpen(catalog)
+                ChannelSidebarArchivedRow(count: archived.count, isOpen: isOpen) {
+                    let server = catalog.api.baseURL
+                    withAnimation {
+                        if openArchives.contains(server) { openArchives.remove(server) } else { openArchives.insert(server) }
+                    }
+                }
+                if isOpen { section(archived, rows: rows) }
             }
-            // Gives Edit its red minus, which reveals the row's own Delete.
-            .onDelete { offsets in offsets.forEach { delete(items[$0]) } }
         }
+    }
+
+    private func section(_ items: [Listed], rows: Rows) -> some View {
+        ForEach(items, id: \.target) { item in
+            listRow(item, rows: rows)
+        }
+        // Gives Edit its red minus, which reveals the row's own Delete.
+        .onDelete { offsets in offsets.forEach { delete(items[$0]) } }
     }
 
     private func listRow(_ item: Listed, rows: Rows) -> some View {
@@ -312,7 +351,7 @@ struct ChannelSidebar: View {
             await pull.released()
         }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { EditButton() }
+            ToolbarItem(placement: .topBarLeading) { ChannelSidebarEditMenu() }
             ToolbarItem(placement: .primaryAction) {
                 Button("New Channel", systemImage: "plus") { management.present(.newChannel(server: model.selectedServer)) }
                     .disabled(!model.canCreateChannel)
@@ -368,7 +407,7 @@ struct ChannelSidebar: View {
 
     /// The empty state waits until every server has answered with nothing.
     private var isEmpty: Bool {
-        model.servers.shown.allSatisfy { $0.phase == .connected && listed(in: $0).isEmpty }
+        model.servers.shown.allSatisfy { $0.phase == .connected && listed(in: $0).isEmpty && archived(in: $0).isEmpty }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -405,8 +444,11 @@ struct ChannelSidebar: View {
             Button("Copy Folder Path", systemImage: "doc.on.doc") { UIPasteboard.general.string = path }
         }
         Divider()
-        Button("Edit Channel", systemImage: "pencil") {
-            management.present(.editChannel(item.target))
+        Group {
+            ChannelGroupMenuItems(channel.id, in: item.catalog)
+            Button("Edit Channel", systemImage: "pencil") {
+                management.present(.editChannel(item.target))
+            }
         }
         .disabled(!model.canManageChannels(on: item.catalog))
         Divider()
@@ -476,6 +518,62 @@ private struct ChannelSidebarPlaceholder: View {
     }
 }
 
+/// The list's Edit menu, like Messages, which holds Show Archived Channels folded and unfolded and
+/// enters edit mode, where it's the system's Done.
+private struct ChannelSidebarEditMenu: View {
+    @Environment(\.editMode) private var editMode
+
+    var body: some View {
+        if editMode?.wrappedValue.isEditing == true {
+            EditButton()
+        } else {
+            Menu("Edit") {
+                ShowArchivedChannels()
+                Button("Delete Channels", systemImage: "minus.circle") {
+                    withAnimation { editMode?.wrappedValue = .active }
+                }
+            }
+        }
+    }
+}
+
+/// The Archived row that ends a server's channels while Show Archived Channels is on. Its chevron
+/// turns down while the archived channels show beneath it, and it never shows their attention.
+private struct ChannelSidebarArchivedRow: View {
+    let count: Int
+    let isOpen: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 12) {
+                // In the mark's slot.
+                Image(systemName: "archivebox").frame(width: 28).foregroundStyle(.secondary)
+                // Each part takes its own level, since a tertiary inside a secondary dims twice. The
+                // count sits as far from its name as the server header's does.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Archived").foregroundStyle(.secondary)
+                    Text(count, format: .number).foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+            }
+            .font(.body)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(.vertical, 0)
+        .accessibilityLabel("Archived")
+        .accessibilityValue("\(count) \(count == 1 ? "channel" : "channels")")
+        .accessibilityHint(isOpen ? "Hides the archived channels" : "Shows the archived channels")
+    }
+}
+
 /// A server's section header: its name, led by its dot only while it's
 /// failing, then its channel count once its catalog has loaded, which collapse and expand its
 /// channels. A collapsed one trails the waiting symbol while any of its channels waits. A failing
@@ -492,7 +590,8 @@ private struct ChannelSidebarServerHeader: View {
         let footer = SidebarFooter(phase: catalog.phase, isLoaded: catalog.isLoaded)
         let failure = catalog.phase.message
         let host = ChannelCatalogStore.name(of: catalog.api.baseURL.absoluteString)
-        let channels = catalog.state?.channels.count
+        // Archived channels wait in the Archived row, so the count leaves them out.
+        let channels = catalog.state.map { _ in catalog.channels.listOrder.count }
         let value = [channels.map { "\($0) \($0 == 1 ? "channel" : "channels")" },
                      catalog.name == host ? nil : host,
                      footer.accessibilityValue,

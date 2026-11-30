@@ -38,6 +38,7 @@ struct RootView: View {
     @ViewState private var titleFit = ChannelTitleFit()
     @ViewState private var isOverviewSheetPresented = false
     @ViewState private var handoff = ChannelHandoffNavigation()
+    @AppStorage(ShowArchivedChannels.key) private var showsArchived = false
     #if DEBUG
     @ViewState private var didRunHandoffProof = false
     #endif
@@ -433,14 +434,15 @@ struct RootView: View {
         return path
     }
 
-    /// Every server's channels in sidebar order, by `identifier`, with those needing attention.
+    /// Every server's channels in sidebar order, by `identifier`, with those needing attention,
+    /// which leave out the archived ones.
     private var channelOrder: (all: [String], attention: Set<String>) {
         var all: [String] = [], attention: Set<String> = []
         for catalog in model.catalogs {
-            for channel in catalog.channels {
+            for channel in catalog.channels.listOrder(showingArchived: showsArchived) {
                 guard let id = catalog.target(channel.id)?.identifier else { continue }
                 all.append(id)
-                if channel.attention != nil { attention.insert(id) }
+                if channel.attention != nil, channel.group != .archived { attention.insert(id) }
             }
         }
         return (all, attention)

@@ -236,8 +236,11 @@ struct ChannelScreen: View {
         }
         .disabled(store.phase == .deleted || store.target.flatMap(model.channelURL) == nil)
         Divider()
-        Button("Edit Channel", systemImage: "pencil") {
-            if let target = store.target { management.present(.editChannel(target)) }
+        Group {
+            ChannelGroupMenuItems(store.id, in: store.target.flatMap { model.catalogs.first(at: $0.serverURL) })
+            Button("Edit Channel", systemImage: "pencil") {
+                if let target = store.target { management.present(.editChannel(target)) }
+            }
         }
         .disabled(!store.phase.isConnected)
         Button("Delete Channel", systemImage: "trash", role: .destructive) {

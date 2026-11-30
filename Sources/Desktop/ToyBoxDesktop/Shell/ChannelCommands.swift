@@ -129,6 +129,9 @@ struct ChannelCommands: Commands {
                 Label("Your Messages", systemImage: "person").tag(TranscriptFilter.yours).keyboardShortcut("2")
             }
             .disabled(!hasConversation)
+            Divider()
+            ShowArchivedChannels().labelStyle(.titleOnly)
+            Divider()
             Button("Refresh") { if let actions { actions.refresh() } else { screenRefresh?() } }
                 .keyboardShortcut("r")
                 .disabled(actions == nil && screenRefresh?.isLoading != false)
