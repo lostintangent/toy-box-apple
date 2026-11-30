@@ -81,7 +81,8 @@ public struct Transcript<ID: Hashable>: Equatable {
         didSet { followingChanged(from: oldValue) }
     }
 
-    public var scrollEndThreshold: CGFloat = 48
+    /// How near the end still counts as at it, for following and `isAtEnd`.
+    public var scrollEndThreshold: CGFloat = 0
 
     // MARK: State
 

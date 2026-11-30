@@ -13,8 +13,6 @@ public struct TranscriptMarkdown: View {
     /// reaches them.
     public var selectable: Bool
     public var highlight: Highlight?
-    public var bodySize: CGFloat
-    public var codeSize: CGFloat
     public var lineSpacing: CGFloat
     public var textScale: CGFloat
     public var preservesLineBreaks: Bool
@@ -26,8 +24,7 @@ public struct TranscriptMarkdown: View {
     @Environment(\.transcriptMarkdownFileLinks) private var fileLinks
     /// `mention` takes a lowercased handle and returns its ink, or nil when it names no one.
     public init(content: String, messageID: AnyHashable? = nil, baseURL: URL? = nil,
-                selectable: Bool = true, highlight: Highlight? = nil,
-                bodySize: CGFloat = 14, codeSize: CGFloat = 12, lineSpacing: CGFloat = 3,
+                selectable: Bool = true, highlight: Highlight? = nil, lineSpacing: CGFloat = 3,
                 textScale: CGFloat = 1, preservesLineBreaks: Bool = true, secondaryInk: Color = .secondary,
                 copyCode: @escaping (String) -> Void, mention: @escaping (String) -> Color? = { _ in nil }) {
         self.content = content
@@ -35,8 +32,6 @@ public struct TranscriptMarkdown: View {
         self.baseURL = baseURL
         self.selectable = selectable
         self.highlight = highlight
-        self.bodySize = bodySize
-        self.codeSize = codeSize
         self.lineSpacing = lineSpacing
         self.textScale = textScale
         self.preservesLineBreaks = preservesLineBreaks
@@ -44,6 +39,10 @@ public struct TranscriptMarkdown: View {
         self.copyCode = copyCode
         self.mention = mention
     }
+
+    /// Body and code sizes before `textScale`.
+    nonisolated public static let bodySize: CGFloat = 14
+    nonisolated static let codeSize: CGFloat = 12
 
     public var body: some View {
         let blocks = MarkdownBlock.parse(content)
@@ -61,7 +60,7 @@ public struct TranscriptMarkdown: View {
                 }
             }
         }
-        .font(.system(size: bodySize * textScale))
+        .font(.system(size: Self.bodySize * textScale))
         .lineSpacing(lineSpacing * textScale)
         .modifier(TranscriptTextSelection(enabled: selectable))
         .environment(\.openURL, OpenURLAction { url in
@@ -192,7 +191,7 @@ public struct TranscriptMarkdown: View {
         let text = highlights.map { Text($0.applying(to: AttributedString(code), fragment: .init(block: block))) }
             ?? Text(verbatim: code)
         return text
-            .font(.system(size: codeSize * textScale, design: .monospaced))
+            .font(.system(size: Self.codeSize * textScale, design: .monospaced))
             .fixedSize(horizontal: true, vertical: true)
     }
 
@@ -213,8 +212,8 @@ public struct TranscriptMarkdown: View {
     private func inline(_ text: String, size: CGFloat? = nil, fragment: TranscriptMarkdownText.Fragment,
                         highlights: TranscriptMarkdownHighlights?) -> some View {
         let result = linkingFiles(transcriptInlineMarkdown(text, textScale: textScale,
-                                                           fontSize: size ?? bodySize, codeSize: codeSize,
-                                                           mention: mention), source: text)
+                                                           fontSize: size ?? Self.bodySize, mention: mention),
+                               source: text)
         let value = highlights?.applying(to: result, fragment: fragment) ?? result
         #if os(macOS)
         if selectable, value.runs[\.link].contains(where: { $0.0 != nil }) {
@@ -372,12 +371,12 @@ nonisolated(unsafe) private let inlineMentionPattern = /(?:^|[^a-zA-Z0-9-])@([a-
 
 /// `mention` takes a lowercased handle and returns its ink, or nil when it names no one.
 public func transcriptInlineMarkdown(_ text: String, textScale: CGFloat = 1,
-                                     fontSize: CGFloat = 14, codeSize: CGFloat = 12,
+                                     fontSize: CGFloat = TranscriptMarkdown.bodySize,
                                      mention: (String) -> Color?) -> AttributedString {
     var result = MarkdownBlock.parsedInlineMarkdown(text)
     for run in result.runs {
         if run.inlinePresentationIntent?.contains(.code) == true {
-            result[run.range].font = .system(size: codeSize * textScale, design: .monospaced)
+            result[run.range].font = .system(size: TranscriptMarkdown.codeSize * textScale, design: .monospaced)
             result[run.range].backgroundColor = .primary.opacity(0.06)
         }
     }

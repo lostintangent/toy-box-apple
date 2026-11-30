@@ -102,7 +102,7 @@ struct TranscriptMarkdownTests {
         var identities: [String?] = []
         let rendered = transcriptInlineMarkdown(
             "@ada @unknown `@ada` [@ada](https://example.com) @everyone", agents: [ada],
-            textScale: 1.2, fontSize: 17, codeSize: 15,
+            textScale: 1.2, fontSize: 17,
             mentionInk: { agent in
                 identities.append(agent?.id)
                 return agent == nil ? .orange : .purple
@@ -114,7 +114,7 @@ struct TranscriptMarkdownTests {
         #expect(tinted.map(\.foregroundColor) == [.purple, .orange])
         #expect(tinted.allSatisfy { $0.font == .system(size: 17 * 1.2, weight: .semibold) })
         #expect(rendered.runs.first { $0.inlinePresentationIntent?.contains(.code) == true }?.font
-                == .system(size: 15 * 1.2, design: .monospaced))
+                == .system(size: 12 * 1.2, design: .monospaced))
         #expect(rendered.runs.first { $0.link != nil }?.link == URL(string: "https://example.com"))
     }
 

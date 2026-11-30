@@ -8,9 +8,11 @@ struct TranscriptTests {
         ids.map { Transcript<Int>.Item(id: $0, estimatedHeight: height) }
     }
 
-    /// Forty measured items, landed at the end: 4,000 pt of content whose end is at 3,200.
+    /// Forty measured items, landed at the end: 4,000 pt of content whose end is at 3,200, followed
+    /// within 48.
     private static func landed(count: Int = 40, at id: Int? = nil) -> Transcript<Int> {
         var transcript = Transcript<Int>()
+        transcript.scrollEndThreshold = 48
         transcript.visibleSize = CGSize(width: 390, height: 800)
         transcript.apply(items(0..<count))
         for id in 0..<count { transcript.updateHeight(100, forItem: id) }
