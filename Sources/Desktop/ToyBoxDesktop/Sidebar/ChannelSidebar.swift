@@ -449,8 +449,9 @@ private struct SidebarArchivedRow: View {
                 // In the mark's slot.
                 Image(systemName: "archivebox").font(.system(size: 14 * scale)).frame(width: 30)
                     .foregroundStyle(.secondary)
-                // Each part takes its own level, since a tertiary inside a secondary dims twice.
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                // Each part takes its own level, since a tertiary inside a secondary dims twice. The
+                // count sits as far from its name as the inspector's section counts do.
+                HStack(alignment: .firstTextBaseline, spacing: ChannelOverviewHeaderLayout.nameCountGap) {
                     Text("Archived").foregroundStyle(.secondary)
                     Text(count, format: .number).foregroundStyle(.tertiary)
                 }

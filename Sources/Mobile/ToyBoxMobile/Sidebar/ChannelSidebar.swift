@@ -549,8 +549,9 @@ private struct ChannelSidebarArchivedRow: View {
             HStack(spacing: 12) {
                 // In the mark's slot.
                 Image(systemName: "archivebox").frame(width: 28).foregroundStyle(.secondary)
-                // Each part takes its own level, since a tertiary inside a secondary dims twice.
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                // Each part takes its own level, since a tertiary inside a secondary dims twice. The
+                // count sits as far from its name as the server header's does.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("Archived").foregroundStyle(.secondary)
                     Text(count, format: .number).foregroundStyle(.tertiary)
                 }
