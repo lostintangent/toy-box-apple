@@ -213,3 +213,19 @@ git history keeps closed incidents.
   and the page started loading" covers the compile, and "the link opened the browser" reports
   whether the page was still loading. t607 follows it with the other WebKit settle misses. Restoration needs
   the stalled step identified, with deterministic coverage, never a longer deadline or a retry.
+
+## A changed row redrawing in its cell on the phone
+
+- `TranscriptTests.aRowWhoseValueChangesRedrawsInItsCell` in the phone suite is quarantined in t1560,
+  behind `TOY_BOX_TEST_PHONE_ROW_REDRAW=1`, which `bun run test:mobile` passes to the simulator as
+  `SIMCTL_CHILD_TOY_BOX_TEST_PHONE_ROW_REDRAW=1`. Owner: Transcript. Its assertions are unchanged,
+  and the phone run skips it with its reason.
+- First seen on main's iOS foundation job,
+  [run 46538033626](https://github.com/lostintangent/toy-box-apple/actions/runs/46538033626), on
+  `610476976`, which touches no transcript code. It passed on `bc43fd09e`. Marking row 28 redrew
+  all 30 rows once each, in the order 10 to 20, then 0, 21, 1, 22 and so on to 9
+  (`TranscriptTests.swift:829`), after 0.125 seconds.
+- The cause is not established. The candidates are that the first wait passes on row 29 before the
+  list's first passes finish, so their draws land after the reset, or that the environment the list
+  copies for its rows changed between the two updates, which reconfigures every row in dictionary
+  order. Restoration needs the cause found, with deterministic coverage.
