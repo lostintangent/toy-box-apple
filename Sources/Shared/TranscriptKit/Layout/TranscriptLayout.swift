@@ -118,18 +118,21 @@ open class TranscriptLayout<ID: Hashable>: UICollectionViewLayout {
                                            withOriginalAttributes original: UICollectionViewLayoutAttributes)
         -> UICollectionViewLayoutInvalidationContext {
         let context = super.invalidationContext(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original)
-        let index = preferred.indexPath.item
-        // UIKit invalidates the measured item, and every item below it moves with it.
-        context.invalidateItems(at: itemsBelow(index))
-        updateHeight(preferred.size.height, forItemAt: index, in: context)
+        updateHeight(preferred.size.height, forItemAt: preferred.indexPath.item, in: context)
         return context
     }
 
     /// An item already shown whose content changed height measures again, keeping the place as a first
-    /// measure does.
+    /// measure does. An item not yet sized waits for self-sizing to measure it.
     public func updateHeight(_ height: CGFloat, forItemAt index: Int) {
-        guard transcript.items.indices.contains(index), abs(height - transcript.items[index].frame.height) >= 0.5
-        else { return }
+        guard transcript.items.indices.contains(index) else { return }
+        let item = transcript.items[index]
+        if abs(height - item.frame.height) < 0.5 {
+            // UIKit sizes an item that fits its current height without asking the layout, so this is its measure.
+            if !item.isMeasured { transcript.updateHeight(height, forItem: item.id) }
+            return
+        }
+        guard item.isMeasured else { return }
         let context = UICollectionViewLayoutInvalidationContext()
         context.invalidateItems(at: [IndexPath(item: index, section: 0)] + itemsBelow(index))
         updateHeight(height, forItemAt: index, in: context)

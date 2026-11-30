@@ -598,6 +598,83 @@ struct TranscriptTests {
         try await settles("default text", .large, .dark, .bold)
     }
 
+    /// A row that measures moves the rows below it without UIKit sizing them again, so each row a
+    /// pass shows sizes once (t1503).
+    @Test func aRowThatMeasuresMovesTheRowsBelowWithoutSizingThemAgain() async throws {
+        let layout = TranscriptLayout<String>()
+        let rows = FittedRows(heights: (0..<60).map { CGFloat(100 + $0 % 5 * 20) })
+        let collectionView = TranscriptCollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView.selfSizingInvalidation = .disabled
+        collectionView.contentInsetAdjustmentBehavior = .never
+        collectionView.register(FittedCell.self, forCellWithReuseIdentifier: "row")
+        collectionView.dataSource = rows
+        collectionView.willLayout = {
+            layout.applyPendingItems()
+            layout.updateVisibleSize()
+            return layout.transcript.resolveIntent()
+        }
+        let controller = UIViewController()
+        controller.view = collectionView
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        layout.willApply(rows.heights.indices.map { .init(id: "\($0)", estimatedHeight: 60) })
+        collectionView.reloadData()
+        layout.applyPendingItems()
+
+        func settles(_ step: String) async throws {
+            try await waitUntil("\(step): \(misplacedCells(in: collectionView, layout: layout))", in: collectionView) {
+                let shown = collectionView.indexPathsForVisibleItems
+                return !shown.isEmpty && misplacedCells(in: collectionView, layout: layout).isEmpty
+                    && shown.allSatisfy { collectionView.cellForItem(at: $0)?.bounds.height == rows.heights[$0.item] }
+            }
+        }
+        layout.transcript.open(at: nil)
+        collectionView.setNeedsLayout()
+        try await settles("open")
+        layout.transcript.scrollTo("30")
+        collectionView.setNeedsLayout()
+        try await settles("jump")
+        #expect(rows.fits.filter { $0.value > 1 }.isEmpty, "\(rows.fits.sorted { $0.key < $1.key })")
+    }
+
+    /// A row first sized at exactly its estimate still takes each later height its content reports
+    /// (t1503).
+    @Test func aRowFirstSizedAtItsEstimateStillChangesHeight() async throws {
+        let link = TranscriptListLink()
+        let content = ChangingRows()
+        let host = UIHostingController(rootView: TranscriptList(
+            rows: (0..<30).map { SizedRow(id: "\($0)", content: content) }, item: { .init(id: $0.id, estimatedHeight: 60) },
+            viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+            isFinding: false, link: link))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        link.open(at: nil, pinned: false)
+
+        func height(of item: Int) -> CGFloat? {
+            collectionView.cellForItem(at: IndexPath(item: item, section: 0))?.bounds.height
+        }
+        func settles(_ step: String, _ expected: CGFloat) async throws {
+            try await waitUntil("\(step): 27 is \(String(describing: height(of: 27))), \(misplacedCells(in: collectionView, layout: link.layout))",
+                                in: host.view) {
+                height(of: 27) == expected && misplacedCells(in: collectionView, layout: link.layout).isEmpty
+                    && link.layout.transcript.place == .end
+            }
+        }
+        try await settles("open", 60)
+        content.media["27"] = 220
+        try await settles("grow", 220)
+        content.media["27"] = 60
+        try await settles("shrink", 60)
+    }
+
     /// A row whose value changes, like a reaction on one message, redraws in its cell with nothing
     /// else on the list changing, while the rows around it keep what they drew (t1503).
     @Test func aRowWhoseValueChangesRedrawsInItsCell() async throws {
@@ -776,6 +853,47 @@ private struct EnvironmentRow: View, @MainActor Equatable {
     var body: some View {
         let _ = drawn?.values[id] = "\(size) \(scheme) \(weight ?? .regular)"
         Text("Message \(id): " + String(repeating: "words that wrap ", count: 3 + Int(id)! % 5 * 2))
+    }
+}
+
+/// A hosted list's row exactly as tall as its content says, 60 points unless it says otherwise.
+private struct SizedRow: View, @MainActor Equatable {
+    let id: String
+    let content: ChangingRows
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.content === rhs.content }
+
+    var body: some View {
+        Color.clear.frame(height: content.media[id] ?? 60)
+    }
+}
+
+/// Rows of set heights in a plain collection view, counting how many times UIKit sizes each.
+private final class FittedRows: NSObject, UICollectionViewDataSource {
+    let heights: [CGFloat]
+    var fits: [Int: Int] = [:]
+
+    init(heights: [CGFloat]) { self.heights = heights }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { heights.count }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "row", for: indexPath) as! FittedCell
+        cell.rows = self
+        return cell
+    }
+}
+
+private final class FittedCell: UICollectionViewCell {
+    weak var rows: FittedRows?
+
+    override func preferredLayoutAttributesFitting(_ attributes: UICollectionViewLayoutAttributes)
+        -> UICollectionViewLayoutAttributes {
+        let fitted = attributes.copy() as! UICollectionViewLayoutAttributes
+        guard let rows else { return fitted }
+        rows.fits[attributes.indexPath.item, default: 0] += 1
+        fitted.size.height = rows.heights[attributes.indexPath.item]
+        return fitted
     }
 }
 

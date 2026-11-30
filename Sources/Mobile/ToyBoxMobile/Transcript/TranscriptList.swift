@@ -163,10 +163,9 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
     }
 
     /// A shown row whose content changed height, like text that rewraps or an image that loads, takes its
-    /// new height in this pass.
+    /// new height in this pass, and one that first fits its estimate counts as measured.
     private func rowChangedHeight(_ height: CGFloat, id: String) {
-        guard let index = layout.transcript.items.firstIndex(where: { $0.id == id }),
-              layout.transcript.items[index].isMeasured else { return }
+        guard let index = layout.transcript.items.firstIndex(where: { $0.id == id }) else { return }
         layout.updateHeight(ceil(height), forItemAt: index)
     }
 
@@ -212,7 +211,6 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
                                               trailing: list.insets.trailing)
         let marginsChanged = layout.margins != margins
         layout.margins = margins
-        if resizesRows { layout.invalidateLayout() }
         if rowsChanged || insetsChanged || marginsChanged {
             layout.updateVisibleSize()
             layout.keepPlace()
