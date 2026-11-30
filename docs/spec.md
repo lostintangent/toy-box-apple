@@ -2013,8 +2013,13 @@ the rules above, and adds code only where they don't, each addition naming the g
 Its rows sit in a `LazyVStack`, and a row the lazy stack hasn't built is placed by its ID, which
 builds it in the same write. The Mac moves to the phone's list, `TranscriptKit`'s layout in an
 `NSCollectionView` with each row hosted in a cell, once a first scroll up through history drops no
-more frames than the stack does. A hosted row costs what its SwiftUI views cost, so the rows get
-cheap first, as below. Until it moves, the stack and the rules in this section stand.
+more frames than the stack does, on history-demo and on scroll-demo's long messages. Measured in
+Release with per-kind reuse, the collection view passed history-demo, 14 dropped frames against the
+stack's 17, but failed scroll-demo, 18 to 44 against none. It sizes each row in the frame the row
+appears, and a long row's first measurement takes 5.5 ms, 11 at the 90th percentile, so one layout
+that sized 7 took 65 ms. The stack's long frames fall where an older page lands instead. A hosted
+row costs what its SwiftUI views cost, so the rows get cheap first, as below. Until it moves, the
+stack and the rules in this section stand.
 `scrollPosition(id:)` alone doesn't meet those rules. Measured with
 real rows and real trackpad events over history-demo, these are the gaps the Mac's own follow,
 hold and resize code covers. It shares the landing's target, Reveal's paging and the viewport's
