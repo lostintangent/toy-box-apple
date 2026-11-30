@@ -408,24 +408,25 @@ struct TranscriptTests {
         func endOffset() -> CGFloat {
             collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
         }
-        /// Each visible row that isn't as tall as its message at the row's width, or nil before any row shows.
-        func misfits() -> [String]? {
+        /// Each visible row that isn't its message's size at the list's width less its 16 pt margins, or nil
+        /// before any row shows.
+        func misfits(width: CGFloat) -> [String]? {
             let shown = collectionView.indexPathsForVisibleItems.compactMap { path in
-                collectionView.cellForItem(at: path).map { (rows[path.item].id, $0.bounds) }
+                collectionView.cellForItem(at: path).map { (rows[path.item].id, $0.bounds.size) }
             }
             guard !shown.isEmpty else { return nil }
-            return shown.compactMap { id, bounds in
+            return shown.compactMap { id, size in
                 let fit = ceil(UIHostingController(rootView: message(id))
-                    .sizeThatFits(in: CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height)
-                return abs(fit - bounds.height) < 1 ? nil : "\(id) is \(bounds.height) for \(fit)"
+                    .sizeThatFits(in: CGSize(width: width - 32, height: .greatestFiniteMagnitude)).height)
+                return size.width == width - 32 && abs(fit - size.height) < 1 ? nil : "\(id) is \(size) for \(fit)"
             }
         }
         func atEnd(_ step: String, width: CGFloat, bottom: CGFloat) async throws {
-            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits()))",
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits(width: width)))",
                                 in: host.view) {
                 collectionView.bounds.width == width && collectionView.contentInset.bottom == bottom
                     && link.layout.transcript.place == .end
-                    && abs(collectionView.contentOffset.y - endOffset()) < 0.5 && misfits()?.isEmpty == true
+                    && abs(collectionView.contentOffset.y - endOffset()) < 0.5 && misfits(width: width)?.isEmpty == true
             }
         }
         try await atEnd("open", width: 466, bottom: 80)
