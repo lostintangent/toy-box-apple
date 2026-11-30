@@ -116,6 +116,7 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
     override func viewDidLoad() {
         super.viewDidLoad()
         layout.transcript.bottomPadding = TranscriptSpacing.end
+        layout.transcript.scrollEndThreshold = TranscriptSpacing.following
         collectionView.backgroundColor = .clear
         collectionView.accessibilityIdentifier = "conversation-transcript"
         collectionView.keyboardDismissMode = .interactive
