@@ -66,22 +66,6 @@ struct BookmarkTests {
         #expect(store.bookmarks == [2] && store.state?.bookmarks == [2])
     }
 
-    /// A write that lands is what the server has, so it shows once a later change to the message fails.
-    @Test func aLandedWriteShowsWhenALaterChangeFails() async throws {
-        let mock = MockTransport { _, count in MockResponse(status: count == 1 ? 204 : 500, keepOpen: true) }
-        let store = try connectedStore(mock, bookmarks: [])
-        let put = Task { await store.setBookmarked(true, sequence: 2) }
-        try await eventually(observing: mock) { mock.pendingResponseCount == 1 }
-        let delete = Task { await store.setBookmarked(false, sequence: 2) }
-        try await eventually(observing: mock) { mock.pendingResponseCount == 2 }
-        #expect(mock.finishPendingResponses(limit: 1) == 1)
-        await put.value
-        #expect(store.bookmarks == [])
-        #expect(mock.finishPendingResponses() == 1)
-        await delete.value
-        #expect(store.bookmarks == [2])
-    }
-
     /// The list follows each change at once, and an entry fills in when its page of history loads.
     @Test func theListShowsChangesAtOnceAndFillsInAsHistoryLoads() async throws {
         let mock = MockTransport { request, _ in

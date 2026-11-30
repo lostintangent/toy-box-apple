@@ -21,6 +21,9 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     /// channel's own snapshot leaves it out.
     public var group: Group?
     public var updatedAt: String
+    /// Orders the catalog's rows for this channel. A channel's own snapshot leaves it out, since its
+    /// state carries the revision.
+    public var revision = 0
 
     public init(id: String, name: String, purpose: String? = nil, directory: String? = nil,
                 avatar: ChannelAvatar? = nil, model: ModelConfiguration, tasks: [ChannelTask] = [], preview: ChannelPreview? = nil,
@@ -45,7 +48,7 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, purpose, directory, avatar, model, tasks, preview, latestSequence, seenThrough,
-             completedSequence, requestSequence, request, group, updatedAt
+             completedSequence, requestSequence, request, group, updatedAt, revision
     }
 
     /// The channel list leaves out `tasks`, which only a channel's snapshot carries, so they decode as
@@ -68,6 +71,7 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
                   request: try values.decodeIfPresent(ChannelMessage.self, forKey: .request),
                   group: try values.decodeIfPresent(Group.self, forKey: .group),
                   updatedAt: try values.decode(String.self, forKey: .updatedAt))
+        revision = try values.decodeIfPresent(Int.self, forKey: .revision) ?? 0
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -87,6 +91,7 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
         try values.encodeIfPresent(request, forKey: .request)
         try values.encodeIfPresent(group, forKey: .group)
         try values.encode(updatedAt, forKey: .updatedAt)
+        try values.encode(revision, forKey: .revision)
     }
 
     public static func nameError(_ name: String) -> String? {

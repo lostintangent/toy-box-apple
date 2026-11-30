@@ -391,18 +391,18 @@ public final class ChannelStore {
         }
     }
 
-    /// Shows the change at once, until its one write answers. A write that lands goes into `state`,
-    /// so its echo changes nothing, and after a failure the server's bookmarks show again, so changing
-    /// it again is the retry. A later change to the message shows until its own answer.
+    /// Shows the change at once, until its one write answers. Then it's written into `state`, so its
+    /// echo changes nothing, or after a failure the server's bookmarks show again, and changing it
+    /// again is the retry. A later change to the message shows until its own answer.
     public func setBookmarked(_ bookmarked: Bool, sequence: Int) async {
         let write = UUID()
         bookmarkChanges[sequence] = (bookmarked, write)
         syncBookmarks()
         let landed = (try? await api.bookmark(channelId: id, sequence: sequence, bookmarked: bookmarked)) != nil
-        let isLatest = bookmarkChanges[sequence]?.write == write
-        if isLatest { bookmarkChanges[sequence] = nil }
+        guard bookmarkChanges[sequence]?.write == write else { return }
+        bookmarkChanges[sequence] = nil
         // Writing `state` shows the bookmarks again through its slices.
-        if landed, state != nil { state?.setBookmarked(bookmarked, sequence: sequence) } else if isLatest { syncBookmarks() }
+        if landed, state != nil { state?.setBookmarked(bookmarked, sequence: sequence) } else { syncBookmarks() }
     }
 
     private func syncBookmarks() {

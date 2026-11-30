@@ -221,19 +221,17 @@ public final class ChannelCatalogStore {
         for store in detailStores.values { store.retryPromptly() }
     }
 
-    /// Shows `edit` at once, until its one `PATCH` answers. What it changed then shows as the server's
-    /// answer has it, or after a failure as the server's channel does, and editing again is the retry.
+    /// Shows `edit` at once, until its one `PATCH` answers. The server's answer then shows, or after a
+    /// failure the server's channel shows again, and editing again is the retry.
     public func edit(_ edit: EditChannelInput, for channelId: String) async {
         let change = Change(channelId: channelId, edit: edit)
         changes.append(change)
         defer { changes.removeAll { $0.id == change.id } }
-        guard let answer = try? await api.editChannel(id: channelId, changes: edit), var catalog = state,
+        guard var answer = try? await api.editChannel(id: channelId, changes: edit), var catalog = state,
               let current = catalog.channels.first(where: { $0.id == channelId }) else { return }
-        // An answer as far along as the list replaces its row, and an older one settles only what the
-        // edit changed, so newer activity and a request stay. A read only moves forward either way.
-        var channel = answer.latestSequence >= current.latestSequence ? answer : current.applying(edit, answer: answer)
-        channel.read(through: current.seenThrough)
-        catalog.apply(.channelUpserted(channel))
+        // A row from a later revision already carries the edit, so the answer changes nothing then.
+        answer.read(through: current.seenThrough)
+        catalog.apply(.channelUpserted(answer))
         state = catalog
     }
 

@@ -8,11 +8,11 @@ type Catalog = { channels: Entity[]; members: Entity[]; working: string[] };
 // The perf fixture's channels share members, so a member is one agent in one channel.
 const memberKey = (member: Entity) => JSON.stringify([member.channelId, member.id]);
 
-/** A channel as the catalog lists it, without the tasks only its snapshot carries, with its group or
- *  null, and with its pending request, which leaves out reactions. */
-export function catalogEntry(channel: Entity, request: object | null) {
+/** A channel as the catalog lists it, without the tasks only its snapshot carries, with the revision
+ *  that orders its rows, its group or null, and its pending request, which leaves out reactions. */
+export function catalogEntry({ channel, request, revision }: Record<string, any>) {
     const { tasks: _tasks, ...rest } = channel as Entity & { tasks?: unknown; group?: string | null };
-    const entry = { ...rest, group: rest.group ?? null };
+    const entry = { ...rest, revision, group: rest.group ?? null };
     if (!request) return { ...entry, request: null };
     const { reactions: _, ...listed } = request as { reactions?: unknown };
     return { ...entry, request: listed };

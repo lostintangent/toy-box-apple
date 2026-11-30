@@ -51,15 +51,13 @@ export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange"
         return { path: `/api/v1/channels/${encodeURIComponent(demo.snapshot().channel.id)}`, handler };
     });
     const catalog = createCatalogRoute(() => {
-        const { lead: { name, role, avatar }, channel, request, members, presence } = demo.snapshot();
+        const snapshot = demo.snapshot();
+        const { lead: { name, role, avatar }, members, presence } = snapshot;
         const deleted = demo.isDeleted();
-        const grouped = demos.filter(grouped => !grouped.isDeleted()).map(grouped => {
-            const { channel, request } = grouped.snapshot();
-            return catalogEntry(channel, request);
-        });
+        const grouped = demos.filter(grouped => !grouped.isDeleted()).map(grouped => catalogEntry(grouped.snapshot()));
         return {
             lead: { name, role, avatar },
-            channels: [...(deleted ? [] : [catalogEntry(channel, request)]), ...grouped],
+            channels: [...(deleted ? [] : [catalogEntry(snapshot)]), ...grouped],
             members: deleted ? [] : members,
             working: deleted ? [] : workingAgents(presence),
         };

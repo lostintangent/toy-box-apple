@@ -238,7 +238,7 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
         publish({ type: 'model', revision: ++snapshot.revision, model: body!.model, updatedAt: snapshot.channel.updatedAt });
       }
       for (const listener of changeListeners) listener();
-      return json(response, 200, catalogEntry({ ...snapshot.channel, group }, snapshot.request));
+      return json(response, 200, catalogEntry({ ...snapshot, channel: { ...snapshot.channel, group } }));
     }
     // Deleting the channel ends its streams with `deleted`, and from then on it's gone.
     if (request.method === 'DELETE' && pathname === channelPath) {

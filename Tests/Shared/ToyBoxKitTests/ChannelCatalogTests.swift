@@ -5,8 +5,10 @@ import Testing
 struct ChannelCatalogTests {
     let lead = ChannelLeadProfile(name: "Lead", role: "Coordinates.", avatar: .init(mark: "M4 12H20", color: "#123456"))
 
-    func channel(_ id: String, updatedAt: String, name: String? = nil) -> Channel {
-        Channel(id: id, name: name ?? id, model: .init(provider: "p", name: "m"), updatedAt: updatedAt)
+    func channel(_ id: String, updatedAt: String, name: String? = nil, revision: Int = 0) -> Channel {
+        var channel = Channel(id: id, name: name ?? id, model: .init(provider: "p", name: "m"), updatedAt: updatedAt)
+        channel.revision = revision
+        return channel
     }
 
     func event(_ json: String) throws -> ChannelCatalogEvent {
@@ -25,7 +27,7 @@ struct ChannelCatalogTests {
              "tasks":[],"latestSequence":0,"seenThrough":0,"completedSequence":null,"requestSequence":null,
              "updatedAt":"2026-10-01T00:00:00Z","revision":7,"request":null}}
             """)
-        #expect(upserted == .channelUpserted(channel("c", updatedAt: "2026-10-01T00:00:00Z", name: "C")))
+        #expect(upserted == .channelUpserted(channel("c", updatedAt: "2026-10-01T00:00:00Z", name: "C", revision: 7)))
         #expect(try event(#"{"type":"channel.deleted","channelId":"c"}"#) == .channelDeleted(channelId: "c"))
         #expect(try event(#"{"type":"channel.member.upserted","member":{"id":"m","channelId":"c","name":"M"}}"#)
                 == .memberUpserted(ChannelAgent(id: "m", name: "M", channelId: "c")))
@@ -44,7 +46,7 @@ struct ChannelCatalogTests {
             {"channels":[\(entry)],"members":[],"working":[],
              "lead":{"name":"Lead","role":"Coordinates.","avatar":{"mark":"M4 12H20","color":"#123456"}}}
             """.utf8))
-        var expected = channel("c", updatedAt: "2026-10-01T00:00:00Z", name: "C")
+        var expected = channel("c", updatedAt: "2026-10-01T00:00:00Z", name: "C", revision: 3)
         expected.latestSequence = 4
         expected.seenThrough = 2
         expected.requestSequence = 4
