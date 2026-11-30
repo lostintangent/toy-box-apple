@@ -23,21 +23,21 @@ public struct ChannelForm: Sendable {
     public var purposeViolation: String? { Channel.purposeError(nextPurpose) }
 
     /// An empty name or a missing lead model only disables saving, since the field's prompt and the
-    /// model section already say why.
+    /// model section already say why. An edit also needs a change.
     public var isSubmittable: Bool {
         guard !nextName.isEmpty, model != nil,
               nameViolation == nil, purposeViolation == nil else { return false }
-        guard let channel else { return true }
-        return nextName != channel.name || nextPurpose != (channel.purpose ?? "") || model != channel.model
+        return channel == nil || edit != nil
     }
 
-    /// Only what Edit Channel changed, or nil for a new channel.
+    /// Only what Edit Channel changed, or nil for a new channel or an unchanged one.
     public var edit: EditChannelInput? {
         guard let channel else { return nil }
-        return .init(
+        let edit = EditChannelInput(
             name: nextName == channel.name ? nil : nextName,
             purpose: nextPurpose == (channel.purpose ?? "") ? nil : nextPurpose.isEmpty ? .clear : .set(nextPurpose),
             model: model == channel.model ? nil : model)
+        return edit.name == nil && edit.purpose == nil && edit.model == nil ? nil : edit
     }
 
     /// Creates the channel.

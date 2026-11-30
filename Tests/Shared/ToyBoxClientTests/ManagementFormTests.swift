@@ -34,16 +34,15 @@ struct ManagementFormTests {
         #expect(body == .object(expected))
     }
 
-    @Test func anEditSendsOnlyWhatChangedAndClearsAnEmptiedPurpose() async throws {
+    @Test func anEditHoldsOnlyWhatChangedAndClearsAnEmptiedPurpose() throws {
         var form = ChannelForm(ChannelDetails(Channel(
             id: "test", name: "Discussion", purpose: "Keep", directory: "/srv/discussion",
             model: model, updatedAt: "2026-10-26T12:00:00Z")))
-        #expect(!form.isSubmittable)
+        #expect(form.edit == nil && !form.isSubmittable)
         form.purpose = "  "
         #expect(form.isSubmittable)
-        let edit = try #require(form.edit)
-        let body = try await sentBody { _ = try await $0.editChannel(id: "test", changes: edit) }
-        #expect(body == .object(["purpose": .null]))
+        let edit = try JSONEncoder().encode(try #require(form.edit))
+        #expect(try JSONDecoder().decode(JSONValue.self, from: edit) == .object(["purpose": .null]))
     }
 
     @Test func anAgentEditSendsOnlyItsChangedModel() async throws {
