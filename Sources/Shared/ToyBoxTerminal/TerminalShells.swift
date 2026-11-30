@@ -7,14 +7,11 @@ import ToyBoxKit
 /// This device's shell on each server, kept while the app runs. Closing the terminal or picking
 /// another server only leaves a shell, and its server keeps it for a while, so coming back
 /// resumes it. Typing `exit` ends a shell and closes its viewer, and the next open starts another.
-/// Reset ends it too, but swaps in a fresh one under the same viewer.
 /// Viewers observe it, so the Mac's window, which keeps its view while closed, reopens on the new one.
 @MainActor @Observable
 public final class TerminalShells {
     @ObservationIgnored private let defaults: UserDefaults
     private var shells: [String: TerminalSession] = [:]
-    /// Servers whose shell is resetting, whose viewers stay open while it ends.
-    private var resetting: Set<String> = []
 
     public init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -24,30 +21,21 @@ public final class TerminalShells {
     public func shell(on api: ChannelAPI) -> TerminalSession {
         let server = ChannelTarget.normalizedServer(api.baseURL)
         if let shell = shells[server] { return shell }
-        let shell = Self.session(on: api, clientID: Self.clientID(on: api, in: defaults))
+        // Every socket asks for the same client ID, which is what lets a reconnect resume the shell.
+        let clientID = Self.clientID(on: api, in: defaults)
+        let shell = TerminalSession { size in
+            api.terminalSocket(clientID: clientID, columns: size.columns, rows: size.rows)
+        }
         shells[server] = shell
         return shell
     }
 
-    /// Whether a shell ended on its own, like typing `exit`, which closes its viewer.
-    public func hasEnded(_ shell: TerminalSession) -> Bool {
-        shell.hasEnded && !resetting.contains { shells[$0] === shell }
-    }
-
-    public func canReset(on api: ChannelAPI) -> Bool {
-        !resetting.contains(ChannelTarget.normalizedServer(api.baseURL))
-    }
-
-    /// Ends this server's shell, then gives its viewer a fresh one under the same client ID, once
-    /// the old one is closed, so the server starts it empty rather than resuming the old shell.
+    /// Ends this server's shell and saves a new client ID, so its viewer opens a fresh shell at once
+    /// rather than waiting for the old one to end.
     public func reset(on api: ChannelAPI) async {
-        let server = ChannelTarget.normalizedServer(api.baseURL)
-        guard let shell = shells[server], resetting.insert(server).inserted else { return }
-        defer { resetting.remove(server) }
-        // A socket that's down ends only the session, so the fresh one resumes the server's shell.
-        try? await shell.close()
-        guard shells[server] === shell else { return }
-        shells[server] = Self.session(on: api, clientID: Self.clientID(on: api, in: defaults))
+        let old = shells.removeValue(forKey: ChannelTarget.normalizedServer(api.baseURL))
+        _ = Self.clientID(on: api, in: defaults, fresh: true)
+        try? await old?.close()
     }
 
     /// Lets go of a shell as its viewer closes. One that has ended is forgotten, so opening the
@@ -62,18 +50,11 @@ public final class TerminalShells {
         shells[ChannelTarget.normalizedServer(server) ?? server] = nil
     }
 
-    /// Every socket asks for the same client ID, which is what lets a reconnect resume the shell.
-    private static func session(on api: ChannelAPI, clientID: String) -> TerminalSession {
-        TerminalSession { size in
-            api.terminalSocket(clientID: clientID, columns: size.columns, rows: size.rows)
-        }
-    }
-
     /// The ID that names this device's shell on a server, made and saved the first time, so
     /// opening the terminal again resumes the same shell while the server keeps it.
-    static func clientID(on api: ChannelAPI, in defaults: UserDefaults) -> String {
+    static func clientID(on api: ChannelAPI, in defaults: UserDefaults, fresh: Bool = false) -> String {
         let key = "terminalClientID \(api.baseURL.absoluteString)"
-        if let id = defaults.string(forKey: key) { return id }
+        if !fresh, let id = defaults.string(forKey: key) { return id }
         let id = UUID().uuidString
         defaults.set(id, forKey: key)
         return id
