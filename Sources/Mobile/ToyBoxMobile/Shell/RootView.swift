@@ -258,14 +258,16 @@ struct RootView: View {
             overview.isCompactSheetPresented || (sizeClass == .compact && $0.isInspectorPresented) ? nil : $0
         }
         // Every server's channels in list order, by identifier, since channel IDs repeat across
-        // servers. Attention leaves the archived ones out.
-        let channels = model.catalogs.flatMap { catalog in
-            catalog.channels.listOrder(showingArchived: showsArchived).compactMap { catalog.target($0.id) }
-        }
-        let attention = Set(model.catalogs.flatMap { catalog in
+        // servers, with those needing attention, which leave out the archived ones.
+        var channels: [String] = [], attention: Set<String> = []
+        for catalog in model.catalogs {
             let listing = model.listing(for: catalog)
-            return catalog.channels.listOrder.filter { listing.attention($0) != nil }.compactMap { catalog.target($0.id)?.identifier }
-        })
+            for channel in catalog.channels.listOrder(showingArchived: showsArchived) {
+                guard let id = catalog.target(channel.id)?.identifier else { continue }
+                channels.append(id)
+                if channel.group != .archived, listing.attention(channel) != nil { attention.insert(id) }
+            }
+        }
         return WindowCommandActions(
             messageView: interaction?.messageView ?? .all,
             sidebarVisible: columnVisibility != .detailOnly,
@@ -289,12 +291,12 @@ struct RootView: View {
             setMessageView: conversation.map { interaction in { interaction.messageView = $0 } },
             refresh: { Task { await model.refreshCatalog() } },
             nextChannel: channels.isEmpty ? nil : { direction in
-                selectChannel(ChannelNavigation.adjacent(in: channels.map(\.identifier),
-                                                         from: model.selection?.identifier, direction: direction))
+                selectChannel(ChannelNavigation.adjacent(in: channels, from: model.selection?.identifier,
+                                                         direction: direction))
             },
             nextAttention: attention.isEmpty ? nil : {
-                selectChannel(ChannelNavigation.nextAttention(in: channels.map(\.identifier),
-                                                              from: model.selection?.identifier, attentionIDs: attention))
+                selectChannel(ChannelNavigation.nextAttention(in: channels, from: model.selection?.identifier,
+                                                              attentionIDs: attention))
             },
             focusComposer: conversation.map { interaction in { interaction.focusComposer() } },
             jumpToLatest: conversation.map { interaction in { interaction.jumpToLatest() } },

@@ -189,15 +189,16 @@ struct ShellTests {
             host.view.frame = window.bounds
             host.view.layoutIfNeeded()
             model.selectedChannelID = "first"
+            // The screen still names itself for Back and VoiceOver, which also sets it apart from the
+            // list, whose leading Edit button has a menu too.
             var channelScreen: UIViewController? {
-                navigationScreens(in: host).first { titleButton(in: $0.navigationItem) != nil }
+                navigationScreens(in: host).first { $0.navigationItem.title == "first" }
             }
             try await waitUntil("a title button in \(navigationScreens(in: host).map { barDescription($0.navigationItem) })",
-                                in: host.view) { channelScreen != nil }
+                                in: host.view) { channelScreen.flatMap { titleButton(in: $0.navigationItem) } != nil }
             let screen = try #require(channelScreen)
             let item = screen.navigationItem
             #expect(item.titleMenuProvider == nil, "The title is a button, so the system draws no chevron.")
-            #expect(item.title == "first", "The screen still names itself for Back and VoiceOver.")
             // SwiftUI defers the menu's items until it opens, so only its presence is read here.
             let title = try #require(titleButton(in: item))
             #expect(title.menu != nil, "\(barDescription(item))")

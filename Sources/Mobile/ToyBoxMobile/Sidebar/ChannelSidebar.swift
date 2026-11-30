@@ -216,12 +216,13 @@ struct ChannelSidebar: View {
             section(listed(in: catalog), rows: rows)
             if !archived.isEmpty {
                 let isOpen = isArchiveOpen(catalog)
-                ChannelSidebarArchivedRow(count: archived.count, isOpen: isOpen) {
+                SidebarArchivedRow(count: archived.count, isOpen: isOpen) {
                     let server = catalog.api.baseURL
                     withAnimation {
                         if openArchives.contains(server) { openArchives.remove(server) } else { openArchives.insert(server) }
                     }
                 }
+                .listRowInsets(.vertical, 0)
                 if isOpen { section(archived, rows: rows) }
             }
         }
@@ -537,43 +538,6 @@ private struct ChannelSidebarEditMenu: View {
     }
 }
 
-/// The Archived row that ends a server's channels while Show Archived Channels is on. Its chevron
-/// turns down while the archived channels show beneath it, and it never shows their attention.
-private struct ChannelSidebarArchivedRow: View {
-    let count: Int
-    let isOpen: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 12) {
-                // In the mark's slot.
-                Image(systemName: "archivebox").frame(width: 28).foregroundStyle(.secondary)
-                // Each part takes its own level, since a tertiary inside a secondary dims twice. The
-                // count sits as far from its name as the server header's does.
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Archived").foregroundStyle(.secondary)
-                    Text(count, format: .number).foregroundStyle(.tertiary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-            }
-            .font(.body)
-            .padding(.vertical, 10)
-            .frame(minHeight: 44)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .listRowInsets(.vertical, 0)
-        .accessibilityLabel("Archived")
-        .accessibilityValue("\(count) \(count == 1 ? "channel" : "channels")")
-        .accessibilityHint(isOpen ? "Hides the archived channels" : "Shows the archived channels")
-    }
-}
-
 /// A server's section header: its name, led by its dot only while it's
 /// failing, then its channel count once its catalog has loaded, which collapse and expand its
 /// channels. A collapsed one trails the waiting symbol while any of its channels waits. A failing
@@ -591,7 +555,7 @@ private struct ChannelSidebarServerHeader: View {
         let failure = catalog.phase.message
         let host = ChannelCatalogStore.name(of: catalog.api.baseURL.absoluteString)
         // Archived channels wait in the Archived row, so the count leaves them out.
-        let channels = catalog.state.map { _ in catalog.channels.listOrder.count }
+        let channels = catalog.state.map { _ in catalog.channels.count { $0.group != .archived } }
         let value = [channels.map { "\($0) \($0 == 1 ? "channel" : "channels")" },
                      catalog.name == host ? nil : host,
                      footer.accessibilityValue,
