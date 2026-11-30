@@ -114,7 +114,7 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
         collectionView.keyboardDismissMode = .interactive
         collectionView.alwaysBounceVertical = true
         collectionView.contentInsetAdjustmentBehavior = .never
-        collectionView.selfSizingInvalidation = .enabledIncludingConstraints
+        collectionView.selfSizingInvalidation = .disabled
         collectionView.topEdgeEffect.style = .soft
         collectionView.delegate = self
         // Rows sit above this, so only a tap below the last one, in a short conversation, reaches it.
@@ -152,7 +152,19 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     }
 
     private func content(_ id: String) -> TranscriptCellContent<Row>? {
-        list.map { TranscriptCellContent(id: id, row: $0.row(id), environment: environment) }
+        list.map {
+            TranscriptCellContent(id: id, row: $0.row(id), environment: environment) { [weak self] height in
+                self?.rowChangedHeight(height, id: id)
+            }
+        }
+    }
+
+    /// A shown row whose content changed height, like text that rewraps or an image that loads, takes its
+    /// new height in this pass.
+    private func rowChangedHeight(_ height: CGFloat, id: String) {
+        guard let index = layout.transcript.items.firstIndex(where: { $0.id == id }),
+              layout.transcript.items[index].isMeasured else { return }
+        layout.updateHeight(ceil(height), forItemAt: index)
     }
 
     func update(_ list: TranscriptList<Row>, environment: EnvironmentValues) {
@@ -300,14 +312,18 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     }
 }
 
-/// A row in the environment of the conversation around the list, which hosted rows don't inherit.
+/// A row in the environment of the conversation around the list, which hosted rows don't inherit, at its
+/// own height for the cell's width, which it reports as it changes.
 struct TranscriptCellContent<Row: View>: View {
     let id: String
     let row: Row
     let environment: EnvironmentValues
+    let changedHeight: (CGFloat) -> Void
 
     var body: some View {
         row.environment(\.self, environment).id(id)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height, action: changedHeight)
     }
 }
 
@@ -350,7 +366,8 @@ final class TranscriptCollectionView: UICollectionView {
 
 /// Hosts its row in a controller that ignores the safe area, since the list insets rows itself. A
 /// hosted row would otherwise pad itself by whatever bar it overlaps, and change height as it
-/// scrolls under one. Rows size at the list's width, so a row's first measure is its final height.
+/// scrolls under one. Rows size at the list's width, so a row's first measure is its final height, and
+/// a row whose content changes after it shows reports its new height.
 final class TranscriptCell<Content: View>: UICollectionViewCell {
     private var host: UIHostingController<Content>?
     private(set) var id: String?
@@ -365,7 +382,6 @@ final class TranscriptCell<Content: View>: UICollectionViewCell {
         }
         let host = UIHostingController(rootView: content)
         host.safeAreaRegions = []
-        host.sizingOptions = [.intrinsicContentSize]
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
         parent.addChild(host)
@@ -380,13 +396,17 @@ final class TranscriptCell<Content: View>: UICollectionViewCell {
         self.host = host
     }
 
+    /// The row's height at a width, asked of its content directly, since the cell's own fitting size can
+    /// be stale for a reused cell in a live layout pass.
+    func height(forWidth width: CGFloat) -> CGFloat {
+        guard let host else { return bounds.height }
+        return ceil(host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+    }
+
     override func preferredLayoutAttributesFitting(_ attributes: UICollectionViewLayoutAttributes)
         -> UICollectionViewLayoutAttributes {
         let fitted = attributes.copy() as! UICollectionViewLayoutAttributes
-        let size = contentView.systemLayoutSizeFitting(
-            CGSize(width: attributes.size.width, height: UIView.layoutFittingCompressedSize.height),
-            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
-        fitted.size = CGSize(width: attributes.size.width, height: ceil(size.height))
+        fitted.size.height = height(forWidth: attributes.size.width)
         return fitted
     }
 }
