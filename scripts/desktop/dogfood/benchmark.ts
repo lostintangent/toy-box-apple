@@ -82,6 +82,7 @@ if (import.meta.main) await main(async () => {
                         throw new Error(deletion.stderr.toString() || "Could not reset benchmark preferences.");
                     }
                     await command(["defaults", "write", identity, "summarizeNewMessages", "-bool", values.summaries ? "YES" : "NO"]);
+                    if (process.env.TOY_BOX_TRANSCRIPT_LIST) await command(["defaults", "write", identity, "TranscriptList", process.env.TOY_BOX_TRANSCRIPT_LIST]);
                     fixture = Bun.spawn([process.execPath, join(root, "scripts/demo-server/perf.ts")], {
                         env: { ...process.env, TOY_BOX_PERF_PORT: port },
                         stdout: Bun.file(join(logs, "fixture.log")), stderr: Bun.file(join(logs, "fixture.err")),
