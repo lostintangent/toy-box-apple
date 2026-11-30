@@ -26,6 +26,8 @@ struct TranscriptAttachments: View {
                 tile(attachments[offset], at: offset, images: images)
             }
         }
+        // A reused row starts its tiles and their scroll over, rather than keep the last message's.
+        .id(source.messageID)
     }
 
     @ViewBuilder

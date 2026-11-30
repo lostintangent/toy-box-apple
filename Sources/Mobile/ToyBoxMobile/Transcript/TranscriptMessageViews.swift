@@ -149,7 +149,7 @@ struct TranscriptUserMessage: View {
             VStack(alignment: .trailing, spacing: 4) {
                 header.accessibilityHidden(true)
                 if !message.text.isEmpty {
-                    TranscriptBody(text: message.text, agents: channel.agents, baseURL: channel.api.baseURL,
+                    TranscriptBody(text: message.text, messageID: message.id, agents: channel.agents, baseURL: channel.api.baseURL,
                                    surface: surface, findHighlight: findHighlight)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
@@ -230,7 +230,7 @@ struct TranscriptAgentMessage: View {
                             // Show More is the bubble's footer, so it replaces the bottom padding. Its 44pt
                             // target reaches below the bubble rather than up into the body's links.
                             TranscriptCollapsibleBody(isExpanded: isExpanded, endPadding: 10) {
-                                TranscriptBody(text: entry.body, agents: channel.agents, baseURL: channel.api.baseURL,
+                                TranscriptBody(text: entry.body, messageID: entry.message.id, agents: channel.agents, baseURL: channel.api.baseURL,
                                                surface: surface, findHighlight: findHighlight)
                             } toggle: {
                                 Button { setExpanded(!isExpanded) } label: {
@@ -246,7 +246,7 @@ struct TranscriptAgentMessage: View {
                             }
                             .padding(.top, 10)
                         } else {
-                            TranscriptBody(text: entry.body, agents: channel.agents, baseURL: channel.api.baseURL,
+                            TranscriptBody(text: entry.body, messageID: entry.message.id, agents: channel.agents, baseURL: channel.api.baseURL,
                                                surface: surface, findHighlight: findHighlight)
                                 .padding(.vertical, 10)
                         }
@@ -261,6 +261,8 @@ struct TranscriptAgentMessage: View {
                             .controlSize(.small)
                             .font(.footnote)
                             .padding(.bottom, 12)
+                            // A choice made holds for its own request, not the next one its row shows.
+                            .id(entry.message.sequence)
                         }
                     }
                         .padding(.horizontal, 12)
@@ -415,6 +417,7 @@ private struct TranscriptSelectTextSheet: View {
 /// Text is selected in the Select Text sheet, so rows stay plain `Text`.
 struct TranscriptBody: View {
     let text: String
+    var messageID: AnyHashable?
     var agents: [ChannelAgent] = []
     var baseURL: URL?
     var surface = TranscriptSurface.canvas
@@ -426,7 +429,7 @@ struct TranscriptBody: View {
     var body: some View {
         let ink = TranscriptMentionInk(surface: surface, isDark: colorScheme == .dark,
                                        isContrastIncreased: contrast == .increased)
-        TranscriptMarkdown(content: text, agents: agents, baseURL: baseURL, selectable: false,
+        TranscriptMarkdown(content: text, messageID: messageID, agents: agents, baseURL: baseURL, selectable: false,
                            findHighlight: findHighlight, lineSpacing: 0, textScale: bodySize / 14,
                            copyCode: { UIPasteboard.general.string = $0 }, mentionInk: ink.color)
             .foregroundStyle(.primary)

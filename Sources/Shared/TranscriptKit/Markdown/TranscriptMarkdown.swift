@@ -4,6 +4,9 @@ import SwiftUI
 /// names someone and in what ink, what Find marks, and where a `file:` link leads.
 public struct TranscriptMarkdown: View {
     public let content: String
+    /// The message this draws. A view reused for another message starts its code and tables scrolled
+    /// to their start.
+    public var messageID: AnyHashable?
     public var baseURL: URL?
     /// Each selectable `Text` mounts its own platform text view, which is most of what a long
     /// message costs to scroll into view, so transcript rows turn this on when the pointer first
@@ -22,12 +25,13 @@ public struct TranscriptMarkdown: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.transcriptMarkdownFileLinks) private var fileLinks
     /// `mention` takes a lowercased handle and returns its ink, or nil when it names no one.
-    public init(content: String, baseURL: URL? = nil,
+    public init(content: String, messageID: AnyHashable? = nil, baseURL: URL? = nil,
                 selectable: Bool = true, highlight: Highlight? = nil,
                 bodySize: CGFloat = 14, codeSize: CGFloat = 12, lineSpacing: CGFloat = 3,
                 textScale: CGFloat = 1, preservesLineBreaks: Bool = true, secondaryInk: Color = .secondary,
                 copyCode: @escaping (String) -> Void, mention: @escaping (String) -> Color? = { _ in nil }) {
         self.content = content
+        self.messageID = messageID
         self.baseURL = baseURL
         self.selectable = selectable
         self.highlight = highlight
@@ -134,6 +138,7 @@ public struct TranscriptMarkdown: View {
                         codeContent
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .id(messageID)
                 }
             }
             .padding(10)
@@ -142,6 +147,7 @@ public struct TranscriptMarkdown: View {
             ScrollView(.horizontal) {
                 table(rows, block: block.id, highlights: highlights)
             }
+            .id(messageID)
             // Preserve the viewport's flexibility without stretching the measured rows.
             .frame(maxHeight: .infinity, alignment: .topLeading)
         case .rule:

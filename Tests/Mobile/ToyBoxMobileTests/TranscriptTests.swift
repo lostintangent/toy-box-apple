@@ -407,8 +407,8 @@ struct TranscriptTests {
     @Test func aSnapshotResizeAndAShorterBottomInsetKeepTheEndInView() async throws {
         let link = TranscriptListLink()
         let rows = (0..<40).map { Transcript<String>.Item(id: "\($0)", estimatedHeight: 80) }
-        func list(bottom: CGFloat) -> TranscriptList<ListedRow> {
-            TranscriptList(rows: rows.map { ListedRow(id: $0.id, text: message($0.id)) }, item: \.item, viewID: "rows",
+        func list(bottom: CGFloat) -> TranscriptList<ListedRow, RowKind> {
+            TranscriptList(rows: rows.map { ListedRow(id: $0.id, text: message($0.id)) }, kind: { _ in RowKind.row }, item: \.item, viewID: "rows",
                            insets: EdgeInsets(top: 0, leading: 16, bottom: bottom, trailing: 16),
                            isFinding: false, link: link)
         }
@@ -468,7 +468,7 @@ struct TranscriptTests {
         let rows = (0..<30).map { Transcript<String>.Item(id: "\($0)", estimatedHeight: 60) }
         let content = ChangingRows()
         let host = UIHostingController(rootView: TranscriptList(
-            rows: rows.map { ChangingRow(id: $0.id, content: content) }, item: { .init(id: $0.id, estimatedHeight: 60) },
+            rows: rows.map { ChangingRow(id: $0.id, content: content) }, kind: { _ in RowKind.row }, item: { .init(id: $0.id, estimatedHeight: 60) },
             viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
             isFinding: false, link: link))
         host.safeAreaRegions = []
@@ -545,7 +545,7 @@ struct TranscriptTests {
         let link = TranscriptListLink()
         let drawn = DrawnEnvironments()
         let host = UIHostingController(rootView: TranscriptList(
-            rows: (0..<30).map { EnvironmentRow(id: "\($0)", drawn: drawn) }, item: { .init(id: $0.id, estimatedHeight: 60) },
+            rows: (0..<30).map { EnvironmentRow(id: "\($0)", drawn: drawn) }, kind: { _ in RowKind.row }, item: { .init(id: $0.id, estimatedHeight: 60) },
             viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
             isFinding: false, link: link))
         host.safeAreaRegions = []
@@ -686,15 +686,131 @@ struct TranscriptTests {
         try await list.settles("grow", 27, at: 220)
     }
 
+    /// A cell shows rows of one kind, so a reused cell updates the views its last row built (t1517).
+    @Test func aCellShowsRowsOfOneKind() async throws {
+        let list = try SizedList { Int($0.id)!.isMultiple(of: 2) ? .row : .other }
+        defer { list.window.isHidden = true }
+        try await list.settles("open", 29, at: 60)
+        var shown: [ObjectIdentifier: Set<String>] = [:]
+        for row in (0...28).reversed() {
+            list.link.scrollTo("\(row)", padding: 0)
+            try await list.settles("scroll to \(row)", row, at: 60, atEnd: false)
+            for case let cell as TranscriptCell<TranscriptCellContent<SizedRow>> in list.collectionView.subviews {
+                if let id = cell.id { shown[ObjectIdentifier(cell), default: []].insert(id) }
+            }
+        }
+        #expect(shown.values.contains { $0.count > 1 }, "cells are reused")
+        #expect(shown.values.allSatisfy { Set($0.map { Int($0)!.isMultiple(of: 2) }).count == 1 })
+    }
+
+    /// A shown row whose kind changes, like a divider taking its catch-up card, takes a cell of its new
+    /// kind, since UIKit can't reconfigure a cell registered for another kind (t1517).
+    @Test func aRowThatChangesKindTakesACellOfItsKind() async throws {
+        let link = TranscriptListLink()
+        let drawn = DrawnRows()
+        func list(marked: String?) -> TranscriptList<ListedRow, RowKind> {
+            TranscriptList(rows: (0..<30).map { ListedRow(id: "\($0)", text: Text("Message \($0)"), isMarked: "\($0)" == marked,
+                                                           drawn: drawn) },
+                           kind: { $0.isMarked ? .other : .row }, item: \.item, viewID: "rows",
+                           insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16), isFinding: false, link: link)
+        }
+        let host = UIHostingController(rootView: list(marked: nil))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        link.open(at: nil, pinned: false)
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        func cell() -> UICollectionViewCell? { collectionView.cellForItem(at: IndexPath(item: 28, section: 0)) }
+        try await waitUntil("the end shows", in: host.view) { drawn.ids.contains("29") && cell() != nil }
+
+        for marked in ["28", nil] {
+            let before = try #require(cell())
+            host.rootView = list(marked: marked)
+            try await waitUntil("row 28 takes a cell of its kind as \(marked == nil ? "a row" : "another kind")",
+                                in: host.view) {
+                cell().map { $0 !== before && $0.reuseIdentifier != before.reuseIdentifier } ?? false
+            }
+        }
+    }
+
+    /// A message sent while the server is slow keeps its cell when its echo arrives, so the bubble
+    /// never swaps out as it lands (t1517).
+    @Test func aSlowSendsEchoLandsInItsSendingCell() async throws {
+        let suite = "transcript-echo-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let transport = MockTransport { _, _ in throw URLError(.unsupportedURL) }
+        let model = AppModel(arguments: ["--server", transport.address()], environment: [:], defaults: defaults,
+                             session: fixtureSession())
+        model.setScenePhase(.active)
+        defer { model.setScenePhase(.background) }
+        let store = ChannelStore(id: "echo", api: try transport.api())
+        // Without a catalog the outbox never posts, so the message stays Sending until its echo.
+        let outbox = ChannelOutbox(folder: FileManager.default.temporaryDirectory.appending(path: "tbm-echo-\(UUID())"))
+        defer { try? FileManager.default.removeItem(at: outbox.folder) }
+        store.outbox = outbox
+        _ = try store.apply(.snapshot(ChannelState(
+            revision: 1,
+            channel: Channel(id: "echo", name: "echo", model: .init(provider: "test", name: "test"),
+                             latestSequence: 20, seenThrough: 20, updatedAt: "2026-10-25T12:00:00Z"),
+            lead: .lead(id: "lead", profile: .init(name: "Lead", role: "Coordinator",
+                                                  avatar: .init(mark: "M4 12H20", color: "#123456"))),
+            members: [], messages: (1...20).map { message($0, .user) })))
+        model.showsSelection = true
+        model.selection = store.target
+        let host = UIHostingController(rootView: SwitchingChannelScreen(shown: ShownChannel(store))
+            .environment(model)
+            .environment(model.following)
+            .environment(ManagementPresenter())
+            .environment(Overview())
+            .environment(\.scenePhase, .active))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        var collectionView: TranscriptCollectionView?
+        try await waitUntil("the conversation shows", in: host.view) {
+            collectionView = views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first
+            return collectionView.map { !$0.indexPathsForVisibleItems.isEmpty } ?? false
+        }
+        let list = try #require(collectionView)
+        let rows = list.numberOfItems(inSection: 0)
+        func lastCell() -> UICollectionViewCell? {
+            let count = list.numberOfItems(inSection: 0)
+            return count > rows ? list.cellForItem(at: IndexPath(item: count - 1, section: 0)) : nil
+        }
+
+        let id = await outbox.send("Hello", to: "echo", on: store.api.baseURL)
+        var sending: UICollectionViewCell?
+        try await waitUntil("the message shows as Sending", in: host.view) {
+            sending = lastCell()
+            return sending != nil
+        }
+        _ = try store.apply(.change(.message(ChannelMessage(
+            id: id.uuidString, sequence: 21, timestamp: Date().ISO8601Format(), sender: .user,
+            content: .text("Hello"))), revision: 2))
+        // The list takes the echo in its next update, so it waits a few frames past it.
+        var frames = 0
+        try await waitUntil("the echo lands in the Sending row's cell", in: host.view) {
+            if store.sending.isEmpty { frames += 1 }
+            return frames > 3 && lastCell() === sending
+        }
+    }
+
     /// A row whose value changes, like a reaction on one message, redraws in its cell with nothing
     /// else on the list changing, while the rows around it keep what they drew (t1503).
     @Test func aRowWhoseValueChangesRedrawsInItsCell() async throws {
         let link = TranscriptListLink()
         let drawn = DrawnRows()
-        func list(marked: String?) -> TranscriptList<ListedRow> {
+        func list(marked: String?) -> TranscriptList<ListedRow, RowKind> {
             TranscriptList(rows: (0..<30).map { ListedRow(id: "\($0)", text: Text("Message \($0)"), isMarked: "\($0)" == marked,
                                                            drawn: drawn) },
-                           item: \.item, viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+                           kind: { _ in RowKind.row }, item: \.item, viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
                            isFinding: false, link: link)
         }
         let host = UIHostingController(rootView: list(marked: nil))
@@ -965,21 +1081,26 @@ private struct SizedRow: View, @MainActor Equatable {
     }
 }
 
+/// The kinds of rows a test list reuses cells for.
+private enum RowKind: CaseIterable {
+    case row, other
+}
+
 /// Thirty `SizedRow`s, estimated at 60 points, in a hosted list that opens at the end.
 @MainActor
 private struct SizedList {
     let link = TranscriptListLink()
     let content = ChangingRows()
     let drawn = DrawnEnvironments()
-    let host: UIHostingController<TranscriptList<SizedRow>>
+    let host: UIHostingController<TranscriptList<SizedRow, RowKind>>
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
     let collectionView: TranscriptCollectionView
 
-    init() throws {
+    init(kind: @escaping (SizedRow) -> RowKind = { _ in .row }) throws {
         let (content, drawn) = (content, drawn)
         host = UIHostingController(rootView: TranscriptList(
             rows: (0..<30).map { SizedRow(id: "\($0)", content: content, drawn: drawn) },
-            item: { .init(id: $0.id, estimatedHeight: 60) },
+            kind: kind, item: { .init(id: $0.id, estimatedHeight: 60) },
             viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
             isFinding: false, link: link))
         host.safeAreaRegions = []
