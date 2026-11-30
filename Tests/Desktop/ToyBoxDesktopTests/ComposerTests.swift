@@ -518,7 +518,6 @@ struct ComposerTests {
         try await waitUntil("Forward Delete removes the highlighted bookmark", in: host) { store.bookmarks == [1] }
         try press("\r", code: 36)
         #expect(revealed.withLock { $0 } == [3, 3, 1, 1])
-        #expect(store.bookmarkFailure == nil)
     }
 
     @Test(arguments: [NSScroller.Style.legacy, .overlay])

@@ -103,7 +103,6 @@ struct ConversationView: View {
             .ignoresSafeArea()
             .opacity(landsOnReveal ? 0 : 1)
         }
-        .transcriptBookmarkAlert(store)
         // The conversation owns the generation, so a card that leaves the list never cancels it.
         .task(id: catchUp?.generation) { await catchUp?.run() }
         // A bar rather than an overlay, so the end of the conversation settles clear of them, a
