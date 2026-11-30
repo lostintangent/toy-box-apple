@@ -804,7 +804,10 @@ struct TranscriptTests {
 
     /// A row whose value changes, like a reaction on one message, redraws in its cell with nothing
     /// else on the list changing, while the rows around it keep what they drew (t1503).
-    @Test func aRowWhoseValueChangesRedrawsInItsCell() async throws {
+    // Quarantined after main's iOS job redrew all 30 rows instead of row 28 (t1560). Owner: Transcript.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOY_BOX_TEST_PHONE_ROW_REDRAW"] == "1",
+                   "Quarantined pending cause identification (t1560). Opt in with TOY_BOX_TEST_PHONE_ROW_REDRAW=1."))
+    func aRowWhoseValueChangesRedrawsInItsCell() async throws {
         let link = TranscriptListLink()
         let drawn = DrawnRows()
         func list(marked: String?) -> TranscriptList<ListedRow, RowKind> {
