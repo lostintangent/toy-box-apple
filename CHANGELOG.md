@@ -4,6 +4,7 @@
 
 ### Bugs/Polish
 
+- Opening a channel with your Duo unfolded now shows the conversation straight away, instead of sometimes staying blank.
 - Scrolling back through a long conversation is now smooth, with no stutter as older messages load, and Show More or a change of Message View keeps you on what you were reading instead of sliding the conversation away.
 
 ## Mac 0.1.59
