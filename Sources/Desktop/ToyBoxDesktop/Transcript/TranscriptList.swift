@@ -61,6 +61,9 @@ struct TranscriptList<Row: View>: NSViewRepresentable {
     /// The toolbar's and composer's insets, which the rows scroll under.
     let insets: EdgeInsets
     let link: TranscriptListLink
+    /// Measurement t1512: the pool a row's cell is reused from, so a reused host keeps a view graph of
+    /// the same shape.
+    let kind: (String) -> Int
     @ViewBuilder let row: (String) -> Row
 
     func makeCoordinator() -> TranscriptListController<Row> { TranscriptListController(link: link) }
@@ -94,10 +97,13 @@ final class TranscriptListController<Row: View>: NSObject {
         collectionView.backgroundColors = [.clear]
         collectionView.isSelectable = false
         collectionView.setAccessibilityIdentifier("conversation-transcript")
-        collectionView.register(TranscriptListItem<TranscriptCellContent<Row>>.self,
-                                forItemWithIdentifier: TranscriptListItem<TranscriptCellContent<Row>>.identifier)
+        for kind in 0..<TranscriptListSpike.kinds {
+            collectionView.register(TranscriptListItem<TranscriptCellContent<Row>>.self,
+                                    forItemWithIdentifier: TranscriptListItem<TranscriptCellContent<Row>>.identifier(kind))
+        }
         dataSource = .init(collectionView: collectionView) { [weak self] collectionView, indexPath, id in
-            let item = collectionView.makeItem(withIdentifier: TranscriptListItem<TranscriptCellContent<Row>>.identifier,
+            let kind = TranscriptListSpike.reusesByKind ? self?.list?.kind(id) ?? 0 : 0
+            let item = collectionView.makeItem(withIdentifier: TranscriptListItem<TranscriptCellContent<Row>>.identifier(kind),
                                                for: indexPath)
             if let self, let item = item as? TranscriptListItem<TranscriptCellContent<Row>>,
                let content = self.content(id) {
@@ -135,6 +141,7 @@ final class TranscriptListController<Row: View>: NSObject {
             guard let self else { return }
             let clip = scrollView.contentView.bounds.origin.y
             let target = layout.targetContentOffset.y
+            guard TranscriptListSpike.logs else { link.report(); return }
             if abs(clip - target) >= 0.5 {
                 TranscriptListItemCost.log("after layout clip \(clip) target \(target) intent \(String(describing: layout.transcript.intent)) content \(layout.transcript.contentSize.height) live \(isLiveScrolling) frame \(scrollView.convert(scrollView.bounds, to: nil)) insets \(scrollView.contentInsets.top),\(scrollView.contentInsets.bottom) doc \(collectionView.frame.height)")
             }
@@ -170,7 +177,7 @@ final class TranscriptListController<Row: View>: NSObject {
         let insets = NSEdgeInsets(top: list.insets.top + Self.topPadding, left: 0, bottom: list.insets.bottom, right: 0)
         let insetsChanged = !NSEdgeInsetsEqual(scrollView.contentInsets, insets)
         if insetsChanged {
-            TranscriptListItemCost.log("insets \(list.insets) frame \(scrollView.convert(scrollView.bounds, to: nil)) window \(scrollView.window?.contentLayoutRect ?? .zero)")
+            if TranscriptListSpike.logs { TranscriptListItemCost.log("insets \(list.insets) frame \(scrollView.convert(scrollView.bounds, to: nil)) window \(scrollView.window?.contentLayoutRect ?? .zero)") }
             scrollView.contentInsets = insets
             scrollView.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         }
@@ -190,8 +197,8 @@ final class TranscriptListController<Row: View>: NSObject {
     private func apply(_ rows: [Transcript<String>.Item], usingReloadData: Bool) {
         let start = DispatchTime.now().uptimeNanoseconds
         defer {
-            TranscriptListItemCost.note(String(format: "apply %d rows %.1f ms", rows.count,
-                                               Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6))
+            if TranscriptListSpike.logs { TranscriptListItemCost.note(String(format: "apply %d rows %.1f ms", rows.count,
+                                               Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)) }
         }
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
@@ -241,7 +248,7 @@ final class TranscriptListController<Row: View>: NSObject {
         guard !collectionView.isWriting, !collectionView.isLayingOut, !isClamped,
               layout.transcript.intent == nil || isLiveScrolling,
               abs(scrollView.contentView.bounds.origin.y - layout.targetContentOffset.y) >= 0.5 else { return }
-        TranscriptListItemCost.log("reader clip \(scrollView.contentView.bounds.origin.y) target \(layout.targetContentOffset.y) inLayout \(collectionView.isLayingOut) live \(isLiveScrolling) doc \(collectionView.frame.height) intent \(String(describing: layout.transcript.intent)) place \(layout.transcript.place)")
+        if TranscriptListSpike.logs { TranscriptListItemCost.log("reader clip \(scrollView.contentView.bounds.origin.y) target \(layout.targetContentOffset.y) inLayout \(collectionView.isLayingOut) live \(isLiveScrolling) doc \(collectionView.frame.height) intent \(String(describing: layout.transcript.intent)) place \(layout.transcript.place)") }
         readerScrolled(isScrolling: isLiveScrolling)
     }
 
@@ -263,9 +270,20 @@ struct TranscriptCellContent<Row: View>: View {
     let resize: (String, CGFloat) -> Void
 
     var body: some View {
-        row.environment(\.self, environment).id(id)
+        identified
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { resize(id, $0.height) }
+    }
+}
+
+extension TranscriptCellContent {
+    /// Measurement t1512: without `.id`, a reused host diffs the new message into the graph it has.
+    @ViewBuilder private var identified: some View {
+        if TranscriptListSpike.reusesByKind {
+            row.environment(\.self, environment)
+        } else {
+            row.environment(\.self, environment).id(id)
+        }
     }
 }
 
@@ -284,6 +302,11 @@ final class TranscriptCollectionView: NSCollectionView {
         let start = DispatchTime.now().uptimeNanoseconds
         let resolved = willLayout?() ?? false
         if resolved { write?() }
+        guard TranscriptListSpike.logs else {
+            super.layout()
+            didLayout?()
+            return
+        }
         let superStart = DispatchTime.now().uptimeNanoseconds
         super.layout()
         let superEnd = DispatchTime.now().uptimeNanoseconds
@@ -307,7 +330,7 @@ final class TranscriptCollectionView: NSCollectionView {
 
 /// Hosts its row, sized at the list's width, so a row's first measure is its final height.
 final class TranscriptListItem<Content: View>: NSCollectionViewItem {
-    static var identifier: NSUserInterfaceItemIdentifier { .init("transcript-row") }
+    static func identifier(_ kind: Int) -> NSUserInterfaceItemIdentifier { .init("transcript-row-\(kind)") }
     private var host: NSHostingController<Content>?
     private(set) var id: String?
     private(set) var version = 0
@@ -339,6 +362,12 @@ final class TranscriptListItem<Content: View>: NSCollectionViewItem {
             let measured = layout.transcript.items[index].isMeasured
             TranscriptListItemCost.classify(measured: measured, visible: attributes.frame.intersects(collectionView.visibleRect))
             if measured { return attributes }
+        }
+        guard TranscriptListSpike.logs else {
+            let preferred = attributes.copy() as! NSCollectionViewLayoutAttributes
+            preferred.size.height = ceil(host.sizeThatFits(in: CGSize(width: attributes.size.width,
+                                                                       height: .greatestFiniteMagnitude)).height)
+            return preferred
         }
         let start = DispatchTime.now().uptimeNanoseconds
         let height = host.sizeThatFits(in: CGSize(width: attributes.size.width, height: .greatestFiniteMagnitude)).height
@@ -407,6 +436,11 @@ enum TranscriptListSpike {
     static let pagesAtTop = UserDefaults.standard.string(forKey: "TranscriptList")?.hasPrefix("collection-top") == true
     static let skipsReshow = UserDefaults.standard.string(forKey: "TranscriptList")?.hasSuffix("-noreshow") == true
     static let preparesVisibleOnly = UserDefaults.standard.string(forKey: "TranscriptList")?.hasSuffix("-visible") == true
+    /// Measurement t1512: `-kind` in the default reuses each row's cell from its kind's pool, without
+    /// `.id`, and `-log` turns the spike's timing logs back on.
+    static let reusesByKind = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-kind") == true
+    static let logs = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-log") == true
+    static let kinds = 4
 }
 
 #if TOY_BOX_BENCHMARK
