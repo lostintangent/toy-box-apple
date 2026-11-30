@@ -298,7 +298,6 @@ struct ConversationView: View {
             list.scrollTo(item.id, padding: TranscriptReveal.margin)
             // A reveal that opened the conversation shows its rows once they're in place.
             landsOnReveal = false
-            landUnlessRevealed()
         })
     }
 }

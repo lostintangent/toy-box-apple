@@ -10,8 +10,6 @@ public struct Transcript<ID: Hashable>: Equatable {
 
     public struct Item: Equatable {
         public let id: ID
-        /// Ignored once the item measures.
-        public let estimatedHeight: CGFloat
         /// False for items a reader can't be on, like a loading item, an empty state or a divider. A
         /// target may still name any item.
         public let holdsPlace: Bool
@@ -22,9 +20,9 @@ public struct Transcript<ID: Hashable>: Equatable {
         /// False until the item measures, and again after Show More, `invalidateHeights()` or a new width.
         public var isMeasured: Bool { measurement == .measured }
 
+        /// `estimatedHeight` is the item's height until it measures.
         public init(id: ID, estimatedHeight: CGFloat, holdsPlace: Bool = true) {
             self.id = id
-            self.estimatedHeight = estimatedHeight
             self.holdsPlace = holdsPlace
             frame = CGRect(x: 0, y: 0, width: 0, height: estimatedHeight)
         }
@@ -167,7 +165,7 @@ public struct Transcript<ID: Hashable>: Equatable {
         var place = place
         let incoming = Set(items.map(\.id))
         if let id = place.id, !incoming.contains(id) {
-            place = survivor(of: id, in: incoming, at: y).map { survivor in
+            place = survivor(of: id, in: incoming).map { survivor in
                 if case .paused = place { .paused(survivor.id, offset: y - survivor.minY) }
                 else { .item(survivor.id, offset: y - survivor.minY) }
             } ?? .end
@@ -340,7 +338,7 @@ public struct Transcript<ID: Hashable>: Equatable {
     }
 
     /// The nearest item that stays, after the one that's leaving, else before it.
-    private func survivor(of id: ID, in incoming: Set<ID>, at y: CGFloat) -> (id: ID, minY: CGFloat)? {
+    private func survivor(of id: ID, in incoming: Set<ID>) -> (id: ID, minY: CGFloat)? {
         guard let index = indexes[id] else { return nil }
         let stays = { (item: Item) in item.holdsPlace && incoming.contains(item.id) }
         let item = items[(index + 1)...].first(where: stays) ?? items[..<index].last(where: stays)

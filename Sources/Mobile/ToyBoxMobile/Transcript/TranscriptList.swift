@@ -1,6 +1,6 @@
 import Observation
 import SwiftUI
-import ToyBoxClient
+import ToyBoxKit
 import TranscriptKit
 import UIKit
 
@@ -97,12 +97,12 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
     private var layout: TranscriptLayout<String> { link.layout }
     private lazy var collectionView = TranscriptCollectionView(frame: .zero, collectionViewLayout: layout)
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
-    private var list: TranscriptList<Row, Kind>?
+    private var viewID: AnyHashable?
+    private var kind: ((Row) -> Kind)?
     private var rows: [String: Row] = [:]
     private var environment = EnvironmentValues()
     private var drawing: RowEnvironment?
     private var isScrollingToTop = false
-    private var trace: TranscriptListTrace?
 
     init(link: TranscriptListLink) {
         self.link = link
@@ -115,7 +115,7 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        layout.transcript.bottomPadding = TranscriptPlacement.endClearance
+        layout.transcript.bottomPadding = TranscriptSpacing.end
         collectionView.backgroundColor = .clear
         collectionView.accessibilityIdentifier = "conversation-transcript"
         collectionView.keyboardDismissMode = .interactive
@@ -136,7 +136,7 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
             })
         })
         dataSource = .init(collectionView: collectionView) { [weak self] collectionView, indexPath, id in
-            let kind = self?.rows[id].flatMap { row in self?.list?.kind(row) } ?? Kind.allCases.first!
+            let kind = self?.rows[id].flatMap { row in self?.kind?(row) } ?? Kind.allCases.first!
             return collectionView.dequeueConfiguredReusableCell(using: registrations[kind]!, for: indexPath, item: id)
         }
         // A cold open resolves against the rows and size this pass lays out, before `prepare()` runs.
@@ -149,16 +149,6 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
         collectionView.didLayout = { [weak self] in self?.link.report() }
         collectionView.didAccessibilityScroll = { [weak self] in self?.readerScrolled(isScrolling: false) }
         setContentScrollView(collectionView, for: .all)
-        if TranscriptListTrace.isOn {
-            trace = TranscriptListTrace(collectionView: collectionView, layout: layout)
-            TranscriptListTrace.log("open")
-            trace?.start()
-        }
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        trace?.stop()
     }
 
     private func content(_ id: String) -> TranscriptCellContent<Row>? {
@@ -177,8 +167,9 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
     }
 
     func update(_ list: TranscriptList<Row, Kind>, environment: EnvironmentValues) {
-        let previous = self.list
-        self.list = list
+        let previousViewID = viewID
+        viewID = list.viewID
+        kind = list.kind
         let items = list.rows.map(list.item)
         let rows = Dictionary(zip(items.map(\.id), list.rows), uniquingKeysWith: { first, _ in first })
         let drawing = RowEnvironment(environment)
@@ -202,17 +193,15 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
         layout.transcript.followsOnAppend = !list.isFinding
         let rowsChanged = items.map(\.id) != layout.transcript.items.map(\.id)
         if rowsChanged {
-            apply(items, changing: changes, usingReloadData: previous.map { $0.viewID != list.viewID } ?? false)
+            apply(items, changing: changes, usingReloadData: previousViewID.map { $0 != list.viewID } ?? false)
         } else if !changed.isEmpty {
             var snapshot = dataSource.snapshot()
             changes.apply(to: &snapshot)
-            TranscriptListTrace.log("reconfigure \(changed.count)")
             dataSource.apply(snapshot, animatingDifferences: false)
         }
         let insets = UIEdgeInsets(top: list.insets.top + Self.topPadding, left: 0, bottom: list.insets.bottom, right: 0)
         let insetsChanged = collectionView.contentInset != insets
         if insetsChanged {
-            TranscriptListTrace.log("insets \(insets.top) \(insets.bottom)")
             collectionView.contentInset = insets
             collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(top: list.insets.top, left: 0,
                                                                          bottom: list.insets.bottom, right: 0)
@@ -288,7 +277,6 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
         snapshot.appendSections([0])
         snapshot.appendItems(rows.map(\.id))
         if !usingReloadData { changes.apply(to: &snapshot) }
-        TranscriptListTrace.log("apply n \(rows.count) changed \(changes.all.count)\(usingReloadData ? " reload" : "")")
         layout.willApply(rows, usingReloadData: usingReloadData)
         if usingReloadData {
             // A different view is a new list, so the old offset goes with it. Left past the new
@@ -317,7 +305,6 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        defer { link.report() }
         // Only the reader moves the place. Anything else UIKit does to the offset, like clamping it to
         // a new inset or to the App Switcher's snapshot size, leaves the place for the layout to keep.
         let pixel = 1 / max(collectionView.traitCollection.displayScale, 1)
@@ -353,7 +340,6 @@ final class TranscriptListController<Row: View & Equatable, Kind: Hashable & Cas
     }
 
     func detachRows() {
-        trace?.stop()
         for child in children {
             child.willMove(toParent: nil)
             child.view.removeFromSuperview()
@@ -410,7 +396,6 @@ final class TranscriptCollectionView: UICollectionView {
 
     /// The list's own scroll, which also stops a coasting flick, unlike `contentOffset =`.
     func write(_ offset: CGPoint) {
-        TranscriptListTrace.log("write \(offset.y) from \(contentOffset.y)")
         isWriting = true
         setContentOffset(offset, animated: false)
         isWriting = false
@@ -464,93 +449,5 @@ final class TranscriptCell<Content: View>: UICollectionViewCell {
             layout?.itemFitsItsHeight(at: attributes.indexPath.item)
         }
         return fitted
-    }
-}
-
-/// A trace of every frame the transcript draws while a drive runs, for comparing opens and
-/// scrolling with main. It writes nothing otherwise.
-@MainActor
-final class TranscriptListTrace {
-    static let isOn = ProcessInfo.processInfo.environment["TOY_BOX_AUTOMATION_SCRIPT"] != nil
-
-    private static let handle: FileHandle? = {
-        guard isOn else { return nil }
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("scroll-trace.log")
-        if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
-        let handle = try? FileHandle(forWritingTo: url)
-        _ = try? handle?.seekToEnd()
-        return handle
-    }()
-
-    static func log(_ line: @autoclosure () -> String) {
-        guard let handle else { return }
-        handle.write(Data("\(Date().timeIntervalSince1970) \(line())\n".utf8))
-    }
-
-    private weak var collectionView: UICollectionView?
-    private weak var layout: TranscriptLayout<String>?
-    private var link: CADisplayLink?
-    private var last = ""
-    private var lastTarget: CFTimeInterval = 0
-    private let opened = CACurrentMediaTime()
-    private var observer: CFRunLoopObserver?
-
-    init(collectionView: UICollectionView, layout: TranscriptLayout<String>) {
-        self.collectionView = collectionView
-        self.layout = layout
-    }
-
-    func start() {
-        if observer == nil {
-            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue,
-                                                              true, 2_000_001) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.sample(commit: true) }
-            }
-            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-            self.observer = observer
-        }
-        guard link == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(frame(_:)))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-    }
-
-    func stop() {
-        link?.invalidate()
-        link = nil
-        if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
-        observer = nil
-    }
-
-    @objc private func frame(_ link: CADisplayLink) {
-        if lastTarget > 0, link.timestamp - lastTarget > (link.targetTimestamp - link.timestamp) * 0.5 {
-            Self.log("hitch \(Int((link.timestamp - lastTarget) * 1000))")
-        }
-        lastTarget = link.targetTimestamp
-        sample(commit: false)
-    }
-
-    private func sample(commit: Bool) {
-        guard let collectionView, let layout else { return }
-        let transcript = layout.transcript
-        let ids = transcript.items.map(\.id)
-        let holds = transcript.items.map(\.holdsPlace)
-        let rows = holds.filter(\.self).count
-        let shown = collectionView.indexPathsForVisibleItems.filter {
-            ids.indices.contains($0.item) && holds[$0.item]
-        }.sorted()
-        func top(_ index: IndexPath) -> Int {
-            Int(((collectionView.layoutAttributesForItem(at: index)?.frame.minY ?? 0) - collectionView.contentOffset.y).rounded())
-        }
-        let anchor = shown.first.map { "\(ids[$0.item]) \(top($0))" } ?? "none"
-        let rowsShown = shown.map { "\(ids[$0.item].split(separator: "-").last ?? ""):\(top($0))" }.joined(separator: ",")
-        let blank = rows > 0 && shown.isEmpty
-        let inset = collectionView.contentInset
-        let end = transcript.contentSize.height - (collectionView.bounds.height - inset.top - inset.bottom) - inset.top
-        let state = "frame y \(collectionView.contentOffset.y) end \(end) h \(transcript.contentSize.height) vh \(collectionView.bounds.height) top \(inset.top) bottom \(inset.bottom) n \(rows) visible \(shown.count) pinned \(transcript.place == .end) row \(anchor) rows \(rowsShown)"
-        if state != last || (!commit && (blank || CACurrentMediaTime() - opened < 3)) {
-            Self.log((blank ? state + " blank" : state) + (commit ? " commit" : ""))
-        }
-        last = state
     }
 }
