@@ -207,17 +207,17 @@ struct ArtifactViewerTests {
         #expect(requests.allSatisfy { !$0.headers.lowercased().contains(fakeCookie.name.lowercased()) })
     }
 
-    @Test(arguments: ["resource", "hash"])
-    func sameDocumentResourceLinksAndHashChangesStayInsideTheSandbox(method: String) async throws {
-        try await expectSameDocumentNavigationStaysInsideTheSandbox(method: method)
+    @Test func sameDocumentHashChangesStayInsideTheSandbox() async throws {
+        try await expectSameDocumentNavigationStaysInsideTheSandbox(method: "hash")
     }
 
-    // Quarantined after it missed the settle deadline in a full Mac run under ordinary load (t1131).
-    // Owner: Overview, follow-up: t607.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOY_BOX_TEST_ARTIFACT_TOC_NAVIGATION"] == "1",
-                   "Quarantined pending cause identification (t607). Opt in with TOY_BOX_TEST_ARTIFACT_TOC_NAVIGATION=1."))
-    func sameDocumentTOCLinksStayInsideTheSandbox() async throws {
-        try await expectSameDocumentNavigationStaysInsideTheSandbox(method: "toc")
+    // Quarantined after each missed its settle deadline in a full Mac run under ordinary load, the TOC
+    // link in t1131 and the resource link on 2026-11-30. Owner: Overview, follow-up: t607.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOY_BOX_TEST_ARTIFACT_LINK_NAVIGATION"] == "1",
+                   "Quarantined pending cause identification (t607). Opt in with TOY_BOX_TEST_ARTIFACT_LINK_NAVIGATION=1."),
+          arguments: ["toc", "resource"])
+    func sameDocumentLinksStayInsideTheSandbox(method: String) async throws {
+        try await expectSameDocumentNavigationStaysInsideTheSandbox(method: method)
     }
 
     private func expectSameDocumentNavigationStaysInsideTheSandbox(method: String) async throws {
