@@ -5,6 +5,8 @@ import SwiftUI
 import ToyBoxUI
 
 struct ConversationTranscript: View {
+    private static let endID = "transcript-end"
+
     let store: ChannelStore
     @Environment(ChannelInteraction.self) var interaction
     @Environment(\.scenePhase) private var scenePhase
@@ -388,7 +390,7 @@ struct ConversationTranscript: View {
                     .padding(.top, TranscriptSpacing.above(divider))
                     .id("attempt-\(message.id)")
             }
-            Color.clear.frame(height: TranscriptPlacement.endClearance).id(TranscriptScroll.endID)
+            Color.clear.frame(height: TranscriptSpacing.end).id(Self.endID)
         }
         .scrollTargetLayout()
         .coordinateSpace(name: "transcript-content")
@@ -511,7 +513,7 @@ struct ConversationTranscript: View {
     /// Before landing, clears an anchor a user scroll left, which would pull the viewport back toward it.
     func scrollToLatest(using proxy: ScrollViewProxy, animation: Animation? = nil) {
         scrollPosition = nil
-        withAnimation(animation) { proxy.scrollTo(TranscriptScroll.endID, anchor: .bottom) }
+        withAnimation(animation) { proxy.scrollTo(Self.endID, anchor: .bottom) }
     }
 
     /// Hides the rows of a transcript opening on its first unread message until the first layout

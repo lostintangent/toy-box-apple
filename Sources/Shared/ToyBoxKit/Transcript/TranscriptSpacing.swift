@@ -10,6 +10,10 @@ public enum TranscriptSpacing {
     public static let stackedSystem: CGFloat = 4
     /// Above a divider's line and below it, before the row it introduces.
     public static let divider: CGFloat = 16
+    /// Below the last row.
+    public static let end: CGFloat = 16
+    /// Both apps follow arrivals within this distance of the end.
+    public static let following: CGFloat = 48
 
     /// The gap above a row that may open with a divider.
     public static func above(_ divider: TranscriptDivider?) -> CGFloat {
