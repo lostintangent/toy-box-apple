@@ -6,6 +6,10 @@
 
 - When a shell gets stuck or cluttered, you can now reset the terminal from its title menu and start over with a fresh shell, right in the same window.
 
+### Bugs/Polish
+
+- The Screen and Terminal buttons at the bottom of the sidebar look right again, as one glass group.
+
 ## iPhone 0.1.59
 
 ### Features
