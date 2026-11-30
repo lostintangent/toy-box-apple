@@ -5,6 +5,7 @@
 ### Bugs/Polish
 
 - Leaving Toy Box and coming back now keeps you at the latest message, instead of the conversation jumping up a little, so you can pick up right where you were.
+- Scrolling back through a long conversation now keeps loading older messages all the way to the beginning, instead of sometimes stopping after the first page.
 
 ## iPhone 0.1.57
 

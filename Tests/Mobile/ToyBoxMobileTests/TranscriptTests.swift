@@ -432,6 +432,89 @@ struct TranscriptTests {
         try await atEnd("shorter bottom inset")
     }
 
+    /// Scrolling back keeps loading older pages all the way to the first message, whether the list
+    /// asks for one while a page is still loading or after it lands (t1519).
+    @Test func scrollingBackKeepsLoadingOlderPagesToTheFirstMessage() async throws {
+        let suite = "transcript-paging-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let messages = (1...200).map { message($0, .user) }
+        // Each page answers and then stays open until the test lets it finish.
+        let transport = MockTransport { request, _ in
+            guard let url = request.url else { throw URLError(.unsupportedURL) }
+            if request.httpMethod == "POST", url.lastPathComponent == "read" {
+                return try .json(["seenThrough": 200])
+            }
+            guard request.httpMethod == "GET", url.lastPathComponent == "messages",
+                  let before = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                    .first(where: { $0.name == "before" })?.value.flatMap(Int.init) else { throw URLError(.unsupportedURL) }
+            let page = ChannelHistoryPage(revision: 1, messages: Array(messages[max(0, before - 21)..<(before - 1)]))
+            return MockResponse(body: try JSONEncoder().encode(page), keepOpen: true)
+        }
+        let model = AppModel(arguments: ["--server", transport.address()], environment: [:], defaults: defaults,
+                             session: fixtureSession())
+        model.setScenePhase(.active)
+        defer { model.setScenePhase(.background) }
+        let store = ChannelStore(id: "paging", api: try transport.api())
+        _ = try store.apply(.snapshot(ChannelState(
+            revision: 1,
+            channel: Channel(id: "paging", name: "paging", model: .init(provider: "test", name: "test"),
+                             latestSequence: 200, seenThrough: 200, updatedAt: "2026-10-25T12:00:00Z"),
+            lead: .lead(id: "lead", profile: .init(name: "Lead", role: "Coordinator",
+                                                  avatar: .init(mark: "M4 12H20", color: "#123456"))),
+            members: [], messages: Array(messages[179...]))))
+        model.showsSelection = true
+        model.selection = store.target
+        let host = UIHostingController(rootView: SwitchingChannelScreen(shown: ShownChannel(store))
+            .environment(model)
+            .environment(model.following)
+            .environment(ManagementPresenter())
+            .environment(Overview())
+            .environment(\.scenePhase, .active))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let path = "/api/v1/channels/paging/messages"
+        var collectionView: TranscriptCollectionView?
+        try await waitUntil("the conversation shows", in: host.view) {
+            collectionView = views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first
+            return collectionView.map { !$0.indexPathsForVisibleItems.isEmpty } ?? false
+        }
+        let list = try #require(collectionView)
+        func asked() -> Int { transport.requests.filter { $0.url?.path == path }.count }
+
+        // The reader moves the list the way a tap on the status bar does.
+        func read(at y: CGFloat) {
+            _ = list.delegate?.scrollViewShouldScrollToTop?(list)
+            list.contentOffset.y = y - list.adjustedContentInset.top
+            list.delegate?.scrollViewDidScrollToTop?(list)
+        }
+        func settles(_ step: String) async throws {
+            var frames = 0
+            try await waitUntil(step, in: host.view) { frames += 1; return frames > 3 }
+        }
+
+        // The reader reaches the top and a page is asked for, then moves away and back while it loads.
+        read(at: 0)
+        try await waitUntil("a first page is asked for at \(list.contentOffset.y)", in: host.view) {
+            asked() == 1 && store.isLoadingOlder
+        }
+        read(at: list.bounds.height * 2.5)
+        try await settles("the reader is away from the top")
+        read(at: 0)
+        try await settles("the reader is back at the top")
+
+        // Then each page lands with the reader still at the top.
+        try await waitUntil("pages back to the first message, oldest \(store.messages.first?.sequence ?? 0) after \(asked()) pages at \(list.contentOffset.y)",
+                            in: host.view) {
+            transport.finishPendingResponses(path: path)
+            if !store.isLoadingOlder { read(at: 0) }
+            return store.messages.first?.sequence == 1
+        }
+    }
+
     /// Unfolded, the split view keeps one channel screen and swaps its store. Message numbers count
     /// per channel, so a quieter channel opened after reading a busy one still marks itself read.
     @Test func switchingToAChannelWithLowerSequencesStillMarksItRead() async throws {
