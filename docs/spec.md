@@ -1212,14 +1212,10 @@ Do not reorder it for presence or attention. Refresh preserves scroll and select
 **Pinned and archived.** A channel's `group` files it within its server, and changes nothing else,
 so an archived channel keeps running, notifying and showing its request. Every menu that offers
 Edit Channel… adds Pin Channel or Unpin Channel and Archive Channel or Unarchive Channel before it.
-They work like a bookmark, not a management write. `ChannelCatalogStore.setGroup` moves the row
-at once and makes one attempt, a `PATCH` setting `group` to `"pinned"`, `"archived"` or `null`.
-The catalog reads through the pending group, so a refresh or the stream can't move the row back
-before the server answers. The answer or the catalog's echo confirms it, and a failure moves the
-row back and shows one generic alert, like "Couldn't Pin Channel", with OK. Choosing again is
-the retry, which is safe because the `PATCH` sets a value. A channel's changes go out in order,
-so a quick Pin then Unpin can't land out of order. They're offered and disabled wherever Edit
-Channel… is.
+The row moves at once: `ChannelCatalogStore.setGroup` shows the choice until its one `PATCH`
+setting `group` to `"pinned"`, `"archived"` or `null` answers, then shows the server's. A change
+that doesn't land just shows the server's group again, with no alert, and choosing again is the
+retry. They're offered and disabled wherever Edit Channel… is.
 
 Rows follow the Mail and Messages list pattern: who or what on the left, when on the right, and
 detail beneath. Each row is at least 52 high (scaled with text size), with 8 horizontal and 8
