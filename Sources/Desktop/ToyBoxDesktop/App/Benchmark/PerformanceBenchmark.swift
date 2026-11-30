@@ -59,7 +59,7 @@ import QuartzCore
 @MainActor
 final class PerformanceBenchmark {
     enum Scenario: String, CaseIterable, Sendable {
-        case messages, paging, scroll, place, resize, key
+        case messages, paging, scroll, place, resize, key, history
         case switching = "switch"
     }
 
@@ -132,6 +132,7 @@ final class PerformanceBenchmark {
             case .place: await placing()
             case .resize: await resizing()
             case .key: await keyWindow()
+            case .history: await scrollingBackThroughHistory()
             }
             exit(EXIT_SUCCESS)
         }
@@ -365,6 +366,52 @@ final class PerformanceBenchmark {
         await measureScrolling(in: store)
         await measureScrollingUnderPointer(in: store)
         await measureResize()
+    }
+
+    /// A first wheel scroll up from the latest message through every older page to
+    /// the top, then back down, as a person scrolling back through a channel does.
+    private func scrollingBackThroughHistory() async {
+        await load(channelID)
+        guard let store = store(channelID), let meter, let window else { return }
+        try? await Task.sleep(for: .seconds(1))
+        _ = await settled()
+        header()
+        guard let scroll = transcriptScrollView() else { fail("there's no transcript scroll view") }
+        for up in [true, false] {
+            try? await Task.sleep(for: .milliseconds(300))
+            _ = await settled()
+            let loaded = store.messages.count
+            var pages: [(at: CFTimeInterval, count: Int)] = []
+            var start: CFTimeInterval?
+            let gesture = WheelGesture(window: window, over: scroll, geometry: nil,
+                                       speed: up ? Self.scrollSpeed : -Self.scrollSpeed, distance: 200_000) { [weak self] in
+                guard let self else { return true }
+                let now = CACurrentMediaTime()
+                if start == nil { start = now }
+                if store.messages.count != (pages.last?.count ?? loaded) {
+                    pages.append((now - (start ?? now), store.messages.count))
+                }
+                return up ? !store.hasOlderMessages && self.offsetFromTop(scroll) < 1 : self.gapToEnd(scroll) < 1
+            }
+            meter.reset()
+            let cpuStart = Self.mainThreadCPU()
+            let frames = await gesture.run()
+            let cpuMilliseconds = (Self.mainThreadCPU() - cpuStart) * 1000
+            requireDelivery(frames.delivery)
+            let rows = store.messages.count
+            let hitches = Double(frames.dropped) * frames.duration * 1000 / max(frames.seconds, 0.001)
+            info("Scrolling \(up ? "up" : "down") \(Int(gesture.scrolled)) pt, \(loaded) to \(rows) loaded",
+                 "\(frames.dropped) of \(frames.count) frames dropped, \(frames.over50) frames over 50 ms, "
+                 + "\(format(frames.longest * 1000)) longest frame, "
+                 + String(format: "%.1f ms/s hitch time, %.1f s, %.0f ms main-thread CPU, %.2f CPU ms a row",
+                          hitches, frames.seconds, cpuMilliseconds, cpuMilliseconds / Double(max(rows, 1))))
+            info("Frames over 34 ms \(up ? "up" : "down")", frames.longFrames
+                .map { String(format: "%.0f ms at %.2f s", $0.ms, $0.at) }.joined(separator: ", "))
+            if up {
+                info("Pages up", pages.map { String(format: "%d loaded at %.2f s", $0.count, $0.at) }
+                    .joined(separator: ", "))
+            }
+        }
     }
 
     private func placing() async {
@@ -1293,6 +1340,8 @@ private final class WheelGesture: NSObject {
         var longest: CFTimeInterval = 0
         var seconds: CFTimeInterval = 0
         var duration: CFTimeInterval = 1.0 / 60
+        var over50 = 0
+        var longFrames: [(at: CFTimeInterval, ms: Double)] = []
         var drift = BenchmarkScrollDrift()
         var delivery = BenchmarkScrollDelivery()
     }
@@ -1387,6 +1436,8 @@ private final class WheelGesture: NSObject {
             frames.count += spanned
             frames.dropped += spanned - 1
             frames.longest = max(frames.longest, elapsed)
+            if elapsed > 0.05 { frames.over50 += 1 }
+            if elapsed > 0.034 { frames.longFrames.append((now - (first ?? now), elapsed * 1000)) }
             frames.seconds = now - (first ?? now)
         } else {
             first = now
