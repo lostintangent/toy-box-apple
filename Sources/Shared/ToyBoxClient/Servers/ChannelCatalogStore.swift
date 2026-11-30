@@ -43,7 +43,24 @@ public final class ChannelCatalogStore {
     /// The list this server is in, which each answer reaches, so a new name or peers show.
     @ObservationIgnored weak var servers: ChannelServers?
     public private(set) var state: ChannelCatalog?
-    public var channels: [Channel] { state?.channels ?? [] }
+    /// The server's channels with the changes it hasn't answered yet made on top, oldest first.
+    public var channels: [Channel] {
+        guard var channels = state?.channels else { return [] }
+        for change in changes {
+            switch change.kind {
+            case .edit(let edit):
+                if let index = channels.firstIndex(where: { $0.id == change.channelId }) {
+                    channels[index] = channels[index].applying(edit)
+                }
+            case .delete:
+                channels.removeAll { $0.id == change.channelId }
+            }
+        }
+        return channels
+    }
+    /// Changes the server hasn't answered yet, oldest first. `channels` shows them over `state`, so a
+    /// catalog or change from the stream can't undo one before its answer.
+    private var changes: [Change] = []
     public var members: [ChannelAgent] { state?.members ?? [] }
     /// The server's release, and checking for a newer one and restarting onto it.
     public let update: ServerUpdate
@@ -195,6 +212,30 @@ public final class ChannelCatalogStore {
         outbox?.catalogChanged(self, recovered: recovered)
         guard recovered else { return }
         for store in detailStores.values { store.retryPromptly() }
+    }
+
+    /// Shows `edit` at once, until its one `PATCH` answers. The server's answer then shows, or after
+    /// a failure the server's channel shows again, and editing again is the retry.
+    public func edit(_ edit: EditChannelInput, for channelId: String) async {
+        let change = Change(channelId: channelId, kind: .edit(edit))
+        changes.append(change)
+        defer { changes.removeAll { $0.id == change.id } }
+        guard let answer = try? await api.editChannel(id: channelId, changes: edit),
+              var catalog = state, let current = catalog.channels.first(where: { $0.id == channelId }) else { return }
+        var channel = answer
+        channel.read(through: current.seenThrough)
+        catalog.apply(.channelUpserted(channel))
+        state = catalog
+    }
+
+    /// Removes the channel at once, until its one `DELETE` answers. It then stays gone, or after a
+    /// failure shows again, and deleting again is the retry.
+    public func delete(_ channelId: String) async {
+        let change = Change(channelId: channelId, kind: .delete)
+        changes.append(change)
+        defer { changes.removeAll { $0.id == change.id } }
+        guard (try? await api.deleteChannel(id: channelId)) != nil else { return }
+        state?.apply(.channelDeleted(channelId: channelId))
     }
 
     /// Tells the server's row whether the app is reconnecting: the stream is open but not live, and
@@ -364,5 +405,19 @@ public final class ChannelCatalogStore {
                 outbox?.wake(self)
             }
         }
+    }
+}
+
+extension ChannelCatalogStore {
+    /// A change to a channel that the server hasn't answered yet.
+    private struct Change {
+        enum Kind {
+            case edit(EditChannelInput)
+            case delete
+        }
+
+        let id = UUID()
+        let channelId: String
+        let kind: Kind
     }
 }

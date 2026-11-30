@@ -56,18 +56,41 @@ public enum FieldChange<Value: Encodable & Sendable>: Encodable, Sendable {
         case .clear: try container.encodeNil()
         }
     }
+
+    /// The field's value after the change.
+    var value: Value? {
+        switch self {
+        case .set(let value): value
+        case .clear: nil
+        }
+    }
 }
 
 public struct EditChannelInput: Encodable, Sendable {
     public var name: String?
     public var purpose: FieldChange<String>?
     public var model: ModelConfiguration?
+    /// Files the channel within its server, or clears its group.
+    public var group: FieldChange<Channel.Group>?
 
     public init(name: String? = nil, purpose: FieldChange<String>? = nil,
-                model: ModelConfiguration? = nil) {
+                model: ModelConfiguration? = nil, group: FieldChange<Channel.Group>? = nil) {
         self.name = name
         self.purpose = purpose
         self.model = model
+        self.group = group
+    }
+}
+
+extension Channel {
+    /// The channel as `edit` leaves it.
+    func applying(_ edit: EditChannelInput) -> Channel {
+        var channel = self
+        if let name = edit.name { channel.name = name }
+        if let purpose = edit.purpose { channel.purpose = purpose.value }
+        if let model = edit.model { channel.model = model }
+        if let group = edit.group { channel.group = group.value }
+        return channel
     }
 }
 

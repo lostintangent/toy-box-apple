@@ -46,6 +46,16 @@ struct ChannelTests {
         #expect(try channel("").avatar == nil)
     }
 
+    @Test(arguments: [(#","group":"pinned""#, Channel.Group?.some(.pinned)), (#","group":"archived""#, .archived),
+                      (#","group":null"#, nil), ("", nil)])
+    func aGroupDecodesAsPinnedOrArchivedAndIsAbsentFromAnOlderServer(json: String, group: Channel.Group?) throws {
+        let channel = try JSONDecoder().decode(Channel.self, from: Data("""
+        {"id":"c","name":"C","model":{"provider":"p","name":"m"},"latestSequence":4,"seenThrough":4,
+         "completedSequence":null,"requestSequence":null,"updatedAt":"2026-10-01T00:00:00Z"\(json)}
+        """.utf8))
+        #expect(channel.group == group)
+    }
+
     @Test func anAvatarChangeSetsTheChannelsAvatarAsARenameSetsItsName() throws {
         let url = try #require(Bundle.module.url(forResource: "channel-snapshot", withExtension: "json",
                                                 subdirectory: "Fixtures"))

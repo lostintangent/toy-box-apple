@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Snapshot as FixtureSnapshot } from './types.ts';
+import { catalogEntry } from './catalog-stream.ts';
 
 /** The exported public Channel snapshot; this fixture server treats it as plain JSON. */
 type Snapshot = Record<string, any>;
@@ -187,6 +188,22 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       clients.add(response);
       response.on('close', () => clients.delete(response));
       return;
+    }
+    // Only `group` changes here, answered with the catalog's entry as the server does. It moves
+    // neither `updatedAt` nor the revision, so only the catalog hears it.
+    if (request.method === 'PATCH' && pathname === channelPath) {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk);
+      let body: unknown;
+      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = undefined; }
+      const group = (body as { group?: unknown } | undefined)?.group;
+      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'group'
+          || ![null, 'pinned', 'archived'].includes(group as string | null)) {
+        return json(response, 400, { error: 'This fixture only changes a channel\'s group.' });
+      }
+      snapshot.channel.group = group;
+      for (const listener of changeListeners) listener();
+      return json(response, 200, catalogEntry(snapshot.channel, snapshot.request));
     }
     if (request.method === 'POST' && [ `${channelPath}/messages`, `${channelPath}/read` ].includes(pathname)) {
       let length = 0;
@@ -379,6 +396,8 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
     async close() {
       clearInterval(heartbeat);
       for (const client of [...clients, ...[...watchers.values()].flatMap((set) => [...set])]) client.end();
+      // A channel served through another demo's port never listens itself.
+      if (!server.listening) return;
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     },
   };

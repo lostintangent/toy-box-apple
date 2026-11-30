@@ -18,7 +18,7 @@ export type Snapshot = Omit<typeof fixture, "lead" | "members" | "messages" | "r
     presence: Record<string, Status>;
     bookmarks: number[];
     channel: Omit<typeof fixture.channel, "requestSequence" | "completedSequence"> & {
-        requestSequence: number | null; completedSequence: number | null;
+        requestSequence: number | null; completedSequence: number | null; group?: "pinned" | "archived" | null;
         avatar?: { mark: string; color: string } | { image: string };
     };
 };
