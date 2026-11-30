@@ -9,6 +9,7 @@
 ### Bugs/Polish
 
 - The Screen and Terminal buttons at the bottom of the sidebar look right again, as one glass group.
+- The terminal's text now matches the size of code in your conversations, and grows and shrinks with View > Text Size like the rest of the app.
 
 ## iPhone 0.1.59
 
