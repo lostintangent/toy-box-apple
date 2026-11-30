@@ -21,6 +21,7 @@ struct ChannelDetailView: View {
     @Environment(ImageViewer.self) private var viewer
     @Environment(ArtifactOpener.self) private var artifacts
     @Environment(\.openSettings) private var openSettings
+    @AppStorage(ShowArchivedChannels.key) private var showsArchived = false
     @SceneStorage("inspectorVisible") private var inspectorVisible = true
     @SceneStorage("messageView") private var messageView = "all"
 
@@ -189,8 +190,11 @@ struct ChannelDetailView: View {
             management.present(.newChannel(server: store.api.baseURL.absoluteString))
         }
         Divider()
-        Button("Edit Channel…", systemImage: "pencil") {
-            if let selected { management.present(.editChannel(selected)) }
+        Group {
+            ChannelGroupMenuItems(store.id, in: catalog)
+            Button("Edit Channel…", systemImage: "pencil") {
+                if let selected { management.present(.editChannel(selected)) }
+            }
         }
         .disabled(!store.phase.isConnected)
         Button("Open in Toy Box", systemImage: "arrow.up.forward.app") {
@@ -205,7 +209,7 @@ struct ChannelDetailView: View {
 
     private func channelItems(in catalog: ChannelCatalogStore) -> some View {
         let listing = model.listing(for: catalog)
-        return ForEach(catalog.channels) { channel in
+        return ForEach(catalog.channels.listOrder(showingArchived: showsArchived)) { channel in
             Text(listing.channel(channel).name)
                 .badge(Self.badge(listing.attention(channel)))
                 .tag(catalog.target(channel.id))

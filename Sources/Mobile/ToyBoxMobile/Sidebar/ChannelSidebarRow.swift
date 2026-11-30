@@ -162,7 +162,7 @@ struct ChannelSidebarRow: View {
     }
 
     private var accessibilityDetails: String {
-        var parts = [question ?? channel.directory ?? channel.purpose ?? ""]
+        var parts = [channel.group == .pinned ? "Pinned" : "", question ?? channel.directory ?? channel.purpose ?? ""]
         if let attention { parts.append(attention.accessibilityLabel) }
         if !working.isEmpty { parts.append(working.map(\.name).formatted(.list(type: .and)) + " working") }
         parts.append("Team: " + agents.map(\.name).formatted(.list(type: .and)))
@@ -174,8 +174,9 @@ struct ChannelSidebarRow: View {
 }
 
 extension ChannelSidebarRow {
-    /// The row's last activity time, then the chevron when the split view is collapsed. The talk
-    /// card's time takes the time's place, and a Needs You card's heading ends in the same column.
+    /// A pinned channel's pin, then the row's last activity time, then the chevron when the split
+    /// view is collapsed. The talk card's time takes the time's place, and a Needs You card's
+    /// heading ends in the same column.
     struct Activity: View {
         let channel: Channel
         let now: Date
@@ -185,6 +186,12 @@ extension ChannelSidebarRow {
 
         var body: some View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if channel.group == .pinned {
+                    Image(systemName: "pin.fill")
+                        .font(.caption2)
+                        .foregroundStyle(ChannelInk.secondary(for: prominence))
+                        .accessibilityHidden(true)
+                }
                 ZStack {
                     if let date = try? Date(channel.updatedAt, strategy: .iso8601) {
                         Text(ChannelActivityTime.label(for: date, now: now))

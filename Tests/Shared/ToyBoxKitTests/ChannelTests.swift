@@ -46,6 +46,19 @@ struct ChannelTests {
         #expect(try channel("").avatar == nil)
     }
 
+    @Test func pinnedChannelsLeadTheListAndArchivedOnesWaitApart() {
+        let groups: [Channel.Group?] = [nil, .archived, .pinned, nil, .pinned]
+        let channels = groups.enumerated().map { index, group in
+            var channel = Channel(id: "\(index)", name: "\(index)", model: .init(provider: "p", name: "m"),
+                                  updatedAt: "2026-10-01T00:00:00Z")
+            channel.group = group
+            return channel
+        }
+        #expect(channels.listOrder.map(\.id) == ["2", "4", "0", "3"])
+        #expect(channels.archived.map(\.id) == ["1"])
+        #expect(channels.listOrder(showingArchived: true).map(\.id) == ["2", "4", "0", "3", "1"])
+    }
+
     @Test func anAvatarChangeSetsTheChannelsAvatarAsARenameSetsItsName() throws {
         let url = try #require(Bundle.module.url(forResource: "channel-snapshot", withExtension: "json",
                                                 subdirectory: "Fixtures"))

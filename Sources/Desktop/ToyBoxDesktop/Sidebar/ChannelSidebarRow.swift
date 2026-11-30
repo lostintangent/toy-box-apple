@@ -147,7 +147,12 @@ private struct ChannelSidebarRowContent: View {
                         .font(.system(size: 13 * scale, weight: .semibold))
                         .lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 0)
-                    time
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        if channel.group == .pinned {
+                            Image(systemName: "pin.fill").font(.system(size: 9 * scale)).foregroundStyle(.secondary)
+                        }
+                        time
+                    }
                 }
                 secondLine.talkLine(row.talk)
             }
@@ -262,7 +267,7 @@ private struct ChannelSidebarRowContent: View {
     }
 
     private var help: String {
-        var parts: [String] = []
+        var parts: [String] = channel.group == .pinned ? ["Pinned"] : []
         if let updatedAt { parts.append(ChannelActivityTime.accessibilityLabel(for: updatedAt, now: now)) }
         if let directory = channel.directory, !directory.isEmpty {
             let name = Channel.folderName(of: directory)

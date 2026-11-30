@@ -1,6 +1,7 @@
 import ToyBoxClient
 import ToyBoxKit
 import SwiftUI
+import ToyBoxUI
 
 @MainActor
 struct WindowCommandActions {
@@ -91,6 +92,7 @@ struct ChannelCommands: Commands {
                 Label("Your Messages", systemImage: "person").tag(TranscriptFilter.yours).keyboardShortcut("2")
             }
             .disabled(actions?.setMessageView == nil)
+            ShowArchivedChannels()
             Button("Refresh") { actions?.refresh() }
                 .keyboardShortcut("r")
                 .disabled(actions == nil)
