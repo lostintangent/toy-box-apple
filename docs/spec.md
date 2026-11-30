@@ -2035,11 +2035,11 @@ row rather than from the start. Give each row only the values it renders and com
 message, status or reaction re-renders only the rows it changed. Only a message that can collapse
 measures its own height, so a new message lays out once rather than again when its height arrives.
 A row's cost is its SwiftUI views, not parsing its text, so each row draws with as few views as it
-needs. `TranscriptKit` owns Markdown, parsing a message once and drawing it, and Toy Box passes in
-what's its own: mentions, file links and Find's highlights. Consecutive prose draws as one text.
-A table or code block scrolls sideways only when it doesn't fit,
-as an attachment strip does only when its tiles don't, and a short message that can't reach the
-collapse height draws without Show More.
+needs, as long as nothing looks or reads differently. Text with nothing to tap draws as plain text,
+and a single attachment draws without a sideways scroll. Each paragraph stays its own text, because
+merging them shifts rows at other text sizes and changes how VoiceOver and selection read them.
+`TranscriptKit` owns Markdown, parsing a message once and drawing it, and Toy Box passes in what's
+its own: mentions, file links and Find's highlights.
 Compile Markdown and mention patterns once, not once per row. The transcript reads only the
 `messages`, `roster`, `statusReactions`, `presence` and `request` slices, so task, artifact, routine
 and detail events don't re-render it.
