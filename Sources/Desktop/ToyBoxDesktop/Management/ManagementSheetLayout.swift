@@ -104,6 +104,6 @@ struct ManagementChannelMark: View {
 
     private var avatar: ChannelAvatar? {
         guard let channelId else { return nil }
-        return catalog?.state?.channels.first { $0.id == channelId }?.avatar
+        return catalog?.channels.first { $0.id == channelId }?.avatar
     }
 }
