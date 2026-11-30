@@ -93,6 +93,9 @@ const fixture = loadDemoFixture();
 /** `olderMessages` reaches messages the snapshot no longer holds, so they can be bookmarked too. */
 export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), olderMessages: Snapshot[] = []) {
   let snapshot = structuredClone(initial);
+  // The server keeps a channel's group on its catalog entry only, so the channel's stream never sends it.
+  let group = snapshot.channel.group ?? null;
+  delete snapshot.channel.group;
   // Keep the exported fixture immutable, but make its history recent on each demo launch.
   const dates: { value: Record<string, string>; key: string; time: number }[] = [];
   const dateKeys = new Set(['timestamp', 'updatedAt', 'sharedAt', 'wakeAt']);
@@ -146,6 +149,7 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
     client.write(`data: ${JSON.stringify(event)}\n\n`);
   };
   const changeListeners = new Set<() => void>();
+  let deleted = false;
   const publish = (event: Snapshot) => {
     if ('revision' in event) {
       replayHistory.push(structuredClone(event));
@@ -157,6 +161,9 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
     const pathname = url.pathname;
+    if (deleted && (pathname === channelPath || pathname.startsWith(`${channelPath}/`))) {
+      return json(response, 404, { error: 'Channel not found.' });
+    }
     if (request.method === 'GET' && pathname === '/api/v1/channels') {
       return json(response, 200, { channels: [snapshot.channel], members: snapshot.members });
     }
@@ -189,21 +196,57 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       response.on('close', () => clients.delete(response));
       return;
     }
-    // Only `group` changes here, answered with the catalog's entry as the server does. It moves
-    // neither `updatedAt` nor the revision, so only the catalog hears it.
+    // Edits the channel as the server does, answering with its catalog entry. A rename or a purpose
+    // change is the user's activity, announced by a system message, and a model change is an event.
+    // A group alone moves neither `updatedAt` nor the revision, so only the catalog hears it.
     if (request.method === 'PATCH' && pathname === channelPath) {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(chunk);
-      let body: unknown;
+      let body: Snapshot | undefined;
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = undefined; }
-      const group = (body as { group?: unknown } | undefined)?.group;
-      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'group'
-          || ![null, 'pinned', 'archived'].includes(group as string | null)) {
-        return json(response, 400, { error: 'This fixture only changes a channel\'s group.' });
+      const valid = body && typeof body === 'object' && !Array.isArray(body)
+        && Object.keys(body).every((key) => ['name', 'purpose', 'model', 'group'].includes(key))
+        && (body.name === undefined || (typeof body.name === 'string' && body.name.trim() && body.name.length <= 100))
+        && (body.purpose === undefined || body.purpose === null || typeof body.purpose === 'string')
+        && (body.model === undefined || (typeof body.model?.provider === 'string' && typeof body.model?.name === 'string'))
+        && (body.group === undefined || [null, 'pinned', 'archived'].includes(body.group));
+      if (!valid) return json(response, 400, { error: 'Invalid request.' });
+      const timestamp = new Date().toISOString();
+      const announce = (content: Snapshot) => {
+        const message = { id: crypto.randomUUID(), sequence: snapshot.channel.latestSequence + 1, timestamp, sender: { type: 'system' }, content };
+        storedMessages.set(message.id, message);
+        snapshot.messages = [...snapshot.messages, message].slice(-100);
+        snapshot.revision++;
+        Object.assign(snapshot.channel, { latestSequence: message.sequence, updatedAt: timestamp });
+        publish({ type: 'message', revision: snapshot.revision, message });
+      };
+      if (body!.group !== undefined) group = body!.group;
+      if (body!.name !== undefined && body!.name !== snapshot.channel.name) {
+        snapshot.channel.name = body!.name;
+        announce({ type: 'channel_renamed', actor: { type: 'user' }, name: body!.name });
       }
-      snapshot.channel.group = group;
+      const purpose = body!.purpose === undefined ? snapshot.channel.purpose : body!.purpose || undefined;
+      if (purpose !== snapshot.channel.purpose) {
+        snapshot.channel.purpose = purpose;
+        announce({ type: 'channel_purpose_changed', actor: { type: 'user' }, purpose: purpose ?? null });
+      }
+      if (body!.model && JSON.stringify(body!.model) !== JSON.stringify(snapshot.channel.model)) {
+        snapshot.channel.model = body!.model;
+        snapshot.channel.updatedAt = timestamp;
+        publish({ type: 'model', revision: ++snapshot.revision, model: body!.model, updatedAt: timestamp });
+      }
       for (const listener of changeListeners) listener();
-      return json(response, 200, catalogEntry(snapshot.channel, snapshot.request));
+      return json(response, 200, catalogEntry({ ...snapshot.channel, group }, snapshot.request));
+    }
+    // Deleting the channel ends its streams with `deleted`, and from then on it's gone.
+    if (request.method === 'DELETE' && pathname === channelPath) {
+      deleted = true;
+      for (const client of clients) { send(client, { type: 'deleted', channelId: snapshot.channel.id }); client.end(); }
+      clients.clear();
+      for (const listener of changeListeners) listener();
+      response.writeHead(204);
+      response.end();
+      return;
     }
     if (request.method === 'POST' && [ `${channelPath}/messages`, `${channelPath}/read` ].includes(pathname)) {
       let length = 0;
@@ -381,7 +424,9 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
   heartbeat.unref();
   return {
     server,
-    snapshot: () => structuredClone(snapshot),
+    snapshot: (): Snapshot => structuredClone({ ...snapshot, channel: { ...snapshot.channel, group } }),
+    /** Whether the channel was deleted, which only a restart brings back. */
+    isDeleted: () => deleted,
     /** Calls `listener` after each change the channel's streams hear. */
     onChange(listener: () => void) { changeListeners.add(listener); },
     replace(next: Snapshot) {

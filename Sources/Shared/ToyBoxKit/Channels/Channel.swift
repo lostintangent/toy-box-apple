@@ -17,7 +17,8 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     /// The waiting request's message, without reactions, as the channel list carries it. A
     /// channel's snapshot keeps its request beside the channel instead.
     public var request: ChannelMessage?
-    /// Nil for a channel in neither group, and from a server older than Toy Box 0.4.10.
+    /// Nil for a channel in neither group. The server keeps it on the catalog's entry only, so a
+    /// channel's own snapshot leaves it out.
     public var group: Group?
     public var updatedAt: String
 

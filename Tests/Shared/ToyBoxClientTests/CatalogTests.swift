@@ -158,8 +158,11 @@ struct CatalogTests {
         let response = try refused ? MockResponse(status: 500) : MockResponse.json(answer)
         let (catalog, mock) = try await catalogHoldingWrites(answer: response)
         defer { catalog.disconnect() }
+        let store = catalog.channel(id: "test")
+        _ = try store.apply(.snapshot(testState()))
         let edit = Task { await catalog.edit(.init(name: "Renamed", group: .set(.pinned)), for: "test") }
         try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test") == 1 }
+        #expect(store.details?.name == "Renamed" && store.details?.group == .pinned)
         var streamed = testState().channel
         streamed.purpose = "Streamed"
         #expect(mock.sendPendingBody(try catalogFrame("channel.upserted", ("channel", streamed)), path: "/api/v1/channels") == 1)
@@ -170,6 +173,7 @@ struct CatalogTests {
         let shown = try #require(catalog.channels.first)
         #expect([shown.name, shown.purpose] == (refused ? ["Test", "Streamed"] : ["Renamed", "From the server"]))
         #expect(shown.group == (refused ? nil : .pinned))
+        #expect(store.details?.name == shown.name && store.details?.group == shown.group)
         let patch = try #require(mock.requests.first { $0.httpMethod == "PATCH" })
         #expect(try JSONDecoder().decode(JSONValue.self, from: requestBody(patch))
                 == .object(["name": .string("Renamed"), "group": .string("pinned")]))

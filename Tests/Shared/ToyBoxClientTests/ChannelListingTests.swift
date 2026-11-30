@@ -19,14 +19,12 @@ struct ChannelListingTests {
         await catalog.refresh()
         let store = catalog.channel(id: listed.id)
         var live = testState(revision: 1)
-        live.channel.name = "Live name"
         live.channel.updatedAt = "2026-10-02T00:00:00Z"
         live.lead.name = "Live lead"
         _ = try store.apply(.snapshot(live))
 
         let open = ChannelListing(catalog: catalog, openChannelIDs: ["test"])
         let closed = ChannelListing(catalog: catalog, openChannelIDs: [])
-        #expect(open.channel(listed).name == "Live name")
         #expect(open.channel(listed).updatedAt == listed.updatedAt)
         #expect(closed.channel(listed) == listed)
         #expect(open.attention(listed) == nil)

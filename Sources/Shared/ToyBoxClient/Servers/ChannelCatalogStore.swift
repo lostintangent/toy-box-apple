@@ -42,7 +42,9 @@ public final class ChannelCatalogStore {
     public internal(set) var accentColor: String?
     /// The list this server is in, which each answer reaches, so a new name or peers show.
     @ObservationIgnored weak var servers: ChannelServers?
-    public private(set) var state: ChannelCatalog?
+    public private(set) var state: ChannelCatalog? {
+        didSet { syncRows() }
+    }
     /// The server's channels with the changes it hasn't answered yet made on top, oldest first.
     public var channels: [Channel] {
         guard var channels = state?.channels else { return [] }
@@ -60,7 +62,9 @@ public final class ChannelCatalogStore {
     }
     /// Changes the server hasn't answered yet, oldest first. `channels` shows them over `state`, so a
     /// catalog or change from the stream can't undo one before its answer.
-    private var changes: [Change] = []
+    private var changes: [Change] = [] {
+        didSet { syncRows() }
+    }
     public var members: [ChannelAgent] { state?.members ?? [] }
     /// The server's release, and checking for a newer one and restarting onto it.
     public let update: ServerUpdate
@@ -155,8 +159,16 @@ public final class ChannelCatalogStore {
         let store = ChannelStore(id: id, api: api, reconnectPolicy: reconnectPolicy)
         store.outbox = outbox
         store.working = working
+        store.row = channels.first { $0.id == id }
         detailStores[id] = store
         return store
+    }
+
+    /// Gives each channel's store its row in `channels`, which its details follow.
+    private func syncRows() {
+        guard !detailStores.isEmpty else { return }
+        let channels = channels
+        for (id, store) in detailStores { store.row = channels.first { $0.id == id } }
     }
 
     /// A channel's store, only if something already asked for it.

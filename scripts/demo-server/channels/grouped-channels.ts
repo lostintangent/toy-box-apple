@@ -1,4 +1,4 @@
-// A pinned and an archived channel beside a demo's own, as Toy Box 0.4.10 files them. Each is a
+// A pinned and an archived channel beside a demo's own. Each is a
 // short, read conversation between you and its lead, with no members or request, and older than the
 // demo's channel, so that channel stays first in the catalog.
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -49,7 +49,7 @@ export function createGroupedChannels(source: Snapshot, base: string, now = Date
     });
     return {
         /** The channels as the catalog lists them. */
-        entries: () => demos.map(demo => {
+        entries: () => demos.filter(demo => !demo.isDeleted()).map(demo => {
             const { channel, request } = demo.snapshot();
             return catalogEntry(channel, request);
         }),

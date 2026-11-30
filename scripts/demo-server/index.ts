@@ -12,7 +12,7 @@ import { createDemoProviderRoutes } from "./channels/provider-routes.ts";
 import { createDemoModelRoutes } from "./channels/model-routes.ts";
 import { createDemoServerRoutes } from "./channels/server-routes.ts";
 
-function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" | "onChange">, port: number) {
+function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" | "onChange" | "isDeleted">, port: number) {
     const push = createDemoPushRoutes();
     const screens = createDemoScreens();
     const terminal = createDemoTerminal();
@@ -25,9 +25,12 @@ function installDemoCatalogRoutes(demo: Pick<DemoServer, "server" | "snapshot" |
     });
     const catalog = createCatalogRoute(() => {
         const { lead: { name, role, avatar }, channel, request, members, presence } = demo.snapshot();
+        const deleted = demo.isDeleted();
         return {
-            lead: { name, role, avatar }, channels: [catalogEntry(channel, request), ...grouped.entries()], members,
-            working: workingAgents(presence),
+            lead: { name, role, avatar },
+            channels: [...(deleted ? [] : [catalogEntry(channel, request)]), ...grouped.entries()],
+            members: deleted ? [] : members,
+            working: deleted ? [] : workingAgents(presence),
         };
     });
     demo.onChange(catalog.publish);

@@ -8,6 +8,7 @@ public struct ChannelDetails: Equatable, Sendable {
     public var directory: String?
     public var model: ModelConfiguration
     public var preview: ChannelPreview?
+    public var group: Channel.Group?
 
     public init(_ channel: Channel) {
         id = channel.id
@@ -16,6 +17,7 @@ public struct ChannelDetails: Equatable, Sendable {
         directory = channel.directory
         model = channel.model
         preview = channel.preview
+        group = channel.group
     }
 
     public func applying(to channel: Channel, requestSequence: Int?) -> Channel {

@@ -41,7 +41,13 @@ public final class ChannelStore {
 
     // Narrow projections of `state`, so an event invalidates only the views that read what it
     // changed. A new message moves `messages` and nothing else.
+    /// Its name, purpose, model and group come from the channel's row in the catalog's list once
+    /// there is one, edits on their way included, so the open channel and its row always agree.
     public private(set) var details: ChannelDetails?
+    /// The channel's row in its catalog's list, which the catalog keeps current.
+    @ObservationIgnored var row: Channel? {
+        didSet { if row != oldValue, let state { syncDetails(state) } }
+    }
     /// The lead, then members, as identities. `status` is always nil here, so a status event doesn't
     /// invalidate views that only draw names and avatars. What statuses show is in `presence` and
     /// `statusReactions`.
@@ -489,9 +495,20 @@ public final class ChannelStore {
         state = current
     }
 
+    private func syncDetails(_ state: ChannelState) {
+        var details = ChannelDetails(state.channel)
+        if let row {
+            details.name = row.name
+            details.purpose = row.purpose
+            details.model = row.model
+            details.group = row.group
+        }
+        self.details = details
+    }
+
     /// Observation skips assignments of an equal value, so each slice notifies only when it changes.
     private func syncSlices(_ state: ChannelState) {
-        details = ChannelDetails(state.channel)
+        syncDetails(state)
         roster = state.agents.map { agent in
             var identity = agent
             identity.status = nil
