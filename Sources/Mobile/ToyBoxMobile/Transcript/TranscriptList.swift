@@ -224,7 +224,8 @@ final class TranscriptListController<Row: View & Equatable>: UIViewController, U
         old.dynamicTypeSize != new.dynamicTypeSize || old.colorScheme != new.colorScheme
             || old.colorSchemeContrast != new.colorSchemeContrast || old.displayScale != new.displayScale
             || old.horizontalSizeClass != new.horizontalSizeClass || old.legibilityWeight != new.legibilityWeight
-            || old.layoutDirection != new.layoutDirection
+            || old.layoutDirection != new.layoutDirection || old.locale != new.locale
+            || old.timeZone != new.timeZone || old.calendar != new.calendar
             || old.accessibilityReduceMotion != new.accessibilityReduceMotion
             || old.accessibilityVoiceOverEnabled != new.accessibilityVoiceOverEnabled
     }

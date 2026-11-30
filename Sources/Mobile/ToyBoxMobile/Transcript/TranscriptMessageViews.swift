@@ -29,8 +29,10 @@ struct TranscriptItemView: View, @MainActor Equatable {
     var onChoose: (String) -> Void = { _ in }
     var setExpanded: (Bool) -> Void = { _ in }
 
+    /// Compares the item's content, the only part of it the row draws, so a page arriving above,
+    /// which renumbers every item's order, leaves the rows already shown alone.
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.item == rhs.item && lhs.channel == rhs.channel && lhs.statusReactions == rhs.statusReactions
+        lhs.item.content == rhs.item.content && lhs.channel == rhs.channel && lhs.statusReactions == rhs.statusReactions
             && lhs.isHighlighted == rhs.isHighlighted && lhs.isExpanded == rhs.isExpanded
             && lhs.findHighlight == rhs.findHighlight && lhs.choices == rhs.choices && lhs.bookmark == rhs.bookmark
     }

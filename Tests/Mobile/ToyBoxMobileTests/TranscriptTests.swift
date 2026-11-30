@@ -340,6 +340,27 @@ struct TranscriptTests {
         }
     }
 
+    @Test func aPageArrivingAboveLeavesTheShownRowsEqual() throws {
+        let api = try ChannelAPI(serverURL: "https://paging-\(UUID().uuidString.lowercased()).invalid")
+        let channel = TranscriptRowChannel(id: "paging", agents: [lead], api: api)
+        let messages = (1...6).map {
+            ChannelMessage(id: "m\($0)", sequence: $0, timestamp: "2026-10-25T12:0\($0):00Z",
+                           sender: $0.isMultiple(of: 2) ? .user : .agent("lead"), content: .text("Message \($0)"))
+        }
+        func views(_ messages: [ChannelMessage]) -> [String: TranscriptItemView] {
+            let rows = TranscriptRowBuilder().rows(messages, lead: lead, members: [],
+                                                   calendar: Calendar(identifier: .gregorian))
+            return Dictionary(uniqueKeysWithValues: TranscriptItem.items(rows).map {
+                ($0.id, TranscriptItemView(item: $0, channel: channel, statusReactions: [:], isHighlighted: false))
+            })
+        }
+        let shown = views(Array(messages[3...]))
+        let paged = views(messages)
+        for (id, view) in shown {
+            #expect(paged[id] == view, "\(id)")
+        }
+    }
+
     @Test func attachmentsShareOneRowThatScrollsSideways() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
