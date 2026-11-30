@@ -131,4 +131,124 @@ open class TranscriptLayout<ID: Hashable>: UICollectionViewLayout {
         return CGPoint(x: proposed.x, y: targetContentOffset.y)
     }
 }
+#elseif canImport(AppKit)
+import AppKit
+
+/// AppKit's counterpart: lays a `Transcript`'s items out in an `NSCollectionView`, whose offset is its
+/// enclosing scroll view's clip bounds, and keeps the place with the same offset adjustments.
+open class TranscriptLayout<ID: Hashable>: NSCollectionViewLayout {
+    public var transcript = Transcript<ID>()
+
+    /// Horizontal insets around every item.
+    public var margins = NSDirectionalEdgeInsets() {
+        didSet {
+            guard margins.leading != oldValue.leading || margins.trailing != oldValue.trailing else { return }
+            invalidateLayout()
+        }
+    }
+
+    private var pending: (items: [Transcript<ID>.Item], reloads: Bool)?
+
+    public override init() { super.init() }
+
+    public required init?(coder: NSCoder) { super.init(coder: coder) }
+
+    private var clipView: NSClipView? { collectionView?.enclosingScrollView?.contentView }
+    private var contentInsets: NSEdgeInsets { collectionView?.enclosingScrollView?.contentInsets ?? NSEdgeInsetsZero }
+
+    public func willApply(_ items: [Transcript<ID>.Item], usingReloadData: Bool = false) {
+        pending = (items, usingReloadData)
+        applyPendingItems()
+    }
+
+    public func applyPendingItems() {
+        guard let pending, let collectionView, collectionView.numberOfSections > 0,
+              collectionView.numberOfItems(inSection: 0) == pending.items.count else { return }
+        self.pending = nil
+        if pending.reloads { transcript.applyUsingReloadData(pending.items) } else { transcript.apply(pending.items) }
+    }
+
+    /// The clip view's bounds origin that shows the transcript's place.
+    public var targetContentOffset: CGPoint {
+        CGPoint(x: clipView?.bounds.origin.x ?? 0, y: transcript.contentOffset.y - contentInsets.top)
+    }
+
+    public func updateVisibleSize(for bounds: CGRect? = nil) {
+        guard let clipView else { return }
+        let bounds = bounds ?? clipView.bounds
+        let inset = contentInsets
+        transcript.visibleSize = CGSize(width: max(bounds.width - margins.leading - margins.trailing, 0),
+                                        height: max(bounds.height - inset.top - inset.bottom, 0))
+    }
+
+    public func keepPlace() {
+        guard let clipView, transcript.visibleSize.height > 0, !transcript.items.isEmpty else { return }
+        let adjustment = targetContentOffset.y - clipView.bounds.origin.y
+        guard abs(adjustment) >= 0.5 / max(clipView.window?.backingScaleFactor ?? 2, 1) else { return }
+        let context = NSCollectionViewLayoutInvalidationContext()
+        context.contentOffsetAdjustment = CGPoint(x: 0, y: adjustment)
+        invalidateLayout(with: context)
+    }
+
+    open override func prepare() {
+        super.prepare()
+        applyPendingItems()
+        updateVisibleSize()
+    }
+
+    open override var collectionViewContentSize: NSSize {
+        NSSize(width: clipView?.bounds.width ?? 0, height: transcript.contentSize.height)
+    }
+
+    open override func layoutAttributesForElements(in rect: NSRect) -> [NSCollectionViewLayoutAttributes] {
+        transcript.items(in: rect).indices.map(attributes)
+    }
+
+    open override func layoutAttributesForItem(at indexPath: IndexPath) -> NSCollectionViewLayoutAttributes? {
+        transcript.items.indices.contains(indexPath.item) ? attributes(indexPath.item) : nil
+    }
+
+    private func attributes(_ index: Int) -> NSCollectionViewLayoutAttributes {
+        let attributes = NSCollectionViewLayoutAttributes(forItemWith: IndexPath(item: index, section: 0))
+        attributes.frame = transcript.items[index].frame.offsetBy(dx: margins.leading, dy: 0)
+        return attributes
+    }
+
+    open override func shouldInvalidateLayout(forBoundsChange newBounds: NSRect) -> Bool {
+        abs(newBounds.width - (transcript.visibleSize.width + margins.leading + margins.trailing)) >= 0.5
+            || abs(newBounds.height - contentInsets.top - contentInsets.bottom - transcript.visibleSize.height) >= 0.5
+    }
+
+    open override func invalidationContext(forBoundsChange newBounds: NSRect) -> NSCollectionViewLayoutInvalidationContext {
+        let context = super.invalidationContext(forBoundsChange: newBounds)
+        updateVisibleSize(for: newBounds)
+        guard !transcript.items.isEmpty, transcript.visibleSize.height > 0 else { return context }
+        context.contentOffsetAdjustment = CGPoint(x: 0, y: targetContentOffset.y - newBounds.origin.y)
+        return context
+    }
+
+    open override func shouldInvalidateLayout(forPreferredLayoutAttributes preferred: NSCollectionViewLayoutAttributes,
+                                              withOriginalAttributes original: NSCollectionViewLayoutAttributes) -> Bool {
+        guard let index = preferred.indexPath?.item, transcript.items.indices.contains(index) else { return false }
+        let item = transcript.items[index]
+        return !item.isMeasured || abs(preferred.size.height - item.frame.height) >= 0.5
+    }
+
+    open override func invalidationContext(forPreferredLayoutAttributes preferred: NSCollectionViewLayoutAttributes,
+                                           withOriginalAttributes original: NSCollectionViewLayoutAttributes)
+        -> NSCollectionViewLayoutInvalidationContext {
+        let context = super.invalidationContext(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original)
+        guard let clipView, let index = preferred.indexPath?.item, transcript.items.indices.contains(index) else { return context }
+        let height = transcript.contentSize.height
+        transcript.updateHeight(preferred.size.height, forItem: transcript.items[index].id)
+        context.contentSizeAdjustment = NSSize(width: 0, height: transcript.contentSize.height - height)
+        context.contentOffsetAdjustment = CGPoint(x: 0, y: targetContentOffset.y - clipView.bounds.origin.y)
+        return context
+    }
+
+    open override func targetContentOffset(forProposedContentOffset proposed: NSPoint) -> NSPoint {
+        guard !transcript.items.isEmpty, transcript.visibleSize.height > 0 else { return proposed }
+        return NSPoint(x: proposed.x, y: targetContentOffset.y)
+    }
+}
 #endif
