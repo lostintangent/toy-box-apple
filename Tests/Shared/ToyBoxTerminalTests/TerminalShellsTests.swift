@@ -30,10 +30,10 @@ struct TerminalShellsTests {
 
         // It never attached, so closing ends it here, as `exit` would.
         try? await first.close()
-        #expect(first.hasEnded)
+        #expect(first.state == .closed)
         shells.leave(first)
         let fresh = shells.shell(on: api)
-        #expect(fresh !== first && !fresh.hasEnded)
+        #expect(fresh !== first && fresh.state != .closed)
     }
 
     @Test func resetSwapsInAFreshShellUnderANewIDAndEndsTheOld() async throws {
@@ -47,7 +47,7 @@ struct TerminalShellsTests {
 
         await shells.reset(on: api)
         let fresh = shells.shell(on: api)
-        #expect(fresh !== first && !fresh.hasEnded && first.hasEnded)
+        #expect(fresh !== first && fresh.state != .closed && first.state == .closed)
         #expect(TerminalShells.clientID(on: api, in: defaults) != firstID)
     }
 }
