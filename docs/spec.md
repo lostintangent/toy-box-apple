@@ -1210,15 +1210,11 @@ with one (see [Several servers](#several-servers)).
 Do not reorder it for presence or attention. Refresh preserves scroll and selection.
 
 **Pinned and archived.** A channel's `group` files it within its server, and changes nothing else,
-so an archived channel keeps running, notifying and showing its request. Each server's channels
-lay out as Pinned, then the rest under Recent, then Archived, each in the catalog's order. A
-heading shows only when its group has channels, and Recent only below Pinned, so a server with
-neither looks as it always has. Search keeps the headings. The phone list's channel count leaves
-out archived channels. The phone list lays out the same way, through one shared rule. Every
-menu that offers Edit Channel… adds Pin Channel or Unpin Channel and Archive Channel or Unarchive
-Channel before it. Each sends one `PATCH` setting `group` to `"pinned"`, `"archived"` or `null`,
-as a management write with nothing optimistic, so the row moves when the server answers, and a
-failure shows the same generic alert as Delete, like "Couldn't Pin Channel".
+so an archived channel keeps running, notifying and showing its request. Every menu that offers
+Edit Channel… adds Pin Channel or Unpin Channel and Archive Channel or Unarchive Channel before it.
+Each sends one `PATCH` setting `group` to `"pinned"`, `"archived"` or `null`, as a management
+write with nothing optimistic, so the row moves when the server answers, and a failure shows the
+same generic alert as Delete, like "Couldn't Pin Channel".
 
 Rows follow the Mail and Messages list pattern: who or what on the left, when on the right, and
 detail beneath. Each row is at least 52 high (scaled with text size), with 8 horizontal and 8
