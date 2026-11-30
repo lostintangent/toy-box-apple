@@ -160,7 +160,7 @@ git history keeps closed incidents.
   seconds. No miss occurred, so the test stays quarantined and the cause is still not established.
 - Restoration needs the stalled step identified, with deterministic regression coverage. Restore it
   without loosening the assertions or adding retries. `arrivalsKeepTheSelectedIdentityAndRemovalDoesNotSubstituteANeighbor`,
-  `sameDocumentResourceLinksAndHashChangesStayInsideTheSandbox` and
+  `sameDocumentHashChangesStayInsideTheSandbox` and
   `HTMLUnderlapsTheBarsAndRestoresItsReadingPosition` used the same 15-second wait, now the shared
   `waitUntil`, and stay in the default gate. They failed only under the artificial burner load, alongside unrelated suites, which
   isn't evidence of a defect. Quarantine one only if it fails in CI or a full run without artificial
@@ -168,12 +168,11 @@ git history keeps closed incidents.
 
 ## Artifact same-document navigation
 
-- The `"toc"` case of `ArtifactViewerTests.sameDocumentTOCLinksAndHashChangesStayInsideTheSandbox`
-  is quarantined in t1131 as `sameDocumentTOCLinksStayInsideTheSandbox`, behind
-  `TOY_BOX_TEST_ARTIFACT_TOC_NAVIGATION=1`. Owner: Overview. Its assertions are unchanged, and the
-  default run skips it with its reason. The `"resource"` and
-  `"hash"` cases never missed, and they stay in the gate as
-  `sameDocumentResourceLinksAndHashChangesStayInsideTheSandbox`, sharing the same body.
+- The `"toc"` and `"resource"` cases of `ArtifactViewerTests` are quarantined as
+  `sameDocumentLinksStayInsideTheSandbox`, behind `TOY_BOX_TEST_ARTIFACT_LINK_NAVIGATION=1`.
+  Owner: Overview. Their assertions are unchanged, and the default run skips them with their reason.
+  The `"hash"` case never missed, and it stays in the gate as
+  `sameDocumentHashChangesStayInsideTheSandbox`, sharing the same body.
 - First seen by Composer on 2026-11-14 in a local full Mac run for t1130 on the shared Mac, under
   ordinary multi-agent load with no burner. The `"toc"` case failed at the helper's `#require`
   (`ArtifactViewerTests.swift:724` on `ef5a561`): "The artifact did not reach its expected settled
@@ -184,6 +183,12 @@ git history keeps closed incidents.
   scroll message arrived", so the next miss names its step. Like the origin probe, the test loads an HTML artifact
   from the fixture server and waits for a `postMessage`, so t607 follows both. Restoration needs the
   stalled step identified, with deterministic coverage, never a longer deadline or a retry.
+- The `"resource"` case missed on 2026-11-30 in Overview's local full Mac run for t1548 at
+  `c79824fca`, which changes no artifact code, under ordinary multi-agent load with no burner. The page
+  finished loading, and then it failed at `ArtifactViewerTests.swift:250` after 65 seconds: "Timed
+  out waiting until the scroll message arrived". So the link's click ran, but in 60 seconds no
+  scroll message reached the probe, no navigation error was reported and nothing opened outside.
+  The run 25 minutes earlier on the same Mac passed it. It has not failed in CI.
 
 ## Artifact external links on the phone
 
