@@ -137,6 +137,7 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
             return layout.transcript.resolveIntent()
         }
         collectionView.didLayout = { [weak self] resolved in self?.didLayout(resolved: resolved) }
+        collectionView.didAccessibilityScroll = { [weak self] in self?.readerScrolled(isScrolling: false) }
         setContentScrollView(collectionView, for: .all)
         if TranscriptListTrace.isOn {
             trace = TranscriptListTrace(collectionView: collectionView, layout: layout)
@@ -232,9 +233,10 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
 
     // MARK: The reader
 
-    /// A finger on the list, its coast, or the status bar's scroll to the top.
+    /// A finger on the list, its coast, the status bar's scroll to the top or an accessibility scroll.
     private var isReaderScrolling: Bool {
         collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating || isScrollingToTop
+            || collectionView.isAccessibilityScrolling
     }
 
     private func readerScrolled(isScrolling: Bool) {
@@ -246,13 +248,12 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         defer { link.report() }
-        // The layout's own adjustments land exactly on the place, so anything else is the reader: a
-        // finger, a flick, a tap on the status bar or an accessibility scroll. Before the landing,
-        // only a finger counts, since the list starts at its top, which no one chose.
+        // Only the reader moves the place. Anything else UIKit does to the offset, like clamping it to
+        // a new inset or to the App Switcher's snapshot size, leaves the place for the layout to keep.
         let pixel = 1 / max(collectionView.traitCollection.displayScale, 1)
-        guard !collectionView.isWriting, layout.transcript.intent == nil || isReaderScrolling,
+        guard !collectionView.isWriting, isReaderScrolling,
               abs(collectionView.contentOffset.y - layout.targetContentOffset.y) >= pixel else { return }
-        readerScrolled(isScrolling: isReaderScrolling)
+        readerScrolled(isScrolling: true)
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -260,6 +261,12 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { readerScrolled(isScrolling: false) }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        guard collectionView.isAccessibilityScrolling else { return }
+        collectionView.isAccessibilityScrolling = false
+        readerScrolled(isScrolling: false)
+    }
 
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         isScrollingToTop = true
@@ -311,6 +318,20 @@ final class TranscriptCollectionView: UICollectionView {
     var didLayout: ((Bool) -> Void)?
     /// Set around the list's own write, which is never the reader's scroll.
     var isWriting = false
+    /// From an accessibility scroll until its offset lands, since VoiceOver's scroll is the reader's.
+    var isAccessibilityScrolling = false
+    /// An accessibility scroll that landed without animating.
+    var didAccessibilityScroll: (() -> Void)?
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        isAccessibilityScrolling = true
+        let scrolled = super.accessibilityScroll(direction)
+        // An animated scroll ends in `scrollViewDidEndScrollingAnimation`.
+        guard !scrolled || !isScrollAnimating else { return scrolled }
+        isAccessibilityScrolling = false
+        if scrolled { didAccessibilityScroll?() }
+        return scrolled
+    }
 
     override func layoutSubviews() {
         let resolved = willLayout?() ?? false

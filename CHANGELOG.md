@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.58
+
+### Bugs/Polish
+
+- Leaving Toy Box and coming back now keeps you at the latest message, instead of the conversation jumping up a little, so you can pick up right where you were.
+
 ## iPhone 0.1.57
 
 ### Bugs/Polish
