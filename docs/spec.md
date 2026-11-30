@@ -1051,7 +1051,10 @@ The unfolded overlay sidebar keeps the full field, since UIKit places the minimi
 past the sidebar's trailing edge. Its prompt is "Search", which fits the unfolded sidebar without
 truncating. Search raises the keyboard with its field above it, and Cancel
 restores the bar. No hand-built safe-area text field or duplicate gear in the rail. The list's
-top bar leads with the system `EditButton`, like Messages. While the split view is collapsed, the
+top bar leads with an Edit menu, like Messages: Show Archived Channels (`archivebox`, a toggle
+with a checkmark while on) and Delete Channels (`minus.circle`), which enters edit mode, where the
+button is a plain Done. Each delete still confirms, and swipe to delete is unchanged. While the
+split view is collapsed, the
 inline Toy Box title follows it, never large, and New Channel and then Screens (an outline
 `display`) sit in separate glass groups. The unfolded sidebar shows no title, like the Mac's, and
 New Channel and Screens share one glass group, which UIKit folds into its own ••• when the column
@@ -1230,9 +1233,9 @@ disabled wherever Edit Channel… is.
   adds only a `pin.fill` (9 points on the Mac, 11 on the phone, secondary) 4 points before its
   time, and VoiceOver adds "Pinned". On the Mac, the mic a hover shows replaces only the time, so
   the pin stays. There's no Pinned heading.
-- **Archived channels stay out of the list** until View > Show Archived Channels on the Mac, or
-  Show Archived Channels in a title menu on the phone list's "Toy Box" title
-  (`toolbarTitleMenu`), is on. It's off at first, and each device keeps its own. Archiving the
+- **Archived channels stay out of the list** until View > Show Archived Channels is on, which the
+  phone also offers in its list's Edit menu, folded or unfolded. It's off at first, and each
+  device keeps its own. Archiving the
   open channel leaves it open, and its menus still offer Unarchive.
 - **When shown, an Archived row ends each server** that has an archived channel: `archivebox` in
   the mark's slot, then "Archived" in secondary and its count in tertiary, 13 medium on the Mac and
