@@ -118,9 +118,13 @@ final class TranscriptListController<Row: View>: NSObject {
         center.addObserver(self, selector: #selector(didEndLiveScroll), name: NSScrollView.didEndLiveScrollNotification,
                            object: scrollView)
         collectionView.willLayout = { [weak self] in
-            guard let layout = self?.layout else { return false }
+            guard let self else { return false }
             layout.applyPendingItems()
             layout.updateVisibleSize()
+            if !pendingHeights.isEmpty {
+                layout.updateHeights(pendingHeights)
+                pendingHeights = [:]
+            }
             return layout.transcript.resolveIntent()
         }
         collectionView.write = { [weak self] in self?.write() }
@@ -138,6 +142,7 @@ final class TranscriptListController<Row: View>: NSObject {
         }
     }
     private var lastSummary = ""
+    private var pendingHeights: [String: CGFloat] = [:]
 
     private func content(_ id: String) -> TranscriptCellContent<Row>? {
         list.map {
@@ -148,14 +153,8 @@ final class TranscriptListController<Row: View>: NSObject {
     }
 
     private func resize(_ id: String, to height: CGFloat) {
-        guard let index = layout.transcript.items.firstIndex(where: { $0.id == id }),
-              let original = layout.layoutAttributesForItem(at: IndexPath(item: index, section: 0)) else { return }
-        let preferred = original.copy() as! NSCollectionViewLayoutAttributes
-        preferred.size.height = height
-        guard layout.shouldInvalidateLayout(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original)
-        else { return }
-        layout.invalidateLayout(with: layout.invalidationContext(forPreferredLayoutAttributes: preferred,
-                                                                 withOriginalAttributes: original))
+        pendingHeights[id] = ceil(height)
+        collectionView.needsLayout = true
     }
 
     func update(_ list: TranscriptList<Row>, environment: EnvironmentValues) {
@@ -176,7 +175,7 @@ final class TranscriptListController<Row: View>: NSObject {
             layout.updateVisibleSize()
             layout.keepPlace()
         }
-        for item in collectionView.visibleItems() {
+        for item in collectionView.visibleItems() where !TranscriptListSpike.skipsReshow {
             guard let item = item as? TranscriptListItem<TranscriptCellContent<Row>>, let id = item.id,
                   item.version != version, let content = content(id) else { continue }
             item.show(content, id: id, version: version)
@@ -195,7 +194,17 @@ final class TranscriptListController<Row: View>: NSObject {
         snapshot.appendSections([0])
         snapshot.appendItems(rows.map(\.id))
         layout.willApply(rows, usingReloadData: usingReloadData)
-        dataSource.apply(snapshot, animatingDifferences: false)
+        if usingReloadData {
+            dataSource.apply(snapshot, animatingDifferences: false)
+        } else {
+            // Without animation, AppKit's diffable apply reloads every item, so each visible row's host
+            // re-renders another row. A batch update with no duration keeps each row in its own item.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                context.allowsImplicitAnimation = false
+                dataSource.apply(snapshot, animatingDifferences: true)
+            }
+        }
         layout.applyPendingItems()
     }
 
@@ -250,7 +259,7 @@ struct TranscriptCellContent<Row: View>: View {
     let resize: (String, CGFloat) -> Void
 
     var body: some View {
-        row.environment(\.self, environment).id(id)
+        row.environment(\.self, environment)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { resize(id, $0.height) }
     }
@@ -265,11 +274,6 @@ final class TranscriptCollectionView: NSCollectionView {
 
     var isLayingOut = false
 
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        write?()
-    }
-
     override func layout() {
         isLayingOut = true
         defer { isLayingOut = false }
@@ -279,14 +283,18 @@ final class TranscriptCollectionView: NSCollectionView {
         let superStart = DispatchTime.now().uptimeNanoseconds
         super.layout()
         let superEnd = DispatchTime.now().uptimeNanoseconds
-        write?()
         didLayout?()
         let end = DispatchTime.now().uptimeNanoseconds
         if end - start > 8_000_000 {
             TranscriptListItemCost.note(String(format: "slow layout %.1f ms (willLayout %.1f, super %.1f, after %.1f), %d items",
                                                Double(end - start) / 1e6, Double(superStart - start) / 1e6,
                                                Double(superEnd - superStart) / 1e6, Double(end - superEnd) / 1e6,
-                                               numberOfItems(inSection: 0)) + ", " + TranscriptListItemCost.takeSized())
+                                               numberOfItems(inSection: 0)) + ", " + TranscriptListItemCost.takeSized()
+                                        + ", visible \(Int(visibleRect.minY))-\(Int(visibleRect.maxY)) prepared \(Int(preparedContentRect.minY))-\(Int(preparedContentRect.maxY))")
+        } else if TranscriptListItemCost.sizedSinceLayout.count > 0 {
+            TranscriptListItemCost.note(String(format: "layout %.1f ms, ", Double(end - start) / 1e6)
+                                        + TranscriptListItemCost.takeSized()
+                                        + ", visible \(Int(visibleRect.minY))-\(Int(visibleRect.maxY))")
         } else {
             _ = TranscriptListItemCost.takeSized()
         }
@@ -321,11 +329,18 @@ final class TranscriptListItem<Content: View>: NSCollectionViewItem {
     override func preferredLayoutAttributesFitting(_ attributes: NSCollectionViewLayoutAttributes)
         -> NSCollectionViewLayoutAttributes {
         guard let host else { return attributes }
+        // A measured row reports its own changes, so only a row's first appearance is sized here.
+        if let collectionView, let layout = collectionView.collectionViewLayout as? TranscriptLayout<String>,
+           let index = attributes.indexPath?.item, layout.transcript.items.indices.contains(index) {
+            let measured = layout.transcript.items[index].isMeasured
+            TranscriptListItemCost.classify(measured: measured, visible: attributes.frame.intersects(collectionView.visibleRect))
+            if measured { return attributes }
+        }
         let start = DispatchTime.now().uptimeNanoseconds
         let height = host.sizeThatFits(in: CGSize(width: attributes.size.width, height: .greatestFiniteMagnitude)).height
         TranscriptListItemCost.record(DispatchTime.now().uptimeNanoseconds - start)
         let preferred = attributes.copy() as! NSCollectionViewLayoutAttributes
-        preferred.size.height = height
+        preferred.size.height = ceil(height)
         return preferred
     }
 }
@@ -354,10 +369,17 @@ enum TranscriptListItemCost {
 
     static var sizedSinceLayout = (count: 0, nanoseconds: UInt64(0))
 
+    static var kinds = (measured: 0, offscreen: 0)
+
+    static func classify(measured: Bool, visible: Bool) {
+        if measured { kinds.measured += 1 }
+        if !visible { kinds.offscreen += 1 }
+    }
+
     static func takeSized() -> String {
-        defer { sizedSinceLayout = (0, 0) }
-        return String(format: "%d rows sized in %.1f ms", sizedSinceLayout.count,
-                      Double(sizedSinceLayout.nanoseconds) / 1e6)
+        defer { sizedSinceLayout = (0, 0); kinds = (0, 0) }
+        return String(format: "%d rows sized in %.1f ms (%d already measured, %d offscreen)", sizedSinceLayout.count,
+                      Double(sizedSinceLayout.nanoseconds) / 1e6, kinds.measured, kinds.offscreen)
     }
 
     static func record(_ nanoseconds: UInt64) {
@@ -378,5 +400,43 @@ enum TranscriptListSpike {
         || UserDefaults.standard.string(forKey: "TranscriptList")?.hasPrefix("collection") == true
     /// `collection-top` asks for older rows only within 32 pt of the top, as main does, so the paging
     /// benchmark times the same insert.
-    static let pagesAtTop = UserDefaults.standard.string(forKey: "TranscriptList") == "collection-top"
+    static let pagesAtTop = UserDefaults.standard.string(forKey: "TranscriptList")?.hasPrefix("collection-top") == true
+    static let skipsReshow = UserDefaults.standard.string(forKey: "TranscriptList")?.hasSuffix("-noreshow") == true
+    static let preparesVisibleOnly = UserDefaults.standard.string(forKey: "TranscriptList")?.hasSuffix("-visible") == true
 }
+
+#if TOY_BOX_BENCHMARK
+/// Spike t1492: the rows' frames for the benchmark's place and scroll checks, read from the layout the
+/// list shows, in the band's coordinates.
+extension TranscriptCollectionView: BenchmarkScrollGeometrySource {
+    private var band: (layout: TranscriptLayout<String>, top: CGFloat, height: CGFloat)? {
+        guard let layout = collectionViewLayout as? TranscriptLayout<String>,
+              let scroll = enclosingScrollView else { return nil }
+        let clip = scroll.contentView.bounds
+        return (layout, clip.minY + scroll.contentInsets.top,
+                clip.height - scroll.contentInsets.top - scroll.contentInsets.bottom)
+    }
+
+    private func rows(around band: (layout: TranscriptLayout<String>, top: CGFloat, height: CGFloat)) -> [String: CGRect] {
+        let reach = CGRect(x: 0, y: band.top - band.height, width: .greatestFiniteMagnitude, height: band.height * 3)
+        var rows: [String: CGRect] = [:]
+        for item in band.layout.transcript.items where item.frame.intersects(reach) {
+            rows[item.id] = item.frame.offsetBy(dx: 0, dy: -band.top)
+        }
+        return rows
+    }
+
+    func benchmarkScrollGeometry() -> BenchmarkScrollGeometry? {
+        guard let band else { return nil }
+        let rows = rows(around: band)
+        guard let first = rows.filter({ $0.value.maxY > 0 && $0.value.minY < band.height })
+            .min(by: { $0.value.minY < $1.value.minY }) else { return nil }
+        return BenchmarkScrollGeometry(firstVisibleRow: first.key, rowTops: rows.mapValues(\.minY))
+    }
+
+    func benchmarkPlaceSnapshot() -> BenchmarkPlace? {
+        guard let band else { return nil }
+        return BenchmarkPlace(rows: rows(around: band), viewportHeight: band.height)
+    }
+}
+#endif

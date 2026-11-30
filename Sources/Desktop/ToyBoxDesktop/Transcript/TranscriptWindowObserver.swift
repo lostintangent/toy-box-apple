@@ -249,7 +249,12 @@ struct TranscriptMessageFrames: PreferenceKey {
 }
 
 extension View {
-    func transcriptMessageFrame(id: String, sequence: Int, historyStart: Int) -> some View {
+    /// Spike t1492: the collection view's hosted rows carry no frame reader.
+    @ViewBuilder func transcriptMessageFrame(id: String, sequence: Int, historyStart: Int) -> some View {
+        if TranscriptListSpike.isEnabled { self } else { transcriptMessageFrameReader(id: id, sequence: sequence, historyStart: historyStart) }
+    }
+
+    private func transcriptMessageFrameReader(id: String, sequence: Int, historyStart: Int) -> some View {
         background {
             GeometryReader { geometry in
                 Color.clear.preference(key: TranscriptMessageFrames.self, value: [
