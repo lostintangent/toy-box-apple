@@ -83,13 +83,14 @@ public struct EditChannelInput: Encodable, Sendable {
 }
 
 extension Channel {
-    /// The channel as `edit` leaves it.
-    func applying(_ edit: EditChannelInput) -> Channel {
+    /// The channel with each field `edit` sets, as the server's `answer` has it once there is one.
+    /// The rest, like its activity and request, stays, since the catalog's stream moves it.
+    func applying(_ edit: EditChannelInput, answer: Channel? = nil) -> Channel {
         var channel = self
-        if let name = edit.name { channel.name = name }
-        if let purpose = edit.purpose { channel.purpose = purpose.value }
-        if let model = edit.model { channel.model = model }
-        if let group = edit.group { channel.group = group.value }
+        if let name = edit.name { channel.name = answer?.name ?? name }
+        if let purpose = edit.purpose { channel.purpose = answer.map(\.purpose) ?? purpose.value }
+        if let model = edit.model { channel.model = answer?.model ?? model }
+        if let group = edit.group { channel.group = answer.map(\.group) ?? group.value }
         return channel
     }
 }

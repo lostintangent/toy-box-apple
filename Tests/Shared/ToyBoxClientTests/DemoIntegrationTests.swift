@@ -23,11 +23,10 @@ struct DemoIntegrationTests {
         let api = try ChannelAPI(serverURL: #require(Self.demoURL))
         try #require(api.baseURL.port != 3100 && ["localhost", "127.0.0.1"].contains(api.baseURL.host))
         let channels = try await api.catalog().channels
-        #expect(channels.map(\.id) == ["studio-demo", "studio-demo-pinned", "studio-demo-archived"])
-        #expect(channels.map(\.group) == [nil, .pinned, .archived])
-        let archived = try #require(channels.last)
+        #expect(channels.contains { $0.group == .pinned })
+        let archived = try #require(channels.first { $0.group == .archived })
         #expect(try await api.editChannel(id: archived.id, changes: .init(group: .clear)).group == nil)
-        #expect(try await api.catalog().channels.last?.group == nil)
+        #expect(try await api.catalog().channels.first { $0.id == archived.id }?.group == nil)
         let refiled = try await api.editChannel(id: archived.id, changes: .init(group: .set(.archived)))
         #expect(refiled.group == .archived && refiled.updatedAt == archived.updatedAt)
     }

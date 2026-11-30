@@ -49,14 +49,9 @@ public final class ChannelCatalogStore {
     public var channels: [Channel] {
         guard var channels = state?.channels else { return [] }
         for change in changes {
-            switch change.kind {
-            case .edit(let edit):
-                if let index = channels.firstIndex(where: { $0.id == change.channelId }) {
-                    channels[index] = channels[index].applying(edit)
-                }
-            case .delete:
-                channels.removeAll { $0.id == change.channelId }
-            }
+            guard let index = channels.firstIndex(where: { $0.id == change.channelId }) else { continue }
+            if let edit = change.edit { channels[index] = channels[index].applying(edit) }
+            else { channels.remove(at: index) }
         }
         return channels
     }
@@ -226,24 +221,23 @@ public final class ChannelCatalogStore {
         for store in detailStores.values { store.retryPromptly() }
     }
 
-    /// Shows `edit` at once, until its one `PATCH` answers. The server's answer then shows, or after
-    /// a failure the server's channel shows again, and editing again is the retry.
+    /// Shows `edit` at once, until its one `PATCH` answers. What it changed then shows as the server's
+    /// answer has it, or after a failure as the server's channel does, and editing again is the retry.
     public func edit(_ edit: EditChannelInput, for channelId: String) async {
-        let change = Change(channelId: channelId, kind: .edit(edit))
+        let change = Change(channelId: channelId, edit: edit)
         changes.append(change)
         defer { changes.removeAll { $0.id == change.id } }
-        guard let answer = try? await api.editChannel(id: channelId, changes: edit),
-              var catalog = state, let current = catalog.channels.first(where: { $0.id == channelId }) else { return }
-        var channel = answer
-        channel.read(through: current.seenThrough)
-        catalog.apply(.channelUpserted(channel))
+        guard let answer = try? await api.editChannel(id: channelId, changes: edit), var catalog = state,
+              let index = catalog.channels.firstIndex(where: { $0.id == channelId }) else { return }
+        // The answer can be older than the list, so it settles only what the edit changed.
+        catalog.channels[index] = catalog.channels[index].applying(edit, answer: answer)
         state = catalog
     }
 
     /// Removes the channel at once, until its one `DELETE` answers. It then stays gone, or after a
     /// failure shows again, and deleting again is the retry.
     public func delete(_ channelId: String) async {
-        let change = Change(channelId: channelId, kind: .delete)
+        let change = Change(channelId: channelId, edit: nil)
         changes.append(change)
         defer { changes.removeAll { $0.id == change.id } }
         guard (try? await api.deleteChannel(id: channelId)) != nil else { return }
@@ -421,15 +415,10 @@ public final class ChannelCatalogStore {
 }
 
 extension ChannelCatalogStore {
-    /// A change to a channel that the server hasn't answered yet.
+    /// A change to a channel that the server hasn't answered yet: its edit, or nil for a delete.
     private struct Change {
-        enum Kind {
-            case edit(EditChannelInput)
-            case delete
-        }
-
         let id = UUID()
         let channelId: String
-        let kind: Kind
+        let edit: EditChannelInput?
     }
 }

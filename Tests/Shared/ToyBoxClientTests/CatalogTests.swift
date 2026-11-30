@@ -149,12 +149,14 @@ struct CatalogTests {
         return (catalog, mock)
     }
 
+    /// The answer is as old as the edit, so the request the stream delivers meanwhile stays, and the
+    /// answer settles only the fields the edit sent.
     @Test(arguments: [false, true])
-    @MainActor func anEditShowsAtOnceKeepsThroughTheStreamAndSettlesToTheServersAnswer(refused: Bool) async throws {
+    @MainActor func anEditShowsAtOnceAndSettlesOnlyWhatItChangedToTheServersAnswer(refused: Bool) async throws {
         var answer = testState().channel
+        answer.name = "Renamed by the server"
+        answer.purpose = "An older purpose"
         answer.group = .pinned
-        answer.name = "Renamed"
-        answer.purpose = "From the server"
         let response = try refused ? MockResponse(status: 500) : MockResponse.json(answer)
         let (catalog, mock) = try await catalogHoldingWrites(answer: response)
         defer { catalog.disconnect() }
@@ -162,18 +164,20 @@ struct CatalogTests {
         _ = try store.apply(.snapshot(testState()))
         let edit = Task { await catalog.edit(.init(name: "Renamed", group: .set(.pinned)), for: "test") }
         try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test") == 1 }
-        #expect(store.details?.name == "Renamed" && store.details?.group == .pinned)
-        var streamed = testState().channel
-        streamed.purpose = "Streamed"
-        #expect(mock.sendPendingBody(try catalogFrame("channel.upserted", ("channel", streamed)), path: "/api/v1/channels") == 1)
-        try await eventually { catalog.channels.first?.purpose == "Streamed" }
+        #expect(store.details?.name == "Renamed" && catalog.channels.first?.group == .pinned)
+        var newer = testState().channel
+        newer.latestSequence = 9
+        newer.requestSequence = 9
+        newer.request = testMessage(9)
+        #expect(mock.sendPendingBody(try catalogFrame("channel.upserted", ("channel", newer)), path: "/api/v1/channels") == 1)
+        try await eventually { catalog.channels.first?.requestSequence == 9 }
         #expect(catalog.channels.first?.name == "Renamed" && catalog.channels.first?.group == .pinned)
         mock.finishPendingResponses(path: "/api/v1/channels/test")
         await edit.value
         let shown = try #require(catalog.channels.first)
-        #expect([shown.name, shown.purpose] == (refused ? ["Test", "Streamed"] : ["Renamed", "From the server"]))
+        #expect(shown.name == (refused ? "Test" : "Renamed by the server") && store.details?.name == shown.name)
         #expect(shown.group == (refused ? nil : .pinned))
-        #expect(store.details?.name == shown.name && store.details?.group == shown.group)
+        #expect(shown.purpose == nil && shown.request?.sequence == 9 && shown.latestSequence == 9)
         let patch = try #require(mock.requests.first { $0.httpMethod == "PATCH" })
         #expect(try JSONDecoder().decode(JSONValue.self, from: requestBody(patch))
                 == .object(["name": .string("Renamed"), "group": .string("pinned")]))

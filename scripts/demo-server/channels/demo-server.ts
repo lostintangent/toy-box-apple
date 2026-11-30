@@ -158,6 +158,17 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
     for (const client of clients) send(client, event);
     for (const listener of changeListeners) listener();
   };
+  // Records a change to the channel as the server does, with a system message that moves its activity.
+  const appendSystemMessage = (content: Snapshot) => {
+    const timestamp = new Date().toISOString();
+    const message = { id: crypto.randomUUID(), sequence: snapshot.channel.latestSequence + 1, timestamp, sender: { type: 'system' }, content };
+    storedMessages.set(message.id, message);
+    snapshot.messages = [...snapshot.messages, message].slice(-100);
+    snapshot.revision++;
+    Object.assign(snapshot.channel, { latestSequence: message.sequence, updatedAt: timestamp });
+    publish({ type: 'message', revision: snapshot.revision, message });
+    return message;
+  };
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
     const pathname = url.pathname;
@@ -211,29 +222,20 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
         && (body.model === undefined || (typeof body.model?.provider === 'string' && typeof body.model?.name === 'string'))
         && (body.group === undefined || [null, 'pinned', 'archived'].includes(body.group));
       if (!valid) return json(response, 400, { error: 'Invalid request.' });
-      const timestamp = new Date().toISOString();
-      const announce = (content: Snapshot) => {
-        const message = { id: crypto.randomUUID(), sequence: snapshot.channel.latestSequence + 1, timestamp, sender: { type: 'system' }, content };
-        storedMessages.set(message.id, message);
-        snapshot.messages = [...snapshot.messages, message].slice(-100);
-        snapshot.revision++;
-        Object.assign(snapshot.channel, { latestSequence: message.sequence, updatedAt: timestamp });
-        publish({ type: 'message', revision: snapshot.revision, message });
-      };
       if (body!.group !== undefined) group = body!.group;
       if (body!.name !== undefined && body!.name !== snapshot.channel.name) {
         snapshot.channel.name = body!.name;
-        announce({ type: 'channel_renamed', actor: { type: 'user' }, name: body!.name });
+        appendSystemMessage({ type: 'channel_renamed', actor: { type: 'user' }, name: body!.name });
       }
       const purpose = body!.purpose === undefined ? snapshot.channel.purpose : body!.purpose || undefined;
       if (purpose !== snapshot.channel.purpose) {
         snapshot.channel.purpose = purpose;
-        announce({ type: 'channel_purpose_changed', actor: { type: 'user' }, purpose: purpose ?? null });
+        appendSystemMessage({ type: 'channel_purpose_changed', actor: { type: 'user' }, purpose: purpose ?? null });
       }
       if (body!.model && JSON.stringify(body!.model) !== JSON.stringify(snapshot.channel.model)) {
         snapshot.channel.model = body!.model;
-        snapshot.channel.updatedAt = timestamp;
-        publish({ type: 'model', revision: ++snapshot.revision, model: body!.model, updatedAt: timestamp });
+        snapshot.channel.updatedAt = new Date().toISOString();
+        publish({ type: 'model', revision: ++snapshot.revision, model: body!.model, updatedAt: snapshot.channel.updatedAt });
       }
       for (const listener of changeListeners) listener();
       return json(response, 200, catalogEntry({ ...snapshot.channel, group }, snapshot.request));
@@ -334,17 +336,7 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       }));
       snapshot.channel.tasks = unlink(snapshot.channel.tasks);
       snapshot.artifacts = snapshot.artifacts.filter(({ id }: Snapshot) => id !== artifactId);
-      const timestamp = new Date().toISOString();
-      const sequence = snapshot.channel.latestSequence + 1;
-      const message = {
-        id: crypto.randomUUID(), sequence, timestamp, sender: { type: 'system' },
-        content: { type: 'artifact_removed', actor: { type: 'user' }, artifact: { id: artifact.id, file: artifact.file, title: artifact.title, url: artifact.url } },
-      };
-      storedMessages.set(message.id, message);
-      snapshot.messages = [...snapshot.messages, message].slice(-100);
-      snapshot.revision++;
-      Object.assign(snapshot.channel, { latestSequence: sequence, updatedAt: timestamp });
-      publish({ type: 'message', revision: snapshot.revision, message });
+      appendSystemMessage({ type: 'artifact_removed', actor: { type: 'user' }, artifact: { id: artifact.id, file: artifact.file, title: artifact.title, url: artifact.url } });
       response.writeHead(204);
       response.end();
       return;
@@ -356,18 +348,8 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       const next = avatarFor(kind, snapshot.channel.id);
       if (!next) { json(response, 400, { error: 'Expected avatar=image or avatar=mark.' }); return; }
       serveAvatar(next);
-      const timestamp = new Date().toISOString();
-      const sequence = snapshot.channel.latestSequence + 1;
-      const message = {
-        id: crypto.randomUUID(), sequence, timestamp, sender: { type: 'system' },
-        content: { type: 'channel_avatar_changed', actor: { type: 'agent', agentId: snapshot.lead.id }, avatar: next },
-      };
-      storedMessages.set(message.id, message);
-      snapshot.messages = [...snapshot.messages, message].slice(-100);
-      snapshot.revision++;
-      Object.assign(snapshot.channel, { avatar: next, latestSequence: sequence, updatedAt: timestamp });
-      publish({ type: 'message', revision: snapshot.revision, message });
-      json(response, 201, message);
+      snapshot.channel.avatar = next;
+      json(response, 201, appendSystemMessage({ type: 'channel_avatar_changed', actor: { type: 'agent', agentId: snapshot.lead.id }, avatar: next }));
       return;
     }
     // An agent reacts to a message, as a working agent's status does. Without `reaction`, it removes its reaction.

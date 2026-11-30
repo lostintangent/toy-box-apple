@@ -1,10 +1,9 @@
 #!/usr/bin/env bun
 import { createHistoryFixture, historyChannelID, historyMessageCount, historyPageSize, writeHistoryPage }
     from "./channels/history-channel.ts";
-import { catalogEntry, createCatalogRoute, workingAgents } from "./channels/catalog-stream.ts";
 import { createDemoServer, loadDemoFixture } from "./channels/demo-server.ts";
 import { createDemoServerRoutes } from "./channels/server-routes.ts";
-import { createGroupedChannels } from "./channels/grouped-channels.ts";
+import { createDemoCatalog } from "./channels/demo-catalog.ts";
 import { type Snapshot } from "./channels/types.ts";
 
 if (process.argv.length > 2) throw new Error("Usage: bun run demo:history");
@@ -16,19 +15,7 @@ const { snapshot, history } = createHistoryFixture(source, { now, origin: `http:
 const channelID = historyChannelID;
 
 const demo = createDemoServer(snapshot, now, history);
-const grouped = createGroupedChannels(source, channelID, now);
-const catalog = createCatalogRoute(() => {
-    const { lead: { name, role, avatar }, channel, request, members, presence } = demo.snapshot();
-    const deleted = demo.isDeleted();
-    return {
-        lead: { name, role, avatar },
-        channels: [...(deleted ? [] : [catalogEntry(channel, request)]), ...grouped.entries()],
-        members: deleted ? [] : members,
-        working: deleted ? [] : workingAgents(presence),
-    };
-});
-demo.onChange(catalog.publish);
-grouped.onChange(catalog.publish);
+const catalog = createDemoCatalog(demo, source, now);
 // It has no installed release, so it offers no update.
 const release = createDemoServerRoutes(demo.server, { id: `history-demo-${port}`, computer: "History Demo", mode: "unmanaged" });
 const handlers = demo.server.listeners("request");
@@ -42,7 +29,7 @@ demo.server.on("request", (request, response) => {
         return;
     }
     if (release.handle(request, response, url)) return;
-    if (grouped.handle(request, response, url)) return;
+    if (catalog.handle(request, response, url)) return;
     if (url.pathname === `/api/v1/channels/${channelID}/messages`) {
         if (request.method !== "GET") {
             response.writeHead(405, { "Content-Type": "application/json", Allow: "GET" });
@@ -62,8 +49,7 @@ demo.server.listen(port, "127.0.0.1", () => {
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
-        catalog.close();
-        void grouped.close();
+        void catalog.close();
         void demo.close().catch(error => { console.error(error); process.exitCode = 1; });
     });
 }

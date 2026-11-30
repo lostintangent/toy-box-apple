@@ -11,13 +11,15 @@ public struct ChannelListing {
         self.openChannelIDs = openChannelIDs
     }
 
-    /// Reads live details and the request independently of status and transcript events.
-    /// Activity times remain the catalog's so live state does not reorder the list.
+    /// An open channel's folder, preview and request come from its own stream, which can deliver them
+    /// before the channel list does. The rest is the list's row, so live state never reorders it.
     public func channel(_ channel: Channel) -> Channel {
         guard openChannelIDs.contains(channel.id), let store = catalog?.existingChannel(id: channel.id),
               let details = store.details else { return channel }
-        var live = details.applying(to: channel, requestSequence: store.requestSequence)
-        // The channel's own stream can deliver a request before the channel list does.
+        var live = channel
+        live.directory = details.directory
+        live.preview = details.preview
+        live.requestSequence = store.requestSequence
         live.request = store.request
         return live
     }
