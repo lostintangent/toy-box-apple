@@ -2006,7 +2006,10 @@ UIKit's own scroll edge effects and interactive keyboard dismissal.
 **The Mac's stack.** The Mac scrolls the conversation with SwiftUI's own tools wherever those meet
 the rules above, and adds code only where they don't, each addition naming the gap it measured.
 Its rows sit in a `LazyVStack`, and a row the lazy stack hasn't built is placed by its ID, which
-builds it in the same write. `scrollPosition(id:)` alone doesn't meet those rules. Measured with
+builds it in the same write. The phone's collection view doesn't carry over: on macOS 27,
+`NSCollectionView` prepares nothing ahead of an upward scroll and each hosted SwiftUI row runs two
+passes, about 6.7 ms per new row, so a first scroll up through history dropped 11 to 38 frames
+where the stack dropped none. `scrollPosition(id:)` alone doesn't meet those rules. Measured with
 real rows and real trackpad events over history-demo, these are the gaps the Mac's own follow,
 hold and resize code covers. It shares the landing's target, Reveal's paging and the viewport's
 reading rules with the phone:
