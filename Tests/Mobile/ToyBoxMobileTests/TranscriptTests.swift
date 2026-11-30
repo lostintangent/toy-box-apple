@@ -408,28 +408,33 @@ struct TranscriptTests {
         func endOffset() -> CGFloat {
             collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
         }
-        func misfits() -> [String] {
-            collectionView.visibleCells.compactMap { cell in
-                guard let id = (cell as? TranscriptCell<TranscriptCellContent<Text>>)?.id else { return nil }
-                let fit = UIHostingController(rootView: message(id))
-                    .sizeThatFits(in: CGSize(width: cell.bounds.width, height: .greatestFiniteMagnitude)).height
-                return abs(ceil(fit) - cell.bounds.height) < 1 ? nil : "\(id) is \(cell.bounds.height) for \(ceil(fit))"
+        /// Each visible row that isn't as tall as its message at the row's width, or nil before any row shows.
+        func misfits() -> [String]? {
+            let shown = collectionView.indexPathsForVisibleItems.compactMap { path in
+                collectionView.cellForItem(at: path).map { (rows[path.item].id, $0.bounds) }
+            }
+            guard !shown.isEmpty else { return nil }
+            return shown.compactMap { id, bounds in
+                let fit = ceil(UIHostingController(rootView: message(id))
+                    .sizeThatFits(in: CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height)
+                return abs(fit - bounds.height) < 1 ? nil : "\(id) is \(bounds.height) for \(fit)"
             }
         }
-        func atEnd(_ step: String) async throws {
-            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(misfits())",
+        func atEnd(_ step: String, width: CGFloat, bottom: CGFloat) async throws {
+            try await waitUntil("\(step): \(link.layout.transcript.place) at \(collectionView.contentOffset.y) of \(endOffset()), \(String(describing: misfits()))",
                                 in: host.view) {
-                link.layout.transcript.place == .end && collectionView.bounds.height > 0
-                    && abs(collectionView.contentOffset.y - endOffset()) < 0.5 && misfits().isEmpty
+                collectionView.bounds.width == width && collectionView.contentInset.bottom == bottom
+                    && link.layout.transcript.place == .end
+                    && abs(collectionView.contentOffset.y - endOffset()) < 0.5 && misfits()?.isEmpty == true
             }
         }
-        try await atEnd("open")
+        try await atEnd("open", width: 466, bottom: 80)
         window.frame = CGRect(x: 0, y: 0, width: 951, height: 669)
-        try await atEnd("snapshot size")
+        try await atEnd("snapshot size", width: 951, bottom: 80)
         window.frame = CGRect(x: 0, y: 0, width: 466, height: 678)
-        try await atEnd("back to folded")
+        try await atEnd("back to folded", width: 466, bottom: 80)
         host.rootView = list(bottom: 56)
-        try await atEnd("shorter bottom inset")
+        try await atEnd("shorter bottom inset", width: 466, bottom: 56)
     }
 
     /// Unfolded, the split view keeps one channel screen and swaps its store. Message numbers count
