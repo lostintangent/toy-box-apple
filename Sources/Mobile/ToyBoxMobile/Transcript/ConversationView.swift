@@ -64,50 +64,42 @@ struct ConversationView: View {
         GeometryReader { proxy in
             // The bars' insets reach the list in the layout pass that changes them, so the rows never
             // settle under a bar that grew, or move once it has.
-            TranscriptList(rows: listRows.map(\.transcriptItem), viewID: interaction.messageView, insets: proxy.safeAreaInsets,
-                           isFinding: find.isPresented, link: list) { id in
-                if let row = byID[id] {
-                    Group {
-                        switch row.content {
-                        case .olderHistory:
-                            TranscriptPagingAccessory(isLoading: store.isLoadingOlder, error: store.historyError) {
-                                Task { await loadOlder(retrying: true) }
-                            }
-                        case .divider(let divider):
-                            TranscriptDividerRow(divider: divider, catchUp: divider.unread ? card : nil)
-                                .padding(.horizontal, edge)
-                        case .item(let item):
-                            TranscriptItemView(item: item, channel: channel, statusReactions: statusReactions,
-                                               isHighlighted: item.messages.contains { $0.sequence == revealer.highlightedSequence },
-                                               isExpanded: expanded.contains(item.id),
-                                               findHighlight: item.messages.lazy.compactMap { findHighlights[$0.sequence] }.first,
-                                               choices: item.messages.contains { $0.sequence == requestChoices?.sequence }
-                                                   ? requestChoices : nil,
-                                               bookmark: item.bookmarkable
-                                                   ? TranscriptBookmark(sequence: item.sequence, bookmarks: bookmarks,
-                                                                        isConnected: isConnected, store: store)
-                                                   : nil,
-                                               onChoose: { interaction.sendSuggestedReply($0, store: store) }) { expands in
-                                // Keep the tapped message's top where it is, or bring it back when it collapses.
-                                list.setExpanded(expands, forRow: item.id)
-                                if expands { expanded.insert(item.id) } else { expanded.remove(item.id) }
-                            }
-                                .equatable()
-                                .padding(.horizontal, edge)
-                        case .sending(let id):
-                            if let message = attempts[id] {
-                                TranscriptSending(message: message, outbox: store.outbox,
-                                                  isConnected: isConnected, channel: channel)
-                                    .padding(.horizontal, edge)
-                            }
-                        case .empty:
-                            Color.clear.frame(height: 0)
-                        }
-                    }
-                    .padding(.bottom, row.gapBelow)
-                    .background { Color.clear.contentShape(.rect).onTapGesture(perform: dismissKeyboard) }
+            TranscriptList(rows: listRows.map { row in
+                let content: TranscriptListRowView.Content = switch row.content {
+                case .olderHistory:
+                    .olderHistory(TranscriptPagingAccessory(isLoading: store.isLoadingOlder, error: store.historyError) {
+                        Task { await loadOlder(retrying: true) }
+                    })
+                case .divider(let divider):
+                    .divider(TranscriptDividerRow(divider: divider, catchUp: divider.unread ? card : nil))
+                case .item(let item):
+                    .item(TranscriptItemView(item: item, channel: channel,
+                                             statusReactions: item.statusReactions(statusReactions),
+                                             isHighlighted: item.messages.contains { $0.sequence == revealer.highlightedSequence },
+                                             isExpanded: expanded.contains(item.id),
+                                             findHighlight: item.messages.lazy.compactMap { findHighlights[$0.sequence] }.first,
+                                             choices: item.messages.contains { $0.sequence == requestChoices?.sequence }
+                                                 ? requestChoices : nil,
+                                             bookmark: item.bookmarkable
+                                                 ? TranscriptBookmark(sequence: item.sequence, bookmarks: bookmarks,
+                                                                      isConnected: isConnected, store: store)
+                                                 : nil,
+                                             onChoose: { interaction.sendSuggestedReply($0, store: store) }) { expands in
+                        // Keep the tapped message's top where it is, or bring it back when it collapses.
+                        list.setExpanded(expands, forRow: item.id)
+                        if expands { expanded.insert(item.id) } else { expanded.remove(item.id) }
+                    })
+                case .sending(let id):
+                    attempts[id].map {
+                        .sending(TranscriptSending(message: $0, outbox: store.outbox, isConnected: isConnected,
+                                                   channel: channel))
+                    } ?? .empty
+                case .empty:
+                    .empty
                 }
-            }
+                return TranscriptListRowView(row: row, content: content, edge: edge, dismissKeyboard: dismissKeyboard)
+            }, item: \.row.transcriptItem, viewID: interaction.messageView, insets: proxy.safeAreaInsets,
+                           isFinding: find.isPresented, link: list)
             // The rows scroll under the bars and keyboard, which reach them as the list's insets.
             .ignoresSafeArea()
             .opacity(landsOnReveal ? 0 : 1)
@@ -304,11 +296,61 @@ struct ConversationView: View {
     }
 }
 
+/// One row of the list, as the values it draws, so the list redraws a row only when they change.
+/// Its actions stay out of the comparison, since they only call back into the channel.
+private struct TranscriptListRowView: View, @MainActor Equatable {
+    enum Content {
+        case olderHistory(TranscriptPagingAccessory)
+        case divider(TranscriptDividerRow)
+        case item(TranscriptItemView)
+        case sending(TranscriptSending)
+        case empty
+    }
+
+    let row: TranscriptListRow
+    let content: Content
+    let edge: CGFloat
+    let dismissKeyboard: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        guard lhs.row.gapBelow == rhs.row.gapBelow, lhs.edge == rhs.edge else { return false }
+        return switch (lhs.content, rhs.content) {
+        case let (.olderHistory(lhs), .olderHistory(rhs)): lhs == rhs
+        case let (.divider(lhs), .divider(rhs)): lhs == rhs
+        case let (.item(lhs), .item(rhs)): lhs == rhs
+        case let (.sending(lhs), .sending(rhs)): lhs == rhs
+        case (.empty, .empty): true
+        default: false
+        }
+    }
+
+    var body: some View {
+        Group {
+            switch content {
+            case .olderHistory(let accessory):
+                accessory
+            case .divider(let divider):
+                divider.padding(.horizontal, edge)
+            case .item(let item):
+                item.padding(.horizontal, edge)
+            case .sending(let sending):
+                sending.padding(.horizontal, edge)
+            case .empty:
+                Color.clear.frame(height: 0)
+            }
+        }
+        .padding(.bottom, row.gapBelow)
+        .background { Color.clear.contentShape(.rect).onTapGesture(perform: dismissKeyboard) }
+    }
+}
+
 /// The top accessory that shows paging progress or a retry.
-private struct TranscriptPagingAccessory: View {
+private struct TranscriptPagingAccessory: View, @MainActor Equatable {
     let isLoading: Bool
     let error: String?
     let load: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.isLoading == rhs.isLoading && lhs.error == rhs.error }
 
     var body: some View {
         Group {
@@ -329,11 +371,15 @@ private struct TranscriptPagingAccessory: View {
 
 /// A message on its way, drawn exactly as it will be once sent, so confirming it changes nothing on
 /// screen. A failed one adds only its red wash and Retry, with Delete in the bubble's menu.
-private struct TranscriptSending: View {
+private struct TranscriptSending: View, @MainActor Equatable {
     let message: ChannelOutbox.Message
     let outbox: ChannelOutbox?
     let isConnected: Bool
     let channel: TranscriptRowChannel
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.message == rhs.message && lhs.isConnected == rhs.isConnected && lhs.channel == rhs.channel
+    }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
@@ -359,6 +405,14 @@ private struct TranscriptSending: View {
         guard message.state == .notSent else { return nil }
         let outbox = outbox, id = message.id
         return { outbox?.withdraw(id) }
+    }
+}
+
+private extension TranscriptItem {
+    /// The status reactions on this item's own messages, so a reaction elsewhere leaves its row as it was.
+    func statusReactions(_ all: [Int: [ChannelReaction]]) -> [Int: [ChannelReaction]] {
+        guard !all.isEmpty else { return [:] }
+        return messages.reduce(into: [:]) { own, message in own[message.sequence] = all[message.sequence] }
     }
 }
 

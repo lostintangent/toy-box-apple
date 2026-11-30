@@ -64,11 +64,16 @@ struct TranscriptItemView: View, @MainActor Equatable {
 
 /// A divider's own row: the landing's summary, when it's New's, above the rule. Dismissing the
 /// summary moves VoiceOver to the rule it leaves.
-struct TranscriptDividerRow: View {
+struct TranscriptDividerRow: View, @MainActor Equatable {
     let divider: TranscriptDivider
     var catchUp: (session: TranscriptCatchUpSession, store: ChannelStore)?
     @AppStorage(IntelligenceSettings.summarizesNewMessages) private var summarizes = true
     @AccessibilityFocusState private var focusesDivider: Bool
+
+    /// The summary draws its own session's changes, so a row changes only with another session.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.divider == rhs.divider && lhs.catchUp?.session === rhs.catchUp?.session
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -386,10 +386,10 @@ struct TranscriptTests {
     @Test func aSnapshotResizeAndAShorterBottomInsetKeepTheEndInView() async throws {
         let link = TranscriptListLink()
         let rows = (0..<40).map { Transcript<String>.Item(id: "\($0)", estimatedHeight: 80) }
-        func list(bottom: CGFloat) -> TranscriptList<Text> {
-            TranscriptList(rows: rows, viewID: "rows",
+        func list(bottom: CGFloat) -> TranscriptList<ListedRow> {
+            TranscriptList(rows: rows.map { ListedRow(id: $0.id, text: message($0.id)) }, item: \.item, viewID: "rows",
                            insets: EdgeInsets(top: 0, leading: 16, bottom: bottom, trailing: 16),
-                           isFinding: false, link: link, row: message)
+                           isFinding: false, link: link)
         }
         func message(_ id: String) -> Text {
             Text("Message \(id): " + String(repeating: "a few words that wrap ", count: 2 + Int(id)! % 7 * 3))
@@ -446,8 +446,9 @@ struct TranscriptTests {
         let rows = (0..<30).map { Transcript<String>.Item(id: "\($0)", estimatedHeight: 60) }
         let content = ChangingRows()
         let host = UIHostingController(rootView: TranscriptList(
-            rows: rows, viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
-            isFinding: false, link: link) { ChangingRow(id: $0, content: content) })
+            rows: rows.map { ChangingRow(id: $0.id, content: content) }, item: { .init(id: $0.id, estimatedHeight: 60) },
+            viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+            isFinding: false, link: link))
         host.safeAreaRegions = []
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
         window.rootViewController = host
@@ -512,6 +513,33 @@ struct TranscriptTests {
         content.text["27"] = long
         try await settles("rewrap")
         #expect(moves.isEmpty, "\(moves)")
+    }
+
+    /// A row whose value changes, like a reaction on one message, redraws in its cell with nothing
+    /// else on the list changing, while the rows around it keep what they drew (t1503).
+    @Test func aRowWhoseValueChangesRedrawsInItsCell() async throws {
+        let link = TranscriptListLink()
+        let drawn = DrawnRows()
+        func list(marked: String?) -> TranscriptList<ListedRow> {
+            TranscriptList(rows: (0..<30).map { ListedRow(id: "\($0)", text: Text("Message \($0)"), isMarked: "\($0)" == marked,
+                                                           drawn: drawn) },
+                           item: \.item, viewID: "rows", insets: EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16),
+                           isFinding: false, link: link)
+        }
+        let host = UIHostingController(rootView: list(marked: nil))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        link.open(at: nil, pinned: false)
+        try await waitUntil("the end shows", in: host.view) { drawn.ids.contains("29") }
+
+        drawn.ids = []
+        host.rootView = list(marked: "28")
+        try await waitUntil("row 28 draws, drew \(drawn.ids)", in: host.view) { drawn.ids.contains("28") }
+        #expect(drawn.ids == ["28"])
     }
 
     /// Unfolded, the split view keeps one channel screen and swaps its store. Message numbers count
@@ -609,14 +637,39 @@ private final class ChangingRows {
     var media: [String: CGFloat] = [:]
 }
 
-private struct ChangingRow: View {
+private struct ChangingRow: View, @MainActor Equatable {
     let id: String
     let content: ChangingRows
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.content === rhs.content }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(content.text[id] ?? "Message \(id)").font(.body.monospaced())
             Color.clear.frame(height: content.media[id] ?? 0)
         }
+    }
+}
+
+/// The rows a hosted list drew, by id, in order.
+@MainActor
+private final class DrawnRows {
+    var ids: [String] = []
+}
+
+/// A hosted list's row of text, which records each time it draws.
+private struct ListedRow: View, @MainActor Equatable {
+    let id: String
+    let text: Text
+    var isMarked = false
+    var drawn: DrawnRows?
+
+    var item: Transcript<String>.Item { .init(id: id, estimatedHeight: 80) }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.text == rhs.text && lhs.isMarked == rhs.isMarked }
+
+    var body: some View {
+        let _ = drawn?.ids.append(id)
+        text.bold(isMarked)
     }
 }

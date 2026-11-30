@@ -58,16 +58,19 @@ final class TranscriptListLink {
 
 /// The phone's transcript: UIKit's list stacked from the bottom, each row a hosted SwiftUI view, laid
 /// out by `TranscriptLayout`, which keeps the reader's place through every measure, page, inset and
-/// resize. Only the link's targets write the scroll, once each.
-struct TranscriptList<Row: View>: UIViewControllerRepresentable {
-    let rows: [Transcript<String>.Item]
+/// resize. Only the link's targets write the scroll, once each. Each row is a value compared with the
+/// one it replaces, so an update redraws only the rows that changed.
+struct TranscriptList<Row: View & Equatable>: UIViewControllerRepresentable {
+    /// Top to bottom.
+    let rows: [Row]
+    /// Each row's place in the transcript.
+    let item: (Row) -> Transcript<String>.Item
     /// Changes when the rows are a different set, like another Message View.
     let viewID: AnyHashable
     /// The bars' and keyboard's insets, which the rows scroll under.
     let insets: EdgeInsets
     let isFinding: Bool
     let link: TranscriptListLink
-    @ViewBuilder let row: (String) -> Row
 
     func makeUIViewController(context: Context) -> TranscriptListController<Row> {
         TranscriptListController(link: link)
@@ -82,7 +85,7 @@ struct TranscriptList<Row: View>: UIViewControllerRepresentable {
     }
 }
 
-final class TranscriptListController<Row: View>: UIViewController, UICollectionViewDelegate {
+final class TranscriptListController<Row: View & Equatable>: UIViewController, UICollectionViewDelegate {
     /// The space above the first row, below the top bar.
     private static var topPadding: CGFloat { 12 }
 
@@ -91,9 +94,8 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     private lazy var collectionView = TranscriptCollectionView(frame: .zero, collectionViewLayout: layout)
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
     private var list: TranscriptList<Row>?
+    private var rows: [String: Row] = [:]
     private var environment = EnvironmentValues()
-    /// Counts updates, so a cell built before the latest one refreshes as it appears.
-    private var version = 0
     private var isScrollingToTop = false
     private var trace: TranscriptListTrace?
 
@@ -124,7 +126,7 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
         let registration = UICollectionView.CellRegistration<TranscriptCell<TranscriptCellContent<Row>>, String> {
             [weak self] cell, _, id in
             guard let self, let content = self.content(id) else { return }
-            cell.show(content, id: id, version: self.version, in: self)
+            cell.show(content, id: id, in: self)
         }
         dataSource = .init(collectionView: collectionView) { collectionView, indexPath, id in
             collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: id)
@@ -152,8 +154,8 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     }
 
     private func content(_ id: String) -> TranscriptCellContent<Row>? {
-        list.map {
-            TranscriptCellContent(id: id, row: $0.row(id), environment: environment) { [weak self] height in
+        rows[id].map {
+            TranscriptCellContent(id: id, row: $0, environment: environment) { [weak self] height in
                 self?.rowChangedHeight(height, id: id)
             }
         }
@@ -170,13 +172,26 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
     func update(_ list: TranscriptList<Row>, environment: EnvironmentValues) {
         let previous = self.list
         self.list = list
+        let items = list.rows.map(list.item)
+        let rows = Dictionary(zip(items.map(\.id), list.rows), uniquingKeysWith: { first, _ in first })
         let textSizeChanged = environment.dynamicTypeSize != self.environment.dynamicTypeSize
+        // A row that stays and draws differently, or every row when what they draw around them changed.
+        let changed = Self.redrawsRows(from: self.environment, to: environment)
+            ? self.rows.keys.filter { rows[$0] != nil }
+            : self.rows.compactMap { id, row in rows[id].flatMap { $0 != row ? id : nil } }
+        self.rows = rows
         self.environment = environment
-        version += 1
         // Find pauses following, and closing it catches up unless the reader moved meanwhile.
         layout.transcript.followsOnAppend = !list.isFinding
-        let rowsChanged = list.rows.map(\.id) != layout.transcript.items.map(\.id)
-        if rowsChanged { apply(list.rows, usingReloadData: previous.map { $0.viewID != list.viewID } ?? false) }
+        let rowsChanged = items.map(\.id) != layout.transcript.items.map(\.id)
+        if rowsChanged {
+            apply(items, reconfiguring: changed, usingReloadData: previous.map { $0.viewID != list.viewID } ?? false)
+        } else if !changed.isEmpty {
+            var snapshot = dataSource.snapshot()
+            snapshot.reconfigureItems(changed)
+            TranscriptListTrace.log("reconfigure \(changed.count)")
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
         let insets = UIEdgeInsets(top: list.insets.top + Self.topPadding, left: 0, bottom: list.insets.bottom, right: 0)
         let insetsChanged = collectionView.contentInset != insets
         if insetsChanged {
@@ -198,21 +213,30 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
             layout.updateVisibleSize()
             layout.keepPlace()
         }
-        for cell in collectionView.visibleCells {
-            guard let cell = cell as? TranscriptCell<TranscriptCellContent<Row>>, let id = cell.id,
-                  let content = content(id) else { continue }
-            cell.show(content, id: id, version: version, in: self)
-        }
         // A target waiting in the transcript lands in the next layout pass.
         collectionView.setNeedsLayout()
         link.report()
     }
 
-    private func apply(_ rows: [Transcript<String>.Item], usingReloadData: Bool) {
+    /// Whether a change around the list changes how its rows draw. Hosted rows see only the
+    /// environment the list passes them, so each takes the change.
+    private static func redrawsRows(from old: EnvironmentValues, to new: EnvironmentValues) -> Bool {
+        old.dynamicTypeSize != new.dynamicTypeSize || old.colorScheme != new.colorScheme
+            || old.colorSchemeContrast != new.colorSchemeContrast || old.displayScale != new.displayScale
+            || old.horizontalSizeClass != new.horizontalSizeClass || old.legibilityWeight != new.legibilityWeight
+            || old.layoutDirection != new.layoutDirection
+            || old.accessibilityReduceMotion != new.accessibilityReduceMotion
+            || old.accessibilityVoiceOverEnabled != new.accessibilityVoiceOverEnabled
+    }
+
+    /// Applies a new set of rows, and gives the rows in `changed` their new values. UIKit reconfigures
+    /// those in their cells, shown or built ahead, and every other cell keeps what it draws.
+    private func apply(_ rows: [Transcript<String>.Item], reconfiguring changed: [String], usingReloadData: Bool) {
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
         snapshot.appendItems(rows.map(\.id))
-        TranscriptListTrace.log("apply n \(rows.count)\(usingReloadData ? " reload" : "")")
+        if !usingReloadData { snapshot.reconfigureItems(changed) }
+        TranscriptListTrace.log("apply n \(rows.count) changed \(changed.count)\(usingReloadData ? " reload" : "")")
         layout.willApply(rows, usingReloadData: usingReloadData)
         if usingReloadData {
             // A different view is a new list, so the old offset goes with it. Left past the new
@@ -290,14 +314,6 @@ final class TranscriptListController<Row: View>: UIViewController, UICollectionV
         readerScrolled(isScrolling: false)
     }
 
-    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell,
-                        forItemAt indexPath: IndexPath) {
-        // A cell built ahead of time catches up with updates made since.
-        guard let cell = cell as? TranscriptCell<TranscriptCellContent<Row>>, cell.version != version,
-              let id = cell.id, let content = content(id) else { return }
-        cell.show(content, id: id, version: version, in: self)
-    }
-
     @objc private func dismissKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
@@ -371,11 +387,9 @@ final class TranscriptCollectionView: UICollectionView {
 final class TranscriptCell<Content: View>: UICollectionViewCell {
     private var host: UIHostingController<Content>?
     private(set) var id: String?
-    private(set) var version = 0
 
-    func show(_ content: Content, id: String, version: Int, in parent: UIViewController) {
+    func show(_ content: Content, id: String, in parent: UIViewController) {
         self.id = id
-        self.version = version
         if let host {
             host.rootView = content
             return
