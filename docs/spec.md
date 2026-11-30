@@ -459,7 +459,7 @@ server's version to decide what it supports. Every server is assumed to serve ev
 
 | Request | Use |
 | --- | --- |
-| `GET /api/v1/channels` | Catalog `{channels, members, lead, working}` for the sidebar. `lead` is the profile every channel's lead shares, under the channel's ID, and is always present, so a catalog without it is a protocol error and the apps never substitute their own art. `working` lists running agent IDs. Its channels carry no `tasks`, which only a channel's snapshot carries, and each carries `request`, its waiting message without reactions, or `null`, whose sequence is always `requestSequence`, and `group`: `"pinned"`, `"archived"` or `null`, which a server older than Toy Box 0.4.10 omits and the apps read as `null`. With `Accept: text/event-stream` it streams: `snapshot` with the catalog, then `working`, `channel.upserted`, `channel.deleted`, `channel.member.upserted` and `channel.member.deleted`, with a keepalive every 5 seconds. There's no cursor, so every reconnect starts with a fresh `snapshot` |
+| `GET /api/v1/channels` | Catalog `{channels, members, lead, working}` for the sidebar. `lead` is the profile every channel's lead shares, under the channel's ID, and is always present, so a catalog without it is a protocol error and the apps never substitute their own art. `working` lists running agent IDs. Its channels carry no `tasks`, which only a channel's snapshot carries, and each carries `request`, its waiting message without reactions, or `null`, whose sequence is always `requestSequence`, and `group`: `"pinned"`, `"archived"` or `null`. A channel's own snapshot carries no `group`, so the apps read it only from the catalog. With `Accept: text/event-stream` it streams: `snapshot` with the catalog, then `working`, `channel.upserted`, `channel.deleted`, `channel.member.upserted` and `channel.member.deleted`, with a keepalive every 5 seconds. There's no cursor, so every reconnect starts with a fresh `snapshot` |
 | `GET /api/v1/channels/:id` (SSE) | `snapshot`, then live events. With `after`: replay, then `resumed`. The store holds the replay and publishes it with `resumed` as one change, so a reopened channel never redraws what it missed event by event. A drop mid-replay publishes nothing, and the retry asks again after the published revision. Presence isn't read from this stream, which is dropping it: the client ignores `presence` events and any `resumed` payload, and decodes a snapshot without `presence`. `deleted` is terminal |
 | `GET /api/v1/channels/:id/messages?before=N` | Older page of up to 100 messages `{revision, messages}` |
 | `POST /api/v1/channels/:id/messages` | `{id, content, attachments?}` with a client UUID. 201 returns the message, and the stored one for an ID the channel already has. An ID from another channel is 422 |
@@ -1234,9 +1234,11 @@ disabled wherever Edit Channel… is.
   (`toolbarTitleMenu`), is on. It's off at first, and each device keeps its own. Archiving the
   open channel leaves it open, and its menus still offer Unarchive.
 - **When shown, an Archived row ends each server** that has an archived channel: `archivebox` in
-  the mark's slot, then "Archived" (13 medium, secondary) and its count (tertiary), with a
-  trailing chevron. It's 36 high on the Mac and at least 44 on the phone, starts folded, and
-  clicking or tapping it opens its channels beneath it, unindented, each keeping its own marks.
+  the mark's slot, then "Archived" in secondary and its count in tertiary, 13 medium on the Mac and
+  17 regular on the phone, like the names beside it. A trailing chevron points forward while it's
+  folded and down while it's open, like the server headers. It's 36 high on the Mac and at least 44
+  on the phone, starts folded, and clicking or tapping it opens its channels beneath it,
+  unindented, each keeping its own marks.
   The row itself shows no attention, since archiving is a choice to stop watching.
 - **What the list sums up leaves archived channels out:** the phone's server count, a collapsed
   server's waiting symbol, the phone's Needs You card and Next Channel Needing Attention. Search
