@@ -43,7 +43,9 @@ final class TranscriptListLink {
             let transcript = layout.transcript
             let isAtEnd = transcript.items.isEmpty || transcript.intent == .open || transcript.isAtEnd
             if isAtEnd != self.isAtEnd { self.isAtEnd = isAtEnd }
-            if transcript.wantsEarlierItems != wantsEarlierRows { wantsEarlierRows = transcript.wantsEarlierItems }
+            let wants = TranscriptListSpike.pagesAtTop
+                ? transcript.wantsEarlierItems && transcript.contentOffset.y < 32 : transcript.wantsEarlierItems
+            if wants != wantsEarlierRows { wantsEarlierRows = wants }
         }
     }
 }
@@ -138,7 +140,22 @@ final class TranscriptListController<Row: View>: NSObject {
     private var lastSummary = ""
 
     private func content(_ id: String) -> TranscriptCellContent<Row>? {
-        list.map { TranscriptCellContent(id: id, row: $0.row(id), environment: environment) }
+        list.map {
+            TranscriptCellContent(id: id, row: $0.row(id), environment: environment) { [weak self] id, height in
+                self?.resize(id, to: height)
+            }
+        }
+    }
+
+    private func resize(_ id: String, to height: CGFloat) {
+        guard let index = layout.transcript.items.firstIndex(where: { $0.id == id }),
+              let original = layout.layoutAttributesForItem(at: IndexPath(item: index, section: 0)) else { return }
+        let preferred = original.copy() as! NSCollectionViewLayoutAttributes
+        preferred.size.height = height
+        guard layout.shouldInvalidateLayout(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original)
+        else { return }
+        layout.invalidateLayout(with: layout.invalidationContext(forPreferredLayoutAttributes: preferred,
+                                                                 withOriginalAttributes: original))
     }
 
     func update(_ list: TranscriptList<Row>, environment: EnvironmentValues) {
@@ -169,6 +186,11 @@ final class TranscriptListController<Row: View>: NSObject {
     }
 
     private func apply(_ rows: [Transcript<String>.Item], usingReloadData: Bool) {
+        let start = DispatchTime.now().uptimeNanoseconds
+        defer {
+            TranscriptListItemCost.note(String(format: "apply %d rows %.1f ms", rows.count,
+                                               Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6))
+        }
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
         snapshot.appendItems(rows.map(\.id))
@@ -223,9 +245,14 @@ struct TranscriptCellContent<Row: View>: View {
     let id: String
     let row: Row
     let environment: EnvironmentValues
+    /// AppKit measures an item only as it first appears, so the row reports its own height whenever
+    /// its width or content changes it.
+    let resize: (String, CGFloat) -> Void
 
     var body: some View {
         row.environment(\.self, environment).id(id)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { resize(id, $0.height) }
     }
 }
 
@@ -246,11 +273,23 @@ final class TranscriptCollectionView: NSCollectionView {
     override func layout() {
         isLayingOut = true
         defer { isLayingOut = false }
+        let start = DispatchTime.now().uptimeNanoseconds
         let resolved = willLayout?() ?? false
         if resolved { write?() }
+        let superStart = DispatchTime.now().uptimeNanoseconds
         super.layout()
+        let superEnd = DispatchTime.now().uptimeNanoseconds
         write?()
         didLayout?()
+        let end = DispatchTime.now().uptimeNanoseconds
+        if end - start > 8_000_000 {
+            TranscriptListItemCost.note(String(format: "slow layout %.1f ms (willLayout %.1f, super %.1f, after %.1f), %d items",
+                                               Double(end - start) / 1e6, Double(superStart - start) / 1e6,
+                                               Double(superEnd - superStart) / 1e6, Double(end - superEnd) / 1e6,
+                                               numberOfItems(inSection: 0)) + ", " + TranscriptListItemCost.takeSized())
+        } else {
+            _ = TranscriptListItemCost.takeSized()
+        }
     }
 }
 
@@ -300,16 +339,44 @@ enum TranscriptListItemCost {
         FileHandle.standardError.write(Data("[transcript-list] \(line)\n".utf8))
     }
 
+    private static let file: FileHandle? = {
+        let path = "/tmp/tbm-transcript-t1492s/list.log"
+        FileManager.default.createFile(atPath: path, contents: nil)
+        return FileHandle(forWritingAtPath: path)
+    }()
+
+    /// Logs a measurement to stderr and the spike's log file, which outlives the benchmark's logs.
+    static func note(_ line: String) {
+        log(line)
+        file?.seekToEndOfFile()
+        file?.write(Data("\(line)\n".utf8))
+    }
+
+    static var sizedSinceLayout = (count: 0, nanoseconds: UInt64(0))
+
+    static func takeSized() -> String {
+        defer { sizedSinceLayout = (0, 0) }
+        return String(format: "%d rows sized in %.1f ms", sizedSinceLayout.count,
+                      Double(sizedSinceLayout.nanoseconds) / 1e6)
+    }
+
     static func record(_ nanoseconds: UInt64) {
         samples.append(nanoseconds)
+        sizedSinceLayout.count += 1
+        sizedSinceLayout.nanoseconds += nanoseconds
         guard samples.count % 50 == 0 else { return }
         let sorted = samples.sorted()
         let ms = { (value: UInt64) in String(format: "%.2f", Double(value) / 1_000_000) }
-        log("sized \(samples.count) rows, median \(ms(sorted[sorted.count / 2])) ms, p90 \(ms(sorted[sorted.count * 9 / 10])) ms")
+        note("sized \(samples.count) rows, median \(ms(sorted[sorted.count / 2])) ms, p90 \(ms(sorted[sorted.count * 9 / 10])) ms, max \(ms(sorted.last!)) ms")
     }
 }
 
-/// Spike t1492: `TOY_BOX_TRANSCRIPT_LIST=collection` shows the conversation on the collection view.
+/// Spike t1492: `TOY_BOX_TRANSCRIPT_LIST=collection`, or the `TranscriptList` default set to
+/// `collection`, shows the conversation on the collection view.
 enum TranscriptListSpike {
     static let isEnabled = ProcessInfo.processInfo.environment["TOY_BOX_TRANSCRIPT_LIST"] == "collection"
+        || UserDefaults.standard.string(forKey: "TranscriptList")?.hasPrefix("collection") == true
+    /// `collection-top` asks for older rows only within 32 pt of the top, as main does, so the paging
+    /// benchmark times the same insert.
+    static let pagesAtTop = UserDefaults.standard.string(forKey: "TranscriptList") == "collection-top"
 }
