@@ -22,6 +22,7 @@ struct TerminalWindow: View {
     @AppStorage("textScale") private var textScale = 1.0
 
     private var catalog: ChannelCatalogStore? { model.catalogs.first(at: server) }
+    private var shell: TerminalSession? { catalog.map { model.terminals.shell(on: $0.api) } }
     /// The server's name. One still to open goes by its address.
     private var serverName: String { catalog?.name ?? ChannelCatalogStore.name(of: server) }
     private var serverSelection: Binding<String> {
@@ -31,12 +32,11 @@ struct TerminalWindow: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let catalog {
-                    let shell = model.terminals.shell(on: catalog.api)
+                if let shell {
                     // The conversation's code size, following View > Text Size.
                     TerminalView(shell, fontSize: 12 * textScale)
-                        .onChange(of: shell.hasEnded) { _, hasEnded in
-                            if hasEnded { dismissWindow() }
+                        .onChange(of: shell.state) { _, state in
+                            if state == .closed { dismissWindow() }
                         }
                         .onDisappear { model.terminals.leave(shell) }
                 } else {
@@ -54,7 +54,7 @@ struct TerminalWindow: View {
                         Button("Reset Terminal", systemImage: "arrow.clockwise") {
                             if let api = catalog?.api { Task { await model.terminals.reset(on: api) } }
                         }
-                        .disabled(catalog == nil)
+                        .disabled(shell?.state != .connected)
                         Divider()
                         ServerPicker(model.servers, selection: serverSelection)
                     }

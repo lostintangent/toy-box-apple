@@ -13,6 +13,8 @@
 - The terminal's text now matches the size of code in your conversations, and grows and shrinks with View > Text Size like the rest of the app.
 - Saving a channel's changes or deleting a channel now takes effect the moment you confirm, instead of waiting on your server.
 - Jumping to the latest message or sending one while a search result is still loading now keeps you at the bottom, instead of pulling you back up to the result a moment later.
+- Scrolling the terminal with a trackpad or mouse now moves its text smoothly with your fingers, instead of a line at a time.
+- When you switch to another window, the terminal's cursor becomes an outline, so you can tell at a glance where your typing will go.
 
 ## iPhone 0.1.59
 
@@ -24,6 +26,9 @@
 ### Bugs/Polish
 
 - Saving a channel's changes or deleting a channel now takes effect the moment you confirm, instead of waiting on your server.
+- Showing or hiding the keyboard in the terminal no longer reshuffles the screen. Your prompt rises just above the keys and settles back as they hide, so Vim and other programs stay exactly as they were.
+- Scrolling the terminal now moves its text smoothly under your finger, instead of a line at a time.
+- The terminal's text now follows your phone's text size, like the rest of Toy Box.
 
 ## iPhone 0.1.58
 

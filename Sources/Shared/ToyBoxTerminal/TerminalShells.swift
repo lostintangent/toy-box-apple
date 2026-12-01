@@ -38,10 +38,10 @@ public final class TerminalShells {
         try? await old?.close()
     }
 
-    /// Lets go of a shell as its viewer closes. One that has ended is forgotten, so opening the
-    /// terminal again starts a new shell under the same client ID. A live one stays to come back to.
+    /// Lets go of a shell as its viewer closes. One that has closed is forgotten, so opening the
+    /// terminal again starts a new shell under the same client ID. An open one stays to come back to.
     public func leave(_ shell: TerminalSession) {
-        guard shell.hasEnded else { return }
+        guard shell.state == .closed else { return }
         shells = shells.filter { $0.value !== shell }
     }
 

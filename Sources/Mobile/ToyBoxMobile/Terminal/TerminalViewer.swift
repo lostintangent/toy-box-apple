@@ -18,6 +18,7 @@ struct TerminalViewer: View {
     }
 
     private var catalog: ChannelCatalogStore? { model.catalogs.first(at: server) }
+    private var shell: TerminalSession? { catalog.map { model.terminals.shell(on: $0.api) } }
     private var serverSelection: Binding<String> {
         Binding { catalog?.api.baseURL.absoluteString ?? server } set: { server = $0 }
     }
@@ -25,11 +26,10 @@ struct TerminalViewer: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let catalog {
-                    let shell = model.terminals.shell(on: catalog.api)
+                if let shell {
                     TerminalView(shell)
-                        .onChange(of: shell.hasEnded) { _, hasEnded in
-                            if hasEnded { dismiss() }
+                        .onChange(of: shell.state) { _, state in
+                            if state == .closed { dismiss() }
                         }
                         .onDisappear { model.terminals.leave(shell) }
                 }
@@ -53,6 +53,7 @@ struct TerminalViewer: View {
     private func serverMenu(_ serverName: String, api: ChannelAPI) -> some View {
         Menu {
             Button("Reset Terminal", systemImage: "arrow.clockwise") { Task { await model.terminals.reset(on: api) } }
+                .disabled(shell?.state != .connected)
             Divider()
             ServerPicker(model.servers, selection: serverSelection)
         } label: {
