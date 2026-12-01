@@ -496,6 +496,7 @@ private struct TranscriptHoverActions<Header: View>: View {
                 .labelStyle(TranscriptToolbarLabelStyle())
                 .buttonStyle(HoverFillButtonStyle(shape: RoundedRectangle(cornerRadius: 6, style: .continuous)))
                 .padding(2)
+                // A material, not glass, because glass belongs to the controls that float over content.
                 .background(.regularMaterial, in: .rect(cornerRadius: 8, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
                 .fixedSize()

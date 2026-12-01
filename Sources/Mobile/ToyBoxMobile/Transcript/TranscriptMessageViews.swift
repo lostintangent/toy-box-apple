@@ -382,6 +382,7 @@ private struct TranscriptBookmarkMark<Header: View>: View {
                     .glassEffect(.regular, in: .circle)
                 header.hidden()
             }
+            // Display-only, because a 24-point target invites mis-taps. Long-press removes a bookmark.
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }

@@ -106,7 +106,8 @@ struct ConversationView: View {
         // The conversation owns the generation, so a card that leaves the list never cancels it.
         .task(id: catchUp?.generation) { await catchUp?.run() }
         // A bar rather than an overlay, so the end of the conversation settles clear of them, a
-        // revealed match lands above Find, and the scroll edge effect reaches up behind them.
+        // revealed match lands above Find, and the scroll edge effect reaches up behind them. Their glass
+        // stays plain, like the toolbar's, at the accepted cost of a faint placeholder over bright images.
         .safeAreaBar(edge: .bottom, spacing: 0) {
             if find.isPresented {
                 TranscriptFindAccessory(find: find, channelName: store.state?.channel.name ?? store.id,
