@@ -5,7 +5,7 @@ import ToyBoxUI
 import UIKit
 
 // A waiting channel's row in the list: its question in one line, or, for the open card, the whole
-// question with its choices and Reply. See Needs You in the list in docs/spec.md.
+// question with its choices and Reply.
 
 /// The open card: the channel's heading, the whole question, then the choices and Reply, which
 /// hold while a choice is saved. Lifted above the dimmed list, a typed reply's field and its Cancel

@@ -2,6 +2,7 @@ import ToyBoxClient
 import SwiftUI
 
 /// The composer's Dictate button. It is styled like Attach Image and never becomes a second filled control.
+/// Listening is an accent tint, never red, which would read as recording or an error.
 struct DictateButton: View {
     @Bindable var dictation: Dictation
     let action: () -> Void

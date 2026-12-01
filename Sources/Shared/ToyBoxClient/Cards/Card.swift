@@ -4,9 +4,9 @@ import Foundation
 import Observation
 
 // What the channel list's two cards share, the talk card and the Needs You card, so they move,
-// sit and settle alike. See Talk to the Lead and Needs You in the list in docs/spec.md.
+// sit and settle alike.
 
-/// A card's beats, which the app animates with the spec's springs. A card that closes without
+/// A card's beats, which the app animates. A card that closes without
 /// sending plays `open` in reverse.
 package enum CardMotion: Sendable {
     case open, sent, settle

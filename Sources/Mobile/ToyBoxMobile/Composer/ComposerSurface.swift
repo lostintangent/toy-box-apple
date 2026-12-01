@@ -5,6 +5,7 @@ import SwiftUI
 import ToyBoxUI
 import UniformTypeIdentifiers
 
+/// No tray at any size, since the phone keeps Tasks, Artifacts and Preview in Overview.
 struct ComposerSurface: View {
     @Bindable var session: ComposerSession
     @Environment(AppModel.self) private var model
@@ -402,6 +403,8 @@ struct ComposerPlaceholder: View {
     }
 }
 
+/// A fixed 17-point symbol like Send's, so the action row stays one row at every text size and the
+/// Large Content Viewer enlarges it instead.
 struct ComposerAttachmentLabel: View {
     var body: some View {
         Image(systemName: "photo.badge.plus")

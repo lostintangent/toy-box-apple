@@ -6,7 +6,7 @@ import SwiftUI
 // content in the same places, so its mark, time and second line swap in their own slots, then it
 // grows over the dimmed rows. As it lands, its fill and then its row fade over the list's own row,
 // which carries the check in its own ink. The cell itself never changes height.
-// Both apps share it, the Mac at its own sizes. See Talk to the Lead in docs/spec.md.
+// Both apps share it, the Mac at its own sizes.
 
 extension View {
     /// The row's mark, which becomes the recorder's mic and then the done check.

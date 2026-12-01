@@ -5,7 +5,7 @@ import Observation
 /// Swipe to talk: one spoken note from the channel list to that channel's Lead, without opening
 /// the channel. One recorder serves the whole list, and one row uses it at a time. A note goes to
 /// the outbox, so the card closes with its check as soon as it's saved. It holds the note's rules,
-/// and the app draws it and supplies its motion. See Talk to the Lead in docs/spec.md.
+/// and the app draws it and supplies its motion.
 @MainActor @Observable
 package final class TalkRecorder: DictationTextTarget {
     package enum Phase: Equatable {

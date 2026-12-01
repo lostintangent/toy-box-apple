@@ -6,8 +6,7 @@ import Observation
 /// opens its card, one at a time, and a choice or a typed reply answers it without opening the
 /// channel. Nothing opens on its own. A reply goes to the outbox, so the card closes with its check
 /// at once, and a reply that ends Not sent brings its request back as a waiting row. It holds the
-/// cards' rules, and the app draws them and supplies their motion. See Needs You in the list in
-/// docs/spec.md.
+/// cards' rules, and the app draws them and supplies their motion.
 @MainActor @Observable
 package final class NeedsYouCards {
     package enum Phase: Equatable {
