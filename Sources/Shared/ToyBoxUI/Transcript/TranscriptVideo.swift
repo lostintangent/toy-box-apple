@@ -45,6 +45,12 @@ public struct TranscriptVideo<Player: View>: View {
                         .frame(maxWidth: 240, maxHeight: 120)
                         .clipShape(.transcriptAttachment)
                         .transcriptAttachmentEdge(.transcriptAttachment)
+                } else if attachment.playsInSystemPlayer {
+                    // Holds the poster's height while it loads, or if it never does, so the row
+                    // never grows. Every poster up to 2:1 lands exactly this tall.
+                    Rectangle().fill(.quaternary).aspectRatio(16 / 9, contentMode: .fit)
+                        .frame(maxWidth: 240, maxHeight: 120)
+                        .clipShape(.transcriptAttachment)
                 }
                 Label("Play \(attachment.displayName)", systemImage: "play.circle.fill")
                     .font(.transcriptAttachment)
