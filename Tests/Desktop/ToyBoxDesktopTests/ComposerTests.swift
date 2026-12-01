@@ -233,11 +233,15 @@ struct ComposerTests {
         #expect(images.count == 5)
         #expect(images.last?.data == clip.data)
         #expect(images.last?.mimeType == "video/quicktime")
+        // Copy Draft writes its caption as an item of its own, so the caption and the clip both paste.
         copied.text = "A caption before the clip"
         copied.copy(to: pasteboard)
-        #expect(!coordinator.canAcceptPasteboard(pasteboard))
-        #expect(!coordinator.acceptPasteboard(pasteboard))
-        #expect(images.count == 5)
+        #expect(coordinator.canAcceptPasteboard(pasteboard))
+        #expect(input.validateMenuItem(paste))
+        input.paste(nil)
+        #expect(images.count == 6)
+        #expect(images.last?.data == clip.data)
+        #expect(input.string == "A caption before the clip")
         input.isEditable = false
         #expect(!input.validateMenuItem(paste))
         input.paste(nil)
@@ -246,7 +250,7 @@ struct ComposerTests {
         #expect(coordinator.acceptPasteboard(pasteboard))
         #expect(errors.count == 1)
         #expect(errors.first?.contains("could not be read") == true)
-        #expect(images.count == 5)
+        #expect(images.count == 6)
     }
 
     @Test func copyDraftKeepsTheTextAndEachImageInItsOriginalBytes() async throws {
