@@ -416,15 +416,16 @@ struct TranscriptMarkdownTests {
         try #require(opaque, "Incomplete render: an opaque background left transparent pixels.")
         return result
     }
+}
 
-    @MainActor
-    private func fittingHeight(_ content: some View, width: CGFloat) -> CGFloat {
-        #if os(macOS)
-        let host = NSHostingView(rootView: content.frame(width: width).fixedSize(horizontal: false, vertical: true))
-        return host.fittingSize.height
-        #else
-        let host = UIHostingController(rootView: content.frame(width: width).fixedSize(horizontal: false, vertical: true))
-        return host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        #endif
-    }
+/// The height a view takes at `width`, measured by each platform's own host.
+@MainActor
+func fittingHeight(_ content: some View, width: CGFloat) -> CGFloat {
+    #if os(macOS)
+    let host = NSHostingView(rootView: content.frame(width: width).fixedSize(horizontal: false, vertical: true))
+    return host.fittingSize.height
+    #else
+    let host = UIHostingController(rootView: content.frame(width: width).fixedSize(horizontal: false, vertical: true))
+    return host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    #endif
 }
