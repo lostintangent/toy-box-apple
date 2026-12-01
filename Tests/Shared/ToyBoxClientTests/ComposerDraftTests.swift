@@ -111,6 +111,45 @@ struct ComposerDraftTests {
         }
     }
 
+    @Test func aVideoAttachesAsItIsUpToTwentyMegabytesAndOneOverIsRefusedByName() async throws {
+        try await withDraft { draft, url in
+            let folder = url.deletingLastPathComponent()
+            let clip = folder.appendingPathComponent("clip.mp4")
+            let bytes = Data((0..<4096).map { UInt8($0 % 251) })
+            try bytes.write(to: clip)
+            draft.attachFiles([clip])
+            try await finishLoading(draft)
+            #expect(draft.error == nil)
+            #expect(draft.images.map(\.mimeType) == ["video/mp4"])
+            #expect(draft.images.first?.data == bytes, "A video goes as it is, never re-encoded.")
+            #expect(draft.isSendable())
+
+            // Sparse, so the refusal is proven to come before reading 20 MB.
+            let recording = folder.appendingPathComponent("recording.mov")
+            #expect(FileManager.default.createFile(atPath: recording.path, contents: nil))
+            let handle = try FileHandle(forWritingTo: recording)
+            try handle.truncate(atOffset: UInt64(ComposerImage.maximumVideoBytes + 1))
+            try handle.close()
+            draft.attachFiles([recording])
+            try await finishLoading(draft)
+            #expect(draft.images.count == 1)
+            #expect(draft.error == "recording.mov is over 20 MB, so it wasn't attached.")
+
+            let dropped = NSItemProvider()
+            dropped.suggestedName = "Dropped.mov"
+            dropped.registerFileRepresentation(forTypeIdentifier: UTType.quickTimeMovie.identifier,
+                                               visibility: .all) { completion in
+                completion(recording, false, nil)
+                return nil
+            }
+            draft.error = nil
+            #expect(draft.attachProvider(dropped))
+            try await finishLoading(draft)
+            #expect(draft.images.count == 1)
+            #expect(draft.error == "Dropped.mov is over 20 MB, so it wasn't attached.")
+        }
+    }
+
     @Test func aDropIsPendingUntilItsImageDataHasBeenRead() async throws {
         try await withDraft { draft, _ in
             let image = try sampleImage()

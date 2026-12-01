@@ -738,7 +738,7 @@ extension NativeComposerInput.Coordinator: DictationTextTarget {
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         coordinator?.parent.dragging = false
         let accepted = coordinator?.acceptPasteboard(sender.draggingPasteboard) == true
-        if !accepted { coordinator?.parent.onError("Drop an image file to attach it to this message.") }
+        if !accepted { coordinator?.parent.onError("Drop an image or video to attach it to this message.") }
         return accepted
     }
 }

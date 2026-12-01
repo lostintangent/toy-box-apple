@@ -414,7 +414,7 @@ struct QuickSendComposerTests {
                 #expect(draft.error == nil)
             } else {
                 #expect(!draft.text.contains(fileURL.path))
-                #expect(draft.error?.contains("Only images can be attached") == true)
+                #expect(draft.error?.contains("Only images and videos can be attached") == true)
             }
             #expect(!draft.text.contains("Private file contents"))
         }

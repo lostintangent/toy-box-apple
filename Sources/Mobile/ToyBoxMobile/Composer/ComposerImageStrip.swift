@@ -31,13 +31,15 @@ private struct ComposerImageTile: View {
         let retained = loaded?.image == image ? loaded?.bitmap : nil
         let thumbnail = draft.thumbnail(for: image, retaining: retained)
         let unavailable = loaded?.image == image && thumbnail == nil
+        // A video sends as it is, so one without a first frame still goes unless its bytes are gone.
+        let broken = unavailable && (!image.isVideo || image.data.isEmpty)
         VStack(spacing: 4) {
             Group {
                 if let bitmap = thumbnail {
                     Image(decorative: bitmap, scale: 1).resizable().scaledToFill()
-                } else if !unavailable {
+                } else if !broken {
                     RoundedRectangle(cornerRadius: 8).fill(.quaternary)
-                        .accessibilityLabel("Loading \(image.name)")
+                        .accessibilityLabel(unavailable ? image.name : "Loading \(image.name)")
                 } else {
                     Button { onReattach(image.id) } label: {
                         Image(systemName: "exclamationmark.triangle")
@@ -48,6 +50,7 @@ private struct ComposerImageTile: View {
             }
             .frame(width: 56, height: 56)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay { if image.isVideo && !broken { ComposerVideoBadge() } }
             .overlay(alignment: .topTrailing) {
                 Button { draft.removeImage(id: image.id) } label: {
                     Image(systemName: "xmark.circle.fill")

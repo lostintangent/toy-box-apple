@@ -532,7 +532,10 @@ final class ComposerTextView: UITextView {
     }
 
     private var imageProviders: [NSItemProvider] {
-        UIPasteboard.general.itemProviders.filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+        UIPasteboard.general.itemProviders.filter {
+            $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
+                || $0.hasItemConformingToTypeIdentifier(UTType.movie.identifier)
+        }
     }
 
     private func command(_ input: String, modifiers: UIKeyModifierFlags = [],

@@ -41,8 +41,8 @@ struct TranscriptAttachments: View {
             } else {
                 TranscriptImage(attachment: attachment, api: api, voiceOver: voiceOver)
             }
-        } else if attachment.isVideo, let address = attachment.url, let url = api.resourceURL(address) {
-            TranscriptVideo(attachment: attachment, url: url, api: api) {
+        } else if attachment.isVideo, ChannelAttachmentCache.identity(for: attachment, api: api) != nil {
+            TranscriptVideo(attachment: attachment, url: attachment.url.flatMap(api.resourceURL), api: api) { url in
                 if attachment.playsInSystemPlayer {
                     TranscriptPlayer(url: url).ignoresSafeArea()
                 } else {

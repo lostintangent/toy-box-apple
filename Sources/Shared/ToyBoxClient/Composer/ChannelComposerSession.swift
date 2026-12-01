@@ -35,8 +35,14 @@ public final class ChannelComposerSession {
         let revision = draft.revision
         isSubmitting = true
         defer { isSubmitting = false }
-        let id = await outbox.send(draft.text, attachments: draft.images.map(\.attachment),
-                                   to: store.id, on: store.api.baseURL)
+        let attachments = draft.images.map(\.attachment)
+        // A sending video has no address to read a poster from, so it starts with the tray's.
+        for (image, attachment) in zip(draft.images, attachments) where image.isVideo {
+            if let poster = draft.thumbnail(for: image) {
+                ChannelThumbnails.remember(poster, for: attachment, api: store.api)
+            }
+        }
+        let id = await outbox.send(draft.text, attachments: attachments, to: store.id, on: store.api.baseURL)
         draft.clear(ifUnchanged: revision)
         return id
     }

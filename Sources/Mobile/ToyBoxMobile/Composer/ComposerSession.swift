@@ -111,9 +111,23 @@ final class ComposerSession {
         defer { photoImportCount -= 1 }
         var failures: [String] = []
         for (index, item) in items.enumerated() {
+            if let type = item.supportedContentTypes.first(where: { $0.conforms(to: .movie) }),
+               let mimeType = type.preferredMIMEType, mimeType.hasPrefix("video/") {
+                let name = "Video \(index + 1).\(type.preferredFilenameExtension ?? "mov")"
+                do {
+                    switch try await item.loadTransferable(type: PickedVideo.self)?.data {
+                    case .success(let data): draft.append(.init(name: name, mimeType: mimeType, data: data))
+                    case .failure(let error): failures.append(ComposerDraft.failure(error, name: name))
+                    case nil: failures.append("\(name): No readable video was provided.")
+                    }
+                } catch {
+                    failures.append("\(name): \(error.localizedDescription)")
+                }
+                continue
+            }
             guard let type = item.supportedContentTypes.first(where: { $0.conforms(to: .image) }),
                   let mimeType = type.preferredMIMEType else {
-                failures.append("Photo \(index + 1): Only images can be attached.")
+                failures.append("Photo \(index + 1): Only images and videos can be attached.")
                 continue
             }
             let name = "Photo \(index + 1).\(type.preferredFilenameExtension ?? "image")"
@@ -131,4 +145,16 @@ final class ComposerSession {
     }
 
     static func imageIsReadable(_ data: Data) -> Bool { UIImage(data: data) != nil }
+}
+
+/// A video from Photos, read from the file it hands over only when it's within the limit, so a
+/// long recording is refused without loading it.
+private struct PickedVideo: Transferable {
+    let data: Result<Data, any Error>
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            PickedVideo(data: Result { try ComposerDraft.readVideo(at: received.file) })
+        }
+    }
 }
