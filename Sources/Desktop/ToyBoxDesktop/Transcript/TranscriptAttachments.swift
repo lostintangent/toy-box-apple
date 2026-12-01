@@ -192,7 +192,7 @@ private struct TranscriptAttachment: View {
                 TranscriptFileRow(attachment: attachment, api: api)
             }
         }
-        .quickLookPreview($previewURL)
+        .modifier(TranscriptSpikeTileExtras(previewURL: $previewURL))
         .contextMenu {
             Button("Quick Look") { Task { await quickLook() } }
             if let address = attachment.url, let url = api.resourceURL(address) {
@@ -218,7 +218,10 @@ private struct TranscriptAttachment: View {
     /// earlier load, so the row never grows when the preview lands. Only a remote image the app has
     /// never loaded resizes, once.
     private func imageTile(_ thumbnail: CGImage?) -> some View {
-        let pixels = ChannelImageDecoder.pixelSize(for: attachment, api: api)
+        let sizeStart = DispatchTime.now().uptimeNanoseconds
+        let measured = ChannelImageDecoder.pixelSize(for: attachment, api: api)
+        TranscriptListItemCost.notePixelSize(DispatchTime.now().uptimeNanoseconds - sizeStart, name: attachment.displayName)
+        let pixels = measured
             ?? thumbnail.map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 120, height: 90)
         let size = ChannelThumbnails.boxSize(fitting: pixels)
         let tile = RoundedRectangle.transcriptAttachment
@@ -237,7 +240,7 @@ private struct TranscriptAttachment: View {
                     Image(systemName: "photo.badge.exclamationmark")
                         .font(.title2)
                         .foregroundStyle(.secondary)
-                } else {
+                } else if !TranscriptListSpike.dropsProgress {
                     DelayedProgressView().controlSize(.small)
                 }
             }
@@ -272,7 +275,7 @@ private struct TranscriptAttachment: View {
         .accessibilityValue(isBroken ? "Couldn't load" : thumbnail == nil ? "Loading"
             : TranscriptImageDescriptionSession.value(TranscriptImageDescriptionSession.shared.text(for: descriptionRequest)))
         .accessibilityHint(isBroken ? "Tries again" : "")
-        .help(isBroken ? "Couldn't load this image. Click to try again." : "View \(name)")
+        .modifier(TranscriptSpikeTileHelp(text: isBroken ? "Couldn't load this image. Click to try again." : "View \(name)"))
         .task(id: retry) { await load() }
         .task(id: descriptionRequest) {
             guard let descriptionRequest else { return }
@@ -382,5 +385,26 @@ enum TranscriptSVGImage {
                    from: .zero, operation: .copy, fraction: 1)
         guard let bitmap = context.makeImage() else { throw ChannelAttachmentError.invalidImage }
         return ArtifactDecodedImage(image: bitmap, size: size)
+    }
+}
+
+/// Measurement t1562: `-noextras` leaves out the tile's Quick Look presenter.
+private struct TranscriptSpikeTileExtras: ViewModifier {
+    @Binding var previewURL: URL?
+
+    func body(content: Content) -> some View {
+        if TranscriptListSpike.dropsTileExtras {
+            content
+        } else {
+            content.quickLookPreview($previewURL)
+        }
+    }
+}
+
+private struct TranscriptSpikeTileHelp: ViewModifier {
+    let text: String
+
+    func body(content: Content) -> some View {
+        if TranscriptListSpike.dropsTileExtras { content } else { content.help(text) }
     }
 }

@@ -303,6 +303,18 @@ struct ConversationTranscript: View {
             .ignoresSafeArea(edges: .vertical)
         }
         .overlay { emptyState }
+        .task(id: store.messages.count) {
+            guard TranscriptListSpike.warmsPixelSizes else { return }
+            let messages = store.messages
+            let api = store.api
+            await Task.detached(priority: .utility) {
+                for message in messages.reversed() {
+                    for attachment in message.attachments ?? [] {
+                        _ = ChannelImageDecoder.pixelSize(for: attachment, api: api)
+                    }
+                }
+            }.value
+        }
         .onAppear {
             listLink.contentDidMove = { [pointer] byReader in pointer.contentDidMove(byReader: byReader) }
             listLink.open(at: nil, pinned: false)

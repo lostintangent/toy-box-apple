@@ -2,6 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 import ToyBoxClient
+import ToyBoxKit
 import TranscriptKit
 
 /// The conversation's side of its list, as on the phone: the transcript that holds the reader's place,
@@ -111,7 +112,7 @@ final class TranscriptListController<Row: View>: NSObject {
             }
             return item
         }
-        layout.transcript.bottomPadding = TranscriptPlacement.endClearance
+        layout.transcript.bottomPadding = TranscriptSpacing.end
         scrollView.documentView = collectionView
         scrollView.drawsBackground = false
         scrollView.contentView.drawsBackground = false
@@ -137,6 +138,15 @@ final class TranscriptListController<Row: View>: NSObject {
             return layout.transcript.resolveIntent()
         }
         collectionView.write = { [weak self] in self?.write() }
+        if TranscriptListSpike.preparesIdle {
+            collectionView.aheadRect = { [weak self] in self?.aheadRect() }
+            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true,
+                                                              2_100_000) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.prepareNextRow() }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+            idleObserver = observer
+        }
         collectionView.didLayout = { [weak self] in
             guard let self else { return }
             let clip = scrollView.contentView.bounds.origin.y
@@ -152,6 +162,84 @@ final class TranscriptListController<Row: View>: NSObject {
         }
     }
     private var lastSummary = ""
+    private var idleObserver: CFRunLoopObserver?
+    /// The row an idle pass is building.
+    private var stepping: Int?
+    private var lastStep: CFTimeInterval = 0
+    private var lastVisibleY: CGFloat = 0
+    private var scrollsUp = true
+    private var lastMove: CFTimeInterval = 0
+
+    /// Measurement t1562: the measured rows within a screen of the visible ones, and the row being built.
+    private func aheadRect() -> NSRect? {
+        let items = layout.transcript.items
+        let visible = collectionView.visibleRect
+        guard !items.isEmpty, visible.height > 0,
+              let first = items.firstIndex(where: { $0.frame.maxY > visible.minY }) else { return nil }
+        var top = visible.minY
+        var index = first - 1
+        while index >= 0, isBuilt(index), items[index].frame.maxY > visible.minY - visible.height {
+            top = items[index].frame.minY
+            index -= 1
+        }
+        var bottom = visible.maxY
+        index = items[first...].firstIndex(where: { $0.frame.minY >= visible.maxY }) ?? items.count
+        while index < items.count, isBuilt(index), items[index].frame.minY < visible.maxY + visible.height {
+            bottom = items[index].frame.maxY
+            index += 1
+        }
+        if let stepping, items.indices.contains(stepping) {
+            top = min(top, items[stepping].frame.minY)
+            bottom = max(bottom, items[stepping].frame.maxY)
+        }
+        return NSRect(x: visible.minX, y: top, width: visible.width, height: bottom - top)
+    }
+
+    /// A measured row whose cell is still in the collection view.
+    private func isBuilt(_ index: Int) -> Bool {
+        layout.transcript.items[index].isMeasured && collectionView.item(at: IndexPath(item: index, section: 0)) != nil
+    }
+
+    /// Measurement t1562: between frames, builds the next unbuilt row within a screen of the visible
+    /// ones, in the direction the reader last scrolled, as SwiftUI's lazy stacks prefetch.
+    private func prepareNextRow() {
+        let now = CACurrentMediaTime()
+        guard stepping == nil, collectionView.window != nil, !collectionView.isLayingOut, now - lastStep > 0.008
+        else { return }
+        let items = layout.transcript.items
+        let visible = collectionView.visibleRect
+        guard !items.isEmpty, visible.height > 0,
+              let first = items.firstIndex(where: { $0.frame.maxY > visible.minY }) else { return }
+        if abs(visible.minY - lastVisibleY) > 1 {
+            scrollsUp = visible.minY < lastVisibleY
+            lastMove = now
+        }
+        lastVisibleY = visible.minY
+        guard !TranscriptListSpike.idlesOnlyMoving || now - lastMove < 0.25 else { return }
+        var above = first - 1
+        while above >= 0, isBuilt(above) { above -= 1 }
+        let aboveCandidate = above >= 0 && items[above].frame.maxY > visible.minY - visible.height ? above : nil
+        var below = items[first...].firstIndex(where: { $0.frame.minY >= visible.maxY }) ?? items.count
+        while below < items.count, isBuilt(below) { below += 1 }
+        let belowCandidate = below < items.count && items[below].frame.minY < visible.maxY + visible.height ? below : nil
+        guard let candidate = scrollsUp ? aboveCandidate ?? belowCandidate : belowCandidate ?? aboveCandidate
+        else { return }
+        let start = DispatchTime.now().uptimeNanoseconds
+        stepping = candidate
+        collectionView.prepareContent(in: visible)
+        collectionView.needsLayout = true
+        collectionView.layoutSubtreeIfNeeded()
+        stepping = nil
+        lastStep = CACurrentMediaTime()
+        if TranscriptListSpike.logs {
+            TranscriptListItemCost.note(String(format: "idle built row %d (%@) in %.1f ms, built %@, visible %d-%d",
+                                               candidate, items[candidate].id as NSString,
+                                               Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6,
+                                               layout.transcript.items.indices.contains(candidate)
+                                                   && isBuilt(candidate) ? "yes" : "no",
+                                               Int(visible.minY), Int(visible.maxY)))
+        }
+    }
     private var pendingHeights: [String: CGFloat] = [:]
 
     private func content(_ id: String) -> TranscriptCellContent<Row>? {
@@ -296,6 +384,28 @@ final class TranscriptCollectionView: NSCollectionView {
 
     var isLayingOut = false
 
+    /// Measurement t1562: with `-idle`, the rows the controller keeps built around the visible ones.
+    var aheadRect: (() -> NSRect?)?
+
+    /// Measurement t1562: `-ahead` prepares a screen above and below what AppKit asks for.
+    override func prepareContent(in rect: NSRect) {
+        if TranscriptListSpike.preparesIdle, let ahead = aheadRect?() {
+            return super.prepareContent(in: rect.union(ahead).intersection(bounds))
+        }
+        guard TranscriptListSpike.preparesAhead else { return super.prepareContent(in: rect) }
+        let visible = visibleRect
+        let ahead = rect.union(visible.insetBy(dx: 0, dy: -visible.height)).intersection(bounds)
+        guard TranscriptListSpike.logs else { return super.prepareContent(in: ahead) }
+        let start = DispatchTime.now().uptimeNanoseconds
+        super.prepareContent(in: ahead)
+        let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+        if ms > 1 {
+            TranscriptListItemCost.note(String(format: "prepare %.1f ms, asked %d-%d, gave %d-%d, visible %d-%d", ms,
+                                               Int(rect.minY), Int(rect.maxY), Int(ahead.minY), Int(ahead.maxY),
+                                               Int(visible.minY), Int(visible.maxY)))
+        }
+    }
+
     override func layout() {
         isLayingOut = true
         defer { isLayingOut = false }
@@ -371,7 +481,7 @@ final class TranscriptListItem<Content: View>: NSCollectionViewItem {
         }
         let start = DispatchTime.now().uptimeNanoseconds
         let height = host.sizeThatFits(in: CGSize(width: attributes.size.width, height: .greatestFiniteMagnitude)).height
-        TranscriptListItemCost.record(DispatchTime.now().uptimeNanoseconds - start)
+        TranscriptListItemCost.record(DispatchTime.now().uptimeNanoseconds - start, id: id)
         let preferred = attributes.copy() as! NSCollectionViewLayoutAttributes
         preferred.size.height = ceil(height)
         return preferred
@@ -415,7 +525,22 @@ enum TranscriptListItemCost {
                       Double(sizedSinceLayout.nanoseconds) / 1e6, kinds.measured, kinds.offscreen)
     }
 
-    static func record(_ nanoseconds: UInt64) {
+    private static var pixelSizes = (calls: 0, slow: 0, nanoseconds: UInt64(0))
+
+    /// Measurement t1562: what an image tile's pixel size lookup costs in its body.
+    static func notePixelSize(_ nanoseconds: UInt64, name: String) {
+        guard TranscriptListSpike.logs else { return }
+        pixelSizes.calls += 1
+        pixelSizes.nanoseconds += nanoseconds
+        if nanoseconds > 200_000 {
+            pixelSizes.slow += 1
+            note(String(format: "pixel size %.2f ms for %@ (%d calls, %d slow, %.1f ms total)", Double(nanoseconds) / 1e6,
+                        name, pixelSizes.calls, pixelSizes.slow, Double(pixelSizes.nanoseconds) / 1e6))
+        }
+    }
+
+    static func record(_ nanoseconds: UInt64, id: String?) {
+        note(String(format: "row %@ %.2f ms", id ?? "?", Double(nanoseconds) / 1e6))
         samples.append(nanoseconds)
         sizedSinceLayout.count += 1
         sizedSinceLayout.nanoseconds += nanoseconds
@@ -440,6 +565,13 @@ enum TranscriptListSpike {
     /// `.id`, and `-log` turns the spike's timing logs back on.
     static let reusesByKind = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-kind") == true
     static let logs = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-log") == true
+    static let preparesAhead = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-ahead") == true
+    /// Measurement t1562: `-warm` reads each image's pixel size off the main thread when messages arrive.
+    static let idlesOnlyMoving = (UserDefaults.standard.string(forKey: "TranscriptList") ?? "").contains("-moving")
+    static let preparesIdle = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-idle") == true
+    static let dropsProgress = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-noprogress") == true
+    static let dropsTileExtras = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-noextras") == true
+    static let warmsPixelSizes = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-warm") == true
     static let kinds = 4
 }
 
