@@ -1,4 +1,5 @@
 import ToyBoxKit
+import AVFoundation
 import CryptoKit
 import Foundation
 import Synchronization
@@ -269,6 +270,14 @@ public enum ChannelThumbnails {
               original.width.isFinite, original.height.isFinite else { return CGSize(width: 44, height: 44) }
         let scale = min(1, 240 / original.width, 160 / original.height)
         return CGSize(width: original.width * scale, height: original.height * scale)
+    }
+
+    /// A video's first frame, upright and as large as the transcript's poster.
+    public static func firstFrame(of video: URL) async -> CGImage? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: video))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 480, height: 320)
+        return try? await generator.image(at: .zero).image
     }
 
     /// Any remembered thumbnail, to draw at once while a sharper one may still be decoding.

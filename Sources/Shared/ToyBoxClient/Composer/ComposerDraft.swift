@@ -1,5 +1,4 @@
 import ToyBoxKit
-import AVFoundation
 import CoreGraphics
 import CryptoKit
 import Foundation
@@ -32,18 +31,14 @@ public struct ComposerImage: Codable, Equatable, Identifiable, Sendable {
     /// The server's own test, which takes any `video/*` type.
     public var isVideo: Bool { mimeType.hasPrefix("video/") }
 
-    /// A video's first frame, upright and as large as the transcript's poster, so a sending message
-    /// draws it at once and at its final size. The player reads only files, so the bytes sit in a
-    /// temporary one while it does.
+    /// A video's first frame, so a sending message draws its poster at once. The player reads only
+    /// files, so the bytes sit in a temporary one while it does.
     func firstFrame() async -> CGImage? {
         let suffix = UTType(mimeType: mimeType)?.preferredFilenameExtension ?? "mov"
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).\(suffix)")
         guard (try? data.write(to: file)) != nil else { return nil }
         defer { try? FileManager.default.removeItem(at: file) }
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 480, height: 320)
-        return try? await generator.image(at: .zero).image
+        return await ChannelThumbnails.firstFrame(of: file)
     }
 
     /// The image as a send carries it: unchanged when it's within the limits, otherwise a JPEG that

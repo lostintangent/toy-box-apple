@@ -35,10 +35,7 @@ public struct TranscriptVideo<Player: View>: View {
     }
 
     public var body: some View {
-        Button {
-            // WebKit's player can't read a local file, so its formats wait for the server's address.
-            playback = (url ?? (attachment.playsInSystemPlayer ? file : nil)).map(Playback.init)
-        } label: {
+        Button { playback = (url ?? file).map(Playback.init) } label: {
             VStack(spacing: 8) {
                 if attachment.playsInSystemPlayer {
                     // One height whether the poster has landed, never will or is any shape, so the
@@ -67,6 +64,8 @@ public struct TranscriptVideo<Player: View>: View {
         .sheet(item: $playback) { player($0.url) }
         #endif
         .task(id: url) {
+            // WebKit's player can't read a local file, so its formats wait for the server's address.
+            guard attachment.playsInSystemPlayer else { return }
             if url == nil, file == nil {
                 file = try? await ChannelAttachmentCache.shared.file(for: attachment, api: api)
             }
@@ -86,10 +85,7 @@ public struct TranscriptVideo<Player: View>: View {
     static func loadPoster(for attachment: ChannelAttachment, url: URL, api: ChannelAPI) async -> CGImage? {
         guard attachment.playsInSystemPlayer, ChannelThumbnails.remembered(for: attachment, api: api) == nil
         else { return nil }
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 480, height: 320)
-        guard let image = try? await generator.image(at: .zero).image else { return nil }
+        guard let image = await ChannelThumbnails.firstFrame(of: url) else { return nil }
         return ChannelThumbnails.remember(image, for: attachment, api: api)
     }
 }
