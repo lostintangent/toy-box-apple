@@ -98,10 +98,8 @@ struct TranscriptMessageTests {
     @Test func aVideoTileKeepsItsHeightWhenItsPosterLands() throws {
         let api = try ChannelAPI(serverURL: "https://fixture.example")
         func heights(_ attachment: ChannelAttachment) -> [CGFloat] {
-            [200, 400].map { width in
-                let tile = TranscriptVideo(attachment: attachment, url: nil, api: api) { _ in EmptyView() }
-                return NSHostingView(rootView: tile.frame(width: width).fixedSize(horizontal: false, vertical: true))
-                    .fittingSize.height
+            [200, 400].map {
+                fittingHeight(TranscriptVideo(attachment: attachment, url: nil, api: api) { _ in EmptyView() }, width: $0)
             }
         }
         func poster(width: Int, height: Int) throws -> CGImage {
