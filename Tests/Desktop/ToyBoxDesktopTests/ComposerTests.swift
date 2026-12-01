@@ -160,7 +160,7 @@ struct ComposerTests {
     }
 
     @Test func pasteboardImagesAndFilesUseTheSameImportCallbacks() throws {
-        var images: [ComposerImage] = []
+        var images: [ComposerAttachment] = []
         var files: [URL] = []
         var errors: [String] = []
         let parent = NativeComposerInput(
@@ -223,7 +223,7 @@ struct ComposerTests {
         #expect(coordinator.acceptPasteboard(pasteboard))
         #expect(images.count == 4)
         // Copy Draft writes a video as its own bytes, which paste back as they are.
-        let clip = ComposerImage(name: "clip.mov", mimeType: "video/quicktime",
+        let clip = ComposerAttachment(name: "clip.mov", mimeType: "video/quicktime",
                                  data: Data((0..<4096).map { UInt8($0 % 251) }))
         let copied = ComposerDraft()
         copied.append(clip)
@@ -971,7 +971,7 @@ struct ComposerTests {
         return url
     }
 
-    private func sampleImage() throws -> ComposerImage {
+    private func sampleImage() throws -> ComposerAttachment {
         let bitmap = try #require(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false,

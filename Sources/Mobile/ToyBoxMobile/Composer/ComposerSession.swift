@@ -151,13 +151,11 @@ final class ComposerSession {
 /// A video from Photos, read from the file it hands over only when it's within the limit, so a
 /// long recording is refused without loading it, and typed by that file.
 private struct PickedVideo: Transferable {
-    let video: Result<ComposerImage, any Error>
+    let video: Result<ComposerAttachment, any Error>
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .movie) { received in
-            PickedVideo(video: Result {
-                try ComposerDraft.video(at: received.file, named: received.file.lastPathComponent, advertised: .movie)
-            })
+            PickedVideo(video: Result { try ComposerDraft.video(at: received.file) })
         }
     }
 }

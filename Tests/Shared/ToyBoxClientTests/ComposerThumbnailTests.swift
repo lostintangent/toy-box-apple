@@ -104,7 +104,7 @@ struct ComposerThumbnailTests {
     }
 
     @Test func aRetainedThumbnailCannotHideALaterPreparationFailure() async throws {
-        let image = ComposerImage(name: "Unreadable.heic", mimeType: "image/heic", data: Data("Unreadable".utf8))
+        let image = ComposerAttachment(name: "Unreadable.heic", mimeType: "image/heic", data: Data("Unreadable".utf8))
         let bitmap = try fixtureBitmap()
         // Preparation waits for the test, so the thumbnail loads while it's still under way.
         let release = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
@@ -140,10 +140,10 @@ struct ComposerThumbnailTests {
         #expect(await draft.loadThumbnail(for: restored) == nil)
     }
 
-    private func fixtureImage() throws -> ComposerImage {
+    private func fixtureImage() throws -> ComposerAttachment {
         let data = try #require(Data(base64Encoded:
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
-        return ComposerImage(name: "Fixture.png", mimeType: "image/png", data: data)
+        return ComposerAttachment(name: "Fixture.png", mimeType: "image/png", data: data)
     }
 
     private func fixtureBitmap() throws -> CGImage {

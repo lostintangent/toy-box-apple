@@ -128,7 +128,7 @@ struct ComposerDraftTests {
             let recording = folder.appendingPathComponent("recording.mov")
             #expect(FileManager.default.createFile(atPath: recording.path, contents: nil))
             let handle = try FileHandle(forWritingTo: recording)
-            try handle.truncate(atOffset: UInt64(ComposerImage.maximumVideoBytes + 1))
+            try handle.truncate(atOffset: UInt64(ComposerAttachment.maximumVideoBytes + 1))
             try handle.close()
             draft.attachFiles([recording])
             try await finishLoading(draft)
@@ -358,7 +358,7 @@ struct ComposerDraftTests {
     }
 
     @Test func failedRestoredImagePreparationRetainsTheOriginalAndBlocksSending() async throws {
-        let image = ComposerImage(name: "Unreadable.heic", mimeType: "image/heic", data: Data("Unreadable".utf8))
+        let image = ComposerAttachment(name: "Unreadable.heic", mimeType: "image/heic", data: Data("Unreadable".utf8))
         try await withDraft { _, url in
             let draft = ComposerDraft(fileURL: try ComposerDraft.writeSaved("Keep this caption", images: [image], to: url),
                                       imageIsReadable: { _ in true })
@@ -409,7 +409,7 @@ struct ComposerDraftTests {
 
     @Test func failedReattachmentKeepsItsSlotWithANamedError() async throws {
         try await withDraft { _, url in
-            let missing = ComposerImage(name: "Missing.png", mimeType: "image/png", data: Data())
+            let missing = ComposerAttachment(name: "Missing.png", mimeType: "image/png", data: Data())
             let draft = imageIODraft(fileURL: try ComposerDraft.writeSaved("Keep this caption", images: [missing], to: url))
             let original = draft.images
             let slot = try #require(original.first)
@@ -429,7 +429,7 @@ struct ComposerDraftTests {
     @Test func reattachmentNeverClearsARepeatedDraftPersistenceFailure() async throws {
         try await withDraft { _, url in
             let blocked = url.deletingLastPathComponent().appendingPathComponent("blocked")
-            let missing = ComposerImage(name: "Missing.png", mimeType: "image/png", data: Data())
+            let missing = ComposerAttachment(name: "Missing.png", mimeType: "image/png", data: Data())
             let draft = imageIODraft(fileURL: try ComposerDraft.writeSaved("Keep this caption", images: [missing],
                                                                            to: blocked.appendingPathComponent("draft.json")))
             try FileManager.default.removeItem(at: blocked)
@@ -462,7 +462,7 @@ struct ComposerDraftTests {
         let release = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         defer { release.continuation.finish() }
         try await withDraft { _, url in
-            let missing = ComposerImage(name: "Missing.svg", mimeType: "image/svg+xml", data: Data())
+            let missing = ComposerAttachment(name: "Missing.svg", mimeType: "image/svg+xml", data: Data())
             let draftURL = try ComposerDraft.writeSaved("Keep this caption", images: [missing], to: url)
             let draft = ComposerDraft(fileURL: draftURL, imageIsReadable: { !$0.isEmpty }, rasterizeImage: { _, _ in
                 started.continuation.yield()
@@ -519,7 +519,7 @@ struct ComposerDraftTests {
 
     nonisolated static func generatedImage(width: Int, height: Int, type: UTType,
                                           orientation: Int = 1, noisy: Bool = false,
-                                          quality: Double = 0.85) throws -> ComposerImage {
+                                          quality: Double = 0.85) throws -> ComposerAttachment {
         var pixels = Data(count: width * height * 4)
         pixels.withUnsafeMutableBytes { bytes in
             let words = bytes.bindMemory(to: UInt32.self)
@@ -542,7 +542,7 @@ struct ComposerDraftTests {
             kCGImageDestinationLossyCompressionQuality: quality, kCGImagePropertyOrientation: orientation,
         ] as CFDictionary)
         try #require(CGImageDestinationFinalize(destination))
-        return ComposerImage(name: "Generated.\(type.preferredFilenameExtension ?? "image")",
+        return ComposerAttachment(name: "Generated.\(type.preferredFilenameExtension ?? "image")",
                              mimeType: try #require(type.preferredMIMEType), data: data as Data)
     }
 
@@ -552,7 +552,7 @@ struct ComposerDraftTests {
 
     private func isReadableImage(_ data: Data) -> Bool { data == Self.png }
 
-    private func sampleImage() throws -> ComposerImage {
+    private func sampleImage() throws -> ComposerAttachment {
         .init(name: "Sample.png", mimeType: "image/png", data: try #require(Self.png))
     }
 
@@ -587,7 +587,7 @@ struct ComposerDraftTests {
 extension ComposerDraft {
     /// Saves a draft as an earlier launch left it, where an image without bytes is one whose file
     /// is gone, and returns where it's saved.
-    static func writeSaved(_ text: String, images: [ComposerImage], to url: URL) throws -> URL {
+    static func writeSaved(_ text: String, images: [ComposerAttachment], to url: URL) throws -> URL {
         let folder = url.deletingPathExtension()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for image in images where !image.data.isEmpty {

@@ -12,8 +12,8 @@ enum ComposerImageEncoding {
         CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
     }
 
-    static func passthrough(_ image: ComposerImage, maximumDimension: Int = maximumDimension,
-                            maximumBytes: Int = maximumBytes) -> ComposerImage? {
+    static func passthrough(_ image: ComposerAttachment, maximumDimension: Int = maximumDimension,
+                            maximumBytes: Int = maximumBytes) -> ComposerAttachment? {
         guard image.data.count <= maximumBytes, let source = source(image.data),
               CGImageSourceGetCount(source) > 0, let identifier = CGImageSourceGetType(source),
               let type = UTType(identifier as String),
@@ -33,9 +33,9 @@ enum ComposerImageEncoding {
         return CGImageSourceGetCount(source) == 0
     }
 
-    static func normalize(_ image: ComposerImage, fallback: CGImage?,
+    static func normalize(_ image: ComposerAttachment, fallback: CGImage?,
                           maximumDimension: Int = maximumDimension,
-                          maximumBytes: Int = maximumBytes) throws -> ComposerImage {
+                          maximumBytes: Int = maximumBytes) throws -> ComposerAttachment {
         var dimension = maximumDimension
         while true {
             guard let bitmap = ChannelImageDecoder.thumbnail(data: image.data, maxPixelSize: dimension)
@@ -53,7 +53,7 @@ enum ComposerImageEncoding {
             guard CGImageDestinationFinalize(destination) else { throw EncodingError.encoding }
             if encoded.length <= maximumBytes {
                 let name = (image.name as NSString).deletingPathExtension + ".jpg"
-                return ComposerImage(id: image.id, name: name, mimeType: "image/jpeg", data: encoded as Data)
+                return ComposerAttachment(id: image.id, name: name, mimeType: "image/jpeg", data: encoded as Data)
             }
             let actualDimension = max(bitmap.width, bitmap.height)
             guard actualDimension > 1 else { throw EncodingError.encoding }

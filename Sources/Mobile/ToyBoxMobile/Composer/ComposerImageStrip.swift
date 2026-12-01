@@ -23,16 +23,15 @@ struct ComposerImageStrip: View {
 
 private struct ComposerImageTile: View {
     let draft: ComposerDraft
-    let image: ComposerImage
+    let image: ComposerAttachment
     let onReattach: (UUID) -> Void
-    @ViewState private var loaded: (image: ComposerImage, bitmap: CGImage?)?
+    @ViewState private var loaded: (image: ComposerAttachment, bitmap: CGImage?)?
 
     var body: some View {
         let retained = loaded?.image == image ? loaded?.bitmap : nil
         let thumbnail = draft.thumbnail(for: image, retaining: retained)
         let unavailable = loaded?.image == image && thumbnail == nil
-        // A video sends as it is, so one without a first frame still goes unless its bytes are gone.
-        let broken = unavailable && (!image.isVideo || image.data.isEmpty)
+        let broken = unavailable && draft.isUnreadable(image)
         VStack(spacing: 4) {
             Group {
                 if let bitmap = thumbnail {

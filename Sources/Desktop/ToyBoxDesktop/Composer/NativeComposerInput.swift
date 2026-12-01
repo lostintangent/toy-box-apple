@@ -38,7 +38,7 @@ struct NativeComposerInput: NSViewRepresentable {
     var agents: [ChannelAgent]
     var onSend: () -> Void
     var onFiles: ([URL]) -> Void
-    var onImage: (ComposerImage) -> Void
+    var onImage: (ComposerAttachment) -> Void
     var onError: (String) -> Void
     var agentManagement: AgentManagement = .hidden
     var dictation: Dictation? = nil
@@ -493,8 +493,7 @@ struct NativeComposerInput: NSViewRepresentable {
 
         private static func isAttachment(_ type: NSPasteboard.PasteboardType) -> Bool {
             guard let uniform = UTType(type.rawValue) else { return false }
-            return uniform.conforms(to: .image)
-                || uniform.conforms(to: .movie) && uniform.preferredMIMEType?.hasPrefix("video/") == true
+            return uniform.conforms(to: .image) || ComposerAttachment.videoMIMEType(for: uniform) != nil
         }
 
         private static func isText(_ type: NSPasteboard.PasteboardType) -> Bool {
@@ -518,8 +517,8 @@ struct NativeComposerInput: NSViewRepresentable {
             let attachmentTypes = item.types.filter(Self.isAttachment)
             // A video goes as it is, like one attached from its file, when the item offers it
             // before any picture.
-            if let type = attachmentTypes.first, let uniform = UTType(type.rawValue), uniform.conforms(to: .movie),
-               let mime = uniform.preferredMIMEType {
+            if let type = attachmentTypes.first, let uniform = UTType(type.rawValue),
+               let mime = ComposerAttachment.videoMIMEType(for: uniform) {
                 guard let data = item.data(forType: type) else {
                     parent.onError("The clipboard video could not be read. Copy it again or attach the original file.")
                     return

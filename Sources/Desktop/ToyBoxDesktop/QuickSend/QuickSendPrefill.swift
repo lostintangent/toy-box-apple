@@ -6,7 +6,7 @@ struct QuickSendPrefill: Identifiable, Sendable {
     var id = UUID()
     var text = ""
     var fileURLs: [URL] = []
-    var images: [ComposerImage] = []
+    var images: [ComposerAttachment] = []
 
     func appending(_ other: QuickSendPrefill) -> QuickSendPrefill {
         .init(text: ComposerDraft.joined(text, other.text), fileURLs: fileURLs + other.fileURLs,

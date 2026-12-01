@@ -636,7 +636,7 @@ struct QuickSendComposerTests {
         catch { Issue.record("Quick Send test cleanup failed: \(error.localizedDescription)") }
     }
 
-    private func sampleImage() throws -> ComposerImage {
+    private func sampleImage() throws -> ComposerAttachment {
         let bitmap = try #require(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false,

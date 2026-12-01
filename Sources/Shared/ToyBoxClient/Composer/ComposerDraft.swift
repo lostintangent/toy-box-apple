@@ -6,8 +6,7 @@ import Observation
 import Synchronization
 import UniformTypeIdentifiers
 
-/// An image or a video the draft carries.
-public struct ComposerImage: Codable, Equatable, Identifiable, Sendable {
+public struct ComposerAttachment: Equatable, Identifiable, Sendable {
     /// The most the server takes in one attachment, before base64. A video over it is refused
     /// rather than compressed, while an image shrinks to its own smaller limit.
     public static let maximumVideoBytes = 20_000_000
@@ -28,8 +27,17 @@ public struct ComposerImage: Codable, Equatable, Identifiable, Sendable {
         .init(name: name, mimeType: mimeType, base64: data.base64EncodedString())
     }
 
+    public var isVideo: Bool { Self.isVideo(mimeType) }
+
+    /// A video type's MIME type, or the one the file's extension names when the type is only
+    /// `public.movie`, which has none.
+    public static func videoMIMEType(for type: UTType?, url: URL? = nil) -> String? {
+        [type, url.flatMap { UTType(filenameExtension: $0.pathExtension) }].lazy
+            .compactMap { $0?.preferredMIMEType }.first(where: isVideo)
+    }
+
     /// The server's own test, which takes any `video/*` type.
-    public var isVideo: Bool { mimeType.hasPrefix("video/") }
+    private static func isVideo(_ mimeType: String) -> Bool { mimeType.hasPrefix("video/") }
 
     /// A video's first frame, so a sending message draws its poster at once. The player reads only
     /// files, so the bytes sit in a temporary one while it does.
@@ -44,7 +52,7 @@ public struct ComposerImage: Codable, Equatable, Identifiable, Sendable {
     /// The image as a send carries it: unchanged when it's within the limits, otherwise a JPEG that
     /// is. The limits are the server's 8000 pixels and 5 MB, or smaller ones, which also bound the
     /// decode and the request for a memory-limited extension.
-    public func preparedForSending(maximumDimension: Int = .max, maximumBytes: Int = .max) throws -> ComposerImage {
+    public func preparedForSending(maximumDimension: Int = .max, maximumBytes: Int = .max) throws -> ComposerAttachment {
         let dimension = min(maximumDimension, ComposerImageEncoding.maximumDimension)
         let bytes = min(maximumBytes, ComposerImageEncoding.maximumBytes)
         return try ComposerImageEncoding.passthrough(self, maximumDimension: dimension, maximumBytes: bytes)
@@ -90,7 +98,7 @@ public final class ComposerDraft {
             }
         }
     }
-    public private(set) var images: [ComposerImage] = []
+    public private(set) var images: [ComposerAttachment] = []
     public private(set) var revision = UUID()
     private var loadingImageCount = 0
     private var failedImageIDs: Set<UUID> = []
@@ -157,12 +165,12 @@ public final class ComposerDraft {
                         let data = try Data(contentsOf: imagesURL.appendingPathComponent(image.id.uuidString))
                         return .init(id: image.id, name: image.name, mimeType: image.mimeType, data: data)
                     } catch {
-                        self.error = "\(image.name) could not be restored. Remove it and attach the image again: \(error.localizedDescription)"
+                        self.error = "\(image.name) could not be restored. Remove it and attach it again: \(error.localizedDescription)"
                         return .init(id: image.id, name: image.name, mimeType: image.mimeType, data: Data())
                     }
                 }
                 if images.contains(where: { !isReadable($0) }), error == nil {
-                    error = "A saved image cannot be decoded. Remove it and attach the image again."
+                    error = "A saved attachment cannot be read. Remove it and attach it again."
                 }
             } catch {
                 self.error = "The saved draft could not be restored: \(error.localizedDescription)"
@@ -178,11 +186,16 @@ public final class ComposerDraft {
     }
 
     public var hasUnreadableImage: Bool {
-        images.contains { failedImageIDs.contains($0.id) || !isReadable($0) }
+        images.contains(where: isUnreadable)
     }
 
-    /// A video's bytes go as they are, so only a missing file makes one unreadable.
-    private func isReadable(_ image: ComposerImage) -> Bool {
+    /// Whether an attachment can't be sent until it's reattached: its preparation failed, an image
+    /// can't be decoded, or a video's bytes are gone, since a video goes as it is.
+    public func isUnreadable(_ attachment: ComposerAttachment) -> Bool {
+        failedImageIDs.contains(attachment.id) || !isReadable(attachment)
+    }
+
+    private func isReadable(_ image: ComposerAttachment) -> Bool {
         image.isVideo ? !image.data.isEmpty : imageIsReadable(image.data)
     }
     public var isLoadingImages: Bool { loadingImageCount > 0 }
@@ -241,8 +254,8 @@ public final class ComposerDraft {
                 reading.cancel()
             }
             try Task.checkCancellation()
-            guard case .image(var image) = imported else { throw ImageError.unsupported }
-            guard isReadable(image) else { throw ImageError.unreadable }
+            guard case .attachment(var image) = imported else { throw AttachmentError.unsupported }
+            guard isReadable(image) else { throw AttachmentError.unreadable }
             image.id = id
             let prepared = image.isVideo ? image : try await prepareImage(image)
             try Task.checkCancellation()
@@ -253,16 +266,16 @@ public final class ComposerDraft {
         } catch {
             guard reattachments[id] == token, images.contains(original) else { return false }
             self.error = error is CancellationError
-                ? "\(url.lastPathComponent) was not reattached because image preparation was cancelled."
+                ? "Reattaching \(url.lastPathComponent) was cancelled."
                 : Self.failure(error, name: url.lastPathComponent)
             return false
         }
     }
 
-    public func append(_ image: ComposerImage) {
+    public func append(_ image: ComposerAttachment) {
         if image.isVideo {
-            guard image.data.count <= ComposerImage.maximumVideoBytes else {
-                error = Self.failure(ImageError.videoTooLarge, name: image.name)
+            guard image.data.count <= ComposerAttachment.maximumVideoBytes else {
+                error = AttachmentError.videoTooLarge.message(named: image.name)
                 return
             }
             appendPrepared(image)
@@ -280,18 +293,18 @@ public final class ComposerDraft {
         }
     }
 
-    private func appendPrepared(_ image: ComposerImage) {
+    private func appendPrepared(_ image: ComposerAttachment) {
         images.append(image)
         changed()
     }
 
     /// Only looks up a completed thumbnail, rejecting retained results after preparation failure.
     /// Decoding belongs in `loadThumbnail(for:)`.
-    public func thumbnail(for image: ComposerImage, retaining loaded: CGImage? = nil) -> CGImage? {
+    public func thumbnail(for image: ComposerAttachment, retaining loaded: CGImage? = nil) -> CGImage? {
         failedImageIDs.contains(image.id) ? nil : ComposerThumbnails.image(for: image) ?? loaded
     }
 
-    public func loadThumbnail(for image: ComposerImage) async -> CGImage? {
+    public func loadThumbnail(for image: ComposerAttachment) async -> CGImage? {
         guard !Task.isCancelled, !failedImageIDs.contains(image.id) else { return nil }
         let thumbnail = await ComposerThumbnails.load(for: image, decode: thumbnailDecoder, rasterize: rasterizeImage)
         return Task.isCancelled || failedImageIDs.contains(image.id) ? nil : thumbnail
@@ -308,7 +321,7 @@ public final class ComposerDraft {
         }
     }
 
-    private func normalize(_ image: ComposerImage, replacingSavedImage: Bool) {
+    private func normalize(_ image: ComposerAttachment, replacingSavedImage: Bool) {
         loadingImageCount += 1
         Task {
             defer { loadingImageCount -= 1 }
@@ -326,7 +339,7 @@ public final class ComposerDraft {
         }
     }
 
-    private func prepareImage(_ image: ComposerImage) async throws -> ComposerImage {
+    private func prepareImage(_ image: ComposerAttachment) async throws -> ComposerAttachment {
         let rasterize = rasterizeImage
         let preparing = Task.detached {
             try Task.checkCancellation()
@@ -352,7 +365,7 @@ public final class ComposerDraft {
         }
     }
 
-    private func replacePrepared(_ image: ComposerImage, original: ComposerImage) {
+    private func replacePrepared(_ image: ComposerAttachment, original: ComposerAttachment) {
         guard let index = images.firstIndex(of: original) else { return }
         if image.data != original.data {
             changedImageIDs.insert(image.id)
@@ -379,7 +392,7 @@ public final class ComposerDraft {
                         try Self.importFile(url, allowingLocalPaths: allowingLocalPaths)
                     }.value
                     switch imported {
-                    case .image(let image): append(image)
+                    case .attachment(let image): append(image)
                     case .path(let path): text = Self.joined(text, path)
                     }
                 } catch {
@@ -419,8 +432,8 @@ public final class ComposerDraft {
             let suggestedName = provider.suggestedName
             provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, error in
                 let name = suggestedName ?? url?.lastPathComponent ?? "Dropped video"
-                let read = Result { () throws -> ComposerImage in
-                    guard let url else { throw error ?? ImageError.unreadable }
+                let read = Result { () throws -> ComposerAttachment in
+                    guard let url else { throw error ?? AttachmentError.unreadable }
                     return try Self.video(at: url, named: name, advertised: type)
                 }
                 Task { @MainActor in
@@ -507,11 +520,11 @@ public final class ComposerDraft {
             return cache
         }()
 
-        static func image(for image: ComposerImage) -> CGImage? {
+        static func image(for image: ComposerAttachment) -> CGImage? {
             cache.object(forKey: image.id as NSUUID)?.image
         }
 
-        static func load(for image: ComposerImage, decode: @escaping @Sendable (Data, Int) async -> CGImage?,
+        static func load(for image: ComposerAttachment, decode: @escaping @Sendable (Data, Int) async -> CGImage?,
                          rasterize: (@Sendable (Data, Int) async -> CGImage?)?) async -> CGImage? {
             let key = image.id as NSUUID
             if let cached = cache.object(forKey: key) { return cached.image }
@@ -594,7 +607,7 @@ public final class ComposerDraft {
     private struct Snapshot: Sendable {
         var generation: Int
         var text: String
-        var images: [ComposerImage]
+        var images: [ComposerAttachment]
         /// Images whose bytes changed since they were last written, so a file of the same ID is stale.
         var changedImageIDs: Set<UUID>
 
@@ -674,72 +687,65 @@ public final class ComposerDraft {
     }
 
     private enum ImportedFile: Sendable {
-        case image(ComposerImage)
+        case attachment(ComposerAttachment)
         case path(String)
     }
 
     private nonisolated static func importFile(_ url: URL, allowingLocalPaths: Bool) throws -> ImportedFile {
         try Task.checkCancellation()
-        guard url.isFileURL else { throw ImageError.unsupported }
+        guard url.isFileURL else { throw AttachmentError.unsupported }
         let resource = try url.resourceValues(forKeys: [.contentTypeKey, .isRegularFileKey])
-        guard resource.isRegularFile == true else { throw ImageError.unsupported }
+        guard resource.isRegularFile == true else { throw AttachmentError.unsupported }
         let imported: ImportedFile
-        let mime = resource.contentType?.preferredMIMEType
-        if let mime, resource.contentType?.conforms(to: .image) == true {
-            imported = .image(ComposerImage(name: url.lastPathComponent, mimeType: mime,
-                                           data: try Data(contentsOf: url)))
-        } else if let mime, mime.hasPrefix("video/") {
+        if let type = resource.contentType, type.conforms(to: .image), let mime = type.preferredMIMEType {
+            imported = .attachment(ComposerAttachment(name: url.lastPathComponent, mimeType: mime,
+                                                     data: try Data(contentsOf: url)))
+        } else if ComposerAttachment.videoMIMEType(for: resource.contentType) != nil {
             do {
-                imported = .image(ComposerImage(name: url.lastPathComponent, mimeType: mime,
-                                               data: try readVideo(at: url)))
-            } catch ImageError.videoTooLarge where allowingLocalPaths {
+                imported = .attachment(try video(at: url, advertised: resource.contentType))
+            } catch AttachmentError.videoTooLarge where allowingLocalPaths {
                 // On the Mac it runs on, a path still reaches a video too large to send.
                 imported = .path(url.path)
             }
         } else {
-            guard allowingLocalPaths else { throw ImageError.unsupported }
+            guard allowingLocalPaths else { throw AttachmentError.unsupported }
             imported = .path(url.path)
         }
         try Task.checkCancellation()
         return imported
     }
 
-    /// A video's bytes, read only when they're within the limit, so a long recording is refused
-    /// without loading it.
-    public nonisolated static func readVideo(at url: URL) throws -> Data {
-        let limit = ComposerImage.maximumVideoBytes
+    /// A video handed over as a file, typed by what its sender advertised, or by the file itself
+    /// when that's only `public.movie`. Its size is checked before reading, so a long recording is
+    /// refused without loading it, and again after, since a URL can keep a size it read earlier.
+    public nonisolated static func video(at url: URL, named name: String? = nil,
+                                         advertised type: UTType? = nil) throws -> ComposerAttachment {
+        guard let mimeType = ComposerAttachment.videoMIMEType(for: type, url: url) else {
+            throw AttachmentError.unsupported
+        }
+        let limit = ComposerAttachment.maximumVideoBytes
         if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > limit {
-            throw ImageError.videoTooLarge
+            throw AttachmentError.videoTooLarge
         }
         let data = try Data(contentsOf: url)
-        guard data.count <= limit else { throw ImageError.videoTooLarge }
-        return data
-    }
-
-    /// A video handed over as a file, typed by what its sender advertised, or by the file itself
-    /// when that's only `public.movie`, which has no MIME type.
-    public nonisolated static func video(at url: URL, named name: String, advertised type: UTType) throws -> ComposerImage {
-        guard let mimeType = [type, UTType(filenameExtension: url.pathExtension)].lazy
-            .compactMap({ $0?.preferredMIMEType }).first(where: { $0.hasPrefix("video/") })
-        else { throw ImageError.unsupported }
-        return ComposerImage(name: name, mimeType: mimeType, data: try readVideo(at: url))
+        guard data.count <= limit else { throw AttachmentError.videoTooLarge }
+        return ComposerAttachment(name: name ?? url.lastPathComponent, mimeType: mimeType, data: data)
     }
 
     /// One line naming the file that couldn't be attached, and why.
     public nonisolated static func failure(_ error: any Error, name: String) -> String {
-        if case ImageError.videoTooLarge = error {
-            return "\(name) is over \(ComposerImage.maximumVideoBytes / 1_000_000) MB, so it wasn't attached."
-        }
-        return "\(name): \(error.localizedDescription)"
+        (error as? AttachmentError)?.message(named: name) ?? "\(name): \(error.localizedDescription)"
     }
 
-    private enum ImageError: LocalizedError {
+    private enum AttachmentError: Error {
         case unsupported, unreadable, videoTooLarge
-        var errorDescription: String? {
+
+        func message(named name: String) -> String {
             switch self {
-            case .unsupported: "Only images and videos can be attached."
-            case .unreadable: "This file cannot be decoded as an image. Attach a readable image file."
-            case .videoTooLarge: "This video is over \(ComposerImage.maximumVideoBytes / 1_000_000) MB."
+            case .unsupported: "\(name): Only images and videos can be attached."
+            case .unreadable: "\(name) cannot be read. Attach a readable image or video."
+            case .videoTooLarge:
+                "\(name) is over \(ComposerAttachment.maximumVideoBytes / 1_000_000) MB, so it wasn't attached."
             }
         }
     }
