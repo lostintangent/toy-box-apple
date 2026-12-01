@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.60
+
+### Bugs/Polish
+
+- Codex, Vim, top and other full-screen programs in the terminal now fit their whole screen above the keyboard, so their header and status line stay in view while you type.
+
 ## Mac 0.1.60
 
 ### Features
