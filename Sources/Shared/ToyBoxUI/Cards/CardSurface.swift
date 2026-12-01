@@ -376,7 +376,7 @@ package struct CardControls: View {
 }
 
 extension CardChecks {
-    /// The list's done checks, which play both cards' beats with the spec's springs.
+    /// The list's done checks, which play both cards' beats with their `CardMotion` animations.
     package convenience init() {
         self.init(animate: { withAnimation($0.animation, $1) })
     }
@@ -391,7 +391,8 @@ extension CardMotion {
         #endif
     }
 
-    /// The beat's spring from the spec, or a short ease without bounce under Reduce Motion.
+    /// Open lifts off its row with a slight bounce, and Sent shrinks straight back without one,
+    /// so the check lands still. Reduce Motion makes every beat a short ease without bounce.
     package func animation(reduceMotion: Bool) -> Animation {
         if reduceMotion { return .easeInOut(duration: 0.2) }
         return switch self {

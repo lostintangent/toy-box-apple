@@ -6,8 +6,7 @@ import Testing
 import ToyBoxTesting
 
 /// The phone list's Needs You cards, from a tap opening one to a reply shrinking back into its row
-/// and its check settling, with the waiting rule, the outbox and beats the test ends. See Needs You
-/// in the list in docs/spec.md.
+/// and its check settling, with the waiting rule, the outbox and beats the test ends.
 @Suite(.timeLimit(.minutes(1))) @MainActor
 struct NeedsYouCardsTests {
     let beats: CardBeats

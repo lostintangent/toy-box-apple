@@ -3,7 +3,7 @@ import SwiftUI
 /// A request's question in the phone's Needs You card or the Mac's request popover, applied to the
 /// scroll view that holds its words. It shows up to 15 lines, fewer where `limit` leaves less room
 /// but never under 2, and past that it scrolls, fading out over a line at whichever edge it
-/// continues past. See Needs You in the list in docs/spec.md.
+/// continues past.
 public struct NeedsYouQuestion: ViewModifier {
     /// The words' whole height, once measured.
     let words: CGFloat?

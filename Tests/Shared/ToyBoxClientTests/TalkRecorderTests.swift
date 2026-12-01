@@ -7,7 +7,7 @@ import Testing
 import ToyBoxTesting
 
 /// Journeys through a talk note, from the row's swipe to the row settling, with scripted words, the
-/// outbox and beats the test ends. See Talk to the Lead in docs/spec.md.
+/// outbox and beats the test ends.
 @Suite(.timeLimit(.minutes(1))) @MainActor
 struct TalkRecorderTests {
     let recognizer = ManualDictationRecognizer()

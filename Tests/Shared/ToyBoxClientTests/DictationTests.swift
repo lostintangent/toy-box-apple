@@ -5,8 +5,7 @@ import Testing
 @testable import ToyBoxClient
 import ToyBoxTesting
 
-/// Dictation's rules both composers share, with scripted recognizers instead of audio. See Dictation
-/// in docs/spec.md.
+/// Dictation's rules both composers share, with scripted recognizers instead of audio.
 @Suite(.timeLimit(.minutes(1))) @MainActor
 struct DictationTests {
     @Test func dictationTranscriptJoinsTranscriberSegments() {

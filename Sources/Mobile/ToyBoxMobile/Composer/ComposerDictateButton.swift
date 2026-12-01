@@ -1,6 +1,7 @@
 import ToyBoxClient
 import SwiftUI
 
+/// Listening is an accent tint, never red, which would read as recording or an error.
 struct ComposerDictateButton: View {
     let dictation: Dictation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
