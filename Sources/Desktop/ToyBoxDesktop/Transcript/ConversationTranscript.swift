@@ -219,7 +219,8 @@ struct ConversationTranscript: View {
             .onChange(of: interaction.jumpToLatestRequest) { jumpToLatest(using: proxy) }
             // From an update, which has built the target's row, even one the reveal just showed or paged in.
             .onChange(of: revealScroll) { _, scroll in
-                if let scroll { proxy.scrollTo(scroll.target, anchor: .center) }
+                // A jump in the same update ended the reveal before this scroll ran.
+                if let scroll, isRevealing { proxy.scrollTo(scroll.target, anchor: .center) }
             }
             .onChange(of: interaction.messageView) {
                 catchUp?.isPinned = false
