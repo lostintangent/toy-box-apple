@@ -974,6 +974,26 @@ struct TranscriptTests {
         try await waitUntil("the wait to end once its history is gone") { ended }
     }
 
+    /// Jump to Latest or a send ends a reveal still loading, so its page landing later leaves the
+    /// reader at the end and pages no further.
+    @MainActor
+    @Test(arguments: [false, true])
+    func jumpToLatestOrASendEndsARevealStillLoading(sends: Bool) async throws {
+        let harness = try await TranscriptHarness(messages: (41...100).map(transcriptTestMessage),
+                                                  history: (1...40).map(transcriptTestMessage), holdsHistory: true)
+        defer { await harness.close() }
+        try await harness.settled()
+        harness.interaction.reveal(sequence: 5)
+        try await harness.waitUntil { harness.heldSends == 1 }
+        if sends { await harness.send("Sent while a reveal loads") } else { harness.interaction.jumpToLatest() }
+        try await harness.settled()
+        harness.releaseHistory(holdingMore: false)
+        try await harness.waitUntil { (harness.store.messages.first?.sequence ?? 0) <= 11 && !harness.store.isLoadingOlder }
+        try await harness.settled()
+        #expect(harness.historyRequests - harness.sendRequests == 1)
+        #expect(abs(harness.bottomGap) < 2 && harness.isVisible("m100"), "Pulled back \(harness.bottomGap) pt")
+    }
+
     /// A request's notification can reveal a message that arrived while the channel was away. The store
     /// still holds what it had, so the reveal waits for the reconnect's replay instead of giving up.
     @MainActor
@@ -3050,8 +3070,10 @@ private final class TranscriptHarness {
         transport.finishPendingResponses(path: TranscriptServer.messagesPath)
     }
 
-    /// Answers the held page with the one it asked for. The store loads one page at a time.
-    func releaseHistory() {
+    /// Answers the held page with the one it asked for. The store loads one page at a time. Unless
+    /// `holdingMore`, every page after it is answered at once.
+    func releaseHistory(holdingMore: Bool = true) {
+        server.state.withLock { $0.holdsHistory = holdingMore }
         transport.sendPendingBody(server.state.withLock { $0.heldPage }, path: TranscriptServer.messagesPath)
         transport.finishPendingResponses(path: TranscriptServer.messagesPath)
     }

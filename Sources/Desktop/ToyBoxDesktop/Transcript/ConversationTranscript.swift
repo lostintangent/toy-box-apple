@@ -24,6 +24,8 @@ struct ConversationTranscript: View {
     @ViewState var pagingAnchor: PagingAnchor?
     @ViewState private var revealer = TranscriptReveal()
     @ViewState var isRevealing = false
+    /// A reveal Jump to Latest or a send ended while it loaded, whose task stops here.
+    @ViewState private var endedReveal: UUID?
     /// The lazy child a reveal scrolls to while it waits for the row's first frame.
     @ViewState private var revealScroll: RevealScroll?
     /// Find's bar floats over the top of the rows, so a reveal while it's open places below it.
@@ -183,7 +185,8 @@ struct ConversationTranscript: View {
                     guard store.phase.isConnected, !hasLanded, !isRevealing else { return }
                     await land(using: proxy)
                 }
-                .task(id: interaction.isArtifactViewerPresented ? nil : interaction.revealRequestToken) {
+                .task(id: interaction.isArtifactViewerPresented || endedReveal == interaction.revealRequestToken
+                      ? nil : interaction.revealRequestToken) {
                     guard !interaction.isArtifactViewerPresented, let request = interaction.revealRequest else { return }
                     interaction.consumeRevealRequest(request.token)
                     await reveal(sequence: request.sequence)
@@ -251,6 +254,11 @@ struct ConversationTranscript: View {
 
     /// Rule 4, and Jump to Latest: closes Find and follows from the end.
     private func jumpToLatest(using proxy: ScrollViewProxy) {
+        // A reveal still loading ends here, so its page landing later can't pull the reader back.
+        if isRevealing {
+            endedReveal = interaction.revealRequestToken
+            isRevealing = false
+        }
         find.close()
         catchUp?.isPinned = false
         pagingAnchor = nil
