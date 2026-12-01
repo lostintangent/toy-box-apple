@@ -136,7 +136,7 @@ struct QuickSendView: View {
         if session?.store.phase == .deleted {
             return "Shared content is saved. Choose another channel to add it."
         }
-        return incoming?.draft.isLoadingAttachments == true ? "Adding shared images..." : nil
+        return incoming?.draft.isLoadingAttachments == true ? "Adding shared files…" : nil
     }
 
     private var emptyState: some View {
