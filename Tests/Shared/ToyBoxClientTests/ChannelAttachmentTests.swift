@@ -105,6 +105,24 @@ struct ChannelAttachmentTests {
         }
     }
 
+    /// An echo can arrive before the sending tile writes its file, and it still takes the tray's
+    /// poster, so the tile keeps its size.
+    @Test func aSentPosterCarriesToItsEchoBeforeTheFileIsWritten() throws {
+        let api = try ChannelAPI(serverURL: "http://localhost:3210")
+        let sent = ChannelAttachment(name: "clip.mov", mimeType: "video/quicktime",
+                                     base64: Data(UUID().uuidString.utf8).base64EncodedString())
+        let echoed = ChannelAttachment(name: "video.mov", url: "/api/serve/attachments/\(UUID())/video.mov",
+                                       mimeType: "video/quicktime")
+        let png = try #require(Data(base64Encoded: try encodedImage(width: 320, height: 320, type: .png)))
+        let poster = try #require(ChannelImageDecoder.thumbnail(data: png, maxPixelSize: 224))
+        ChannelThumbnails.remember(poster, for: sent, api: api)
+        #expect(ChannelAttachmentCache.cachedFile(for: sent, api: api) == nil)
+
+        ChannelAttachmentCache.handOff([sent], to: [echoed], api: api)
+        #expect(ChannelThumbnails.remembered(for: echoed, api: api) === poster)
+        #expect(ChannelAttachmentCache.cachedFile(for: echoed, api: api) == nil)
+    }
+
     @Test func inlineAttachmentsBecomeLocalQuickLookFiles() async throws {
         let data = Data("Quick Look test \(UUID().uuidString)".utf8)
         let attachment = ChannelAttachment(name: "notes.txt", mimeType: "text/plain", base64: data.base64EncodedString())

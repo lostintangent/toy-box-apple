@@ -147,6 +147,19 @@ struct ComposerDraftTests {
             try await finishLoading(draft)
             #expect(draft.images.count == 1)
             #expect(draft.error == "Dropped.mov is over 20 MB, so it wasn't attached.")
+
+            // `public.movie` has no MIME type, so the file it hands over gives one.
+            let general = NSItemProvider()
+            general.registerFileRepresentation(forTypeIdentifier: UTType.movie.identifier, visibility: .all) { completion in
+                completion(clip, false, nil)
+                return nil
+            }
+            draft.error = nil
+            #expect(draft.attachProvider(general))
+            try await finishLoading(draft)
+            #expect(draft.error == nil)
+            #expect(draft.images.map(\.mimeType) == ["video/mp4", "video/mp4"])
+            #expect(draft.images.last?.data == bytes)
         }
     }
 

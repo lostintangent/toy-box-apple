@@ -471,17 +471,23 @@ struct NativeComposerInput: NSViewRepresentable {
         }
 
         func canAcceptPasteboard(_ pasteboard: NSPasteboard) -> Bool {
-            pasteboard.types?.contains(.fileURL) == true || !imageTypes(in: pasteboard).isEmpty
+            pasteboard.types?.contains(.fileURL) == true || !attachmentTypes(in: pasteboard).isEmpty
         }
 
-        private func imageTypes(in pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+        /// The image and video types on the pasteboard, unless text comes first, as it does for
+        /// copied spreadsheet cells that carry a picture of themselves.
+        private func attachmentTypes(in pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
             let types = pasteboard.types ?? []
-            guard let imageIndex = types.firstIndex(where: { UTType($0.rawValue)?.conforms(to: .image) == true })
-            else { return [] }
+            func isAttachment(_ type: NSPasteboard.PasteboardType) -> Bool {
+                guard let uniform = UTType(type.rawValue) else { return false }
+                return uniform.conforms(to: .image)
+                    || uniform.conforms(to: .movie) && uniform.preferredMIMEType?.hasPrefix("video/") == true
+            }
+            guard let attachmentIndex = types.firstIndex(where: isAttachment) else { return [] }
             if let textIndex = types.firstIndex(where: {
                 [.string, .rtf, .rtfd, .html].contains($0) || UTType($0.rawValue)?.conforms(to: .text) == true
-            }), textIndex < imageIndex { return [] }
-            return types.filter { UTType($0.rawValue)?.conforms(to: .image) == true }
+            }), textIndex < attachmentIndex { return [] }
+            return types.filter(isAttachment)
         }
 
         func acceptPasteboard(_ pasteboard: NSPasteboard) -> Bool {
@@ -492,7 +498,20 @@ struct NativeComposerInput: NSViewRepresentable {
                 parent.onFiles(urls)
                 return true
             }
-            let imageTypes = imageTypes(in: pasteboard)
+            let attachmentTypes = attachmentTypes(in: pasteboard)
+            // A video goes as it is, like one attached from its file, when the pasteboard offers it
+            // before any picture.
+            if let type = attachmentTypes.first, let uniform = UTType(type.rawValue), uniform.conforms(to: .movie),
+               let mime = uniform.preferredMIMEType {
+                guard let data = pasteboard.data(forType: type) else {
+                    parent.onError("The clipboard video could not be read. Copy it again or attach the original file.")
+                    return true
+                }
+                parent.onImage(.init(name: "Pasted video.\(uniform.preferredFilenameExtension ?? "mov")",
+                                     mimeType: mime, data: data))
+                return true
+            }
+            let imageTypes = attachmentTypes.filter { UTType($0.rawValue)?.conforms(to: .image) == true }
             let supported: [UTType] = [.png, .jpeg, .gif, .webP]
             for uniform in supported {
                 guard let type = imageTypes.first(where: { UTType($0.rawValue)?.conforms(to: uniform) == true }),

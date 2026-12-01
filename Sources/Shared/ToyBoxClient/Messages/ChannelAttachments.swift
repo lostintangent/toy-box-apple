@@ -50,16 +50,17 @@ public actor ChannelAttachmentCache {
     }
 
     /// Files what a sent message's rows already loaded under the links the server gave it, so its
-    /// rows draw at once instead of downloading again. The server keeps attachments in the order
-    /// they were sent, and filing them twice changes nothing.
+    /// rows draw at once instead of downloading again. The remembered thumbnail carries over even
+    /// before the sent file is written. The server keeps attachments in the order they were sent,
+    /// and filing them twice changes nothing.
     static func handOff(_ sent: [ChannelAttachment], to echoed: [ChannelAttachment], api: ChannelAPI) {
         for (sent, echoed) in zip(sent, echoed) {
-            guard let file = cachedFile(for: sent, api: api),
-                  let destination = destination(for: echoed, api: api) else { continue }
-            try? FileManager.default.linkItem(at: file, to: destination)
             if let image = ChannelThumbnails.remembered(for: sent, api: api) {
                 ChannelThumbnails.remember(image, for: echoed, api: api)
             }
+            guard let file = cachedFile(for: sent, api: api),
+                  let destination = destination(for: echoed, api: api) else { continue }
+            try? FileManager.default.linkItem(at: file, to: destination)
         }
     }
 

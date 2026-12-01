@@ -222,6 +222,22 @@ struct ComposerTests {
         #expect(coordinator.canAcceptPasteboard(pasteboard))
         #expect(coordinator.acceptPasteboard(pasteboard))
         #expect(images.count == 4)
+        // Copy Draft writes a video as its own bytes, which paste back as they are.
+        let clip = ComposerImage(name: "clip.mov", mimeType: "video/quicktime",
+                                 data: Data((0..<4096).map { UInt8($0 % 251) }))
+        let copied = ComposerDraft()
+        copied.append(clip)
+        copied.copy(to: pasteboard)
+        #expect(input.validateMenuItem(paste))
+        input.paste(nil)
+        #expect(images.count == 5)
+        #expect(images.last?.data == clip.data)
+        #expect(images.last?.mimeType == "video/quicktime")
+        copied.text = "A caption before the clip"
+        copied.copy(to: pasteboard)
+        #expect(!coordinator.canAcceptPasteboard(pasteboard))
+        #expect(!coordinator.acceptPasteboard(pasteboard))
+        #expect(images.count == 5)
         input.isEditable = false
         #expect(!input.validateMenuItem(paste))
         input.paste(nil)
@@ -230,7 +246,7 @@ struct ComposerTests {
         #expect(coordinator.acceptPasteboard(pasteboard))
         #expect(errors.count == 1)
         #expect(errors.first?.contains("could not be read") == true)
-        #expect(images.count == 4)
+        #expect(images.count == 5)
     }
 
     @Test func copyDraftKeepsTheTextAndEachImageInItsOriginalBytes() async throws {

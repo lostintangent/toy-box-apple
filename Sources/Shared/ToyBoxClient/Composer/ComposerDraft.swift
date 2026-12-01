@@ -413,24 +413,24 @@ public final class ComposerDraft {
             return true
         }
         guard let identifier = provider.registeredTypeIdentifiers.first(where: {
-            UTType($0)?.conforms(to: .image) == true || UTType($0)?.preferredMIMEType?.hasPrefix("video/") == true
-        }), let type = UTType(identifier), let mimeType = type.preferredMIMEType else {
+            UTType($0)?.conforms(to: .image) == true || UTType($0)?.conforms(to: .movie) == true
+        }), let type = UTType(identifier) else {
             error = "Drop an image or video to attach it to this message."
             return false
         }
-        loadingImageCount += 1
-        if mimeType.hasPrefix("video/") {
+        if type.conforms(to: .movie) {
+            loadingImageCount += 1
             // The file is only there until the handler returns, so it's read, within the limit, inside.
             let suggestedName = provider.suggestedName
             provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, error in
                 let name = suggestedName ?? url?.lastPathComponent ?? "Dropped video"
-                let read = Result { () throws -> Data in
+                let read = Result { () throws -> ComposerImage in
                     guard let url else { throw error ?? ImageError.unreadable }
-                    return try Self.readVideo(at: url)
+                    return try Self.video(at: url, named: name, advertised: type)
                 }
                 Task { @MainActor in
                     switch read {
-                    case .success(let data): self.append(.init(name: name, mimeType: mimeType, data: data))
+                    case .success(let video): self.append(video)
                     case .failure(let error): self.error = Self.failure(error, name: name)
                     }
                     self.loadingImageCount -= 1
@@ -438,6 +438,11 @@ public final class ComposerDraft {
             }
             return true
         }
+        guard let mimeType = type.preferredMIMEType else {
+            error = "Drop an image or video to attach it to this message."
+            return false
+        }
+        loadingImageCount += 1
         let name = provider.suggestedName ?? "Dropped image"
         provider.loadDataRepresentation(forTypeIdentifier: identifier) { data, error in
             Task { @MainActor in
@@ -714,6 +719,15 @@ public final class ComposerDraft {
         let data = try Data(contentsOf: url)
         guard data.count <= limit else { throw ImageError.videoTooLarge }
         return data
+    }
+
+    /// A video handed over as a file, typed by what its sender advertised, or by the file itself
+    /// when that's only `public.movie`, which has no MIME type.
+    public nonisolated static func video(at url: URL, named name: String, advertised type: UTType) throws -> ComposerImage {
+        guard let mimeType = [type, UTType(filenameExtension: url.pathExtension)].lazy
+            .compactMap({ $0?.preferredMIMEType }).first(where: { $0.hasPrefix("video/") })
+        else { throw ImageError.unsupported }
+        return ComposerImage(name: name, mimeType: mimeType, data: try readVideo(at: url))
     }
 
     /// One line naming the file that couldn't be attached, and why.
