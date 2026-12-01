@@ -1,5 +1,11 @@
 # Changelog
 
+## Mac 0.1.61
+
+### Bugs/Polish
+
+- Pointing at a pinned channel now shows just its microphone button, with no stray gap beside it.
+
 ## iPhone 0.1.60
 
 ### Bugs/Polish
