@@ -994,6 +994,44 @@ struct TranscriptTests {
         #expect(abs(harness.bottomGap) < 2 && harness.isVisible("m100"), "Pulled back \(harness.bottomGap) pt")
     }
 
+    enum EndedReveal: CaseIterable { case opening, sameTurn, underTheViewer }
+
+    /// Jump to Latest also ends a reveal that hasn't started, whether queued in the same turn or behind
+    /// the viewer, and one that interrupted the opening, which then lands at the end, not on unread.
+    @MainActor
+    @Test(arguments: EndedReveal.allCases)
+    func jumpToLatestEndsARevealThatHasntPlaced(_ reveal: EndedReveal) async throws {
+        var jumped = false
+        let opening = reveal == .opening
+        let harness = try await TranscriptHarness(
+            messages: (41...100).map(transcriptTestMessage), history: (1...40).map(transcriptTestMessage),
+            holdsHistory: true, seenThrough: opening ? 70 : nil,
+            onTurn: { harness in
+                guard opening, !jumped else { return }
+                if harness.heldSends == 1 {
+                    jumped = true
+                    harness.interaction.jumpToLatest()
+                } else if harness.interaction.revealProgress == nil {
+                    harness.interaction.reveal(sequence: 5)
+                }
+            })
+        defer { await harness.close() }
+        if !opening {
+            harness.interaction.isArtifactViewerPresented = reveal == .underTheViewer
+            harness.interaction.reveal(sequence: 5)
+            if reveal == .underTheViewer { try await harness.settled() }
+            harness.interaction.jumpToLatest()
+            harness.interaction.isArtifactViewerPresented = false
+        }
+        try await harness.settled()
+        harness.releaseHistory(holdingMore: false)
+        try await harness.settled()
+        let gap = harness.bottomGap
+        #expect(!opening || jumped)
+        #expect(harness.historyRequests <= 1)
+        #expect(abs(gap) < 2 && harness.isVisible("m100"), "Pulled back \(gap) pt")
+    }
+
     /// A request's notification can reveal a message that arrived while the channel was away. The store
     /// still holds what it had, so the reveal waits for the reconnect's replay instead of giving up.
     @MainActor

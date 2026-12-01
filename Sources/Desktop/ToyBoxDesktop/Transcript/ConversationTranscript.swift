@@ -254,10 +254,13 @@ struct ConversationTranscript: View {
 
     /// Rule 4, and Jump to Latest: closes Find and follows from the end.
     private func jumpToLatest(using proxy: ScrollViewProxy) {
-        // A reveal still loading ends here, so its page landing later can't pull the reader back.
-        if isRevealing {
+        // A reveal still loading, or still queued, ends here, so its page landing later can't pull the
+        // reader back. Ending one that interrupted the opening lands here too, rather than on unread.
+        if isRevealing || interaction.revealRequest != nil {
             endedReveal = interaction.revealRequestToken
+            interaction.consumeRevealRequest(interaction.revealRequestToken)
             isRevealing = false
+            if store.phase.isConnected { hasLanded = true }
         }
         find.close()
         catchUp?.isPinned = false
@@ -637,11 +640,11 @@ struct ConversationTranscript: View {
         await revealer.run(sequence, token: token, store: store, interaction: interaction,
                            isCurrent: { revealIsCurrent(token, findToken: findToken) },
                            shows: { message in rows.contains { $0.messages.contains { $0.id == message.id } } },
-                           place: { await placeReveal($0) })
+                           place: { await placeReveal($0, isCurrent: { revealIsCurrent(token, findToken: findToken) }) })
     }
 
     private func revealIsCurrent(_ token: UUID, findToken: UUID?) -> Bool {
-        guard !Task.isCancelled, interaction.revealRequestToken == token,
+        guard !Task.isCancelled, interaction.revealRequestToken == token, endedReveal != token,
               !interaction.isArtifactViewerPresented else { return false }
         return findToken == nil || (find.isPresented && find.revealRequest?.token == findToken)
     }
@@ -649,7 +652,7 @@ struct ConversationTranscript: View {
     /// One scroll puts the message's top `TranscriptReveal.margin` below the visible top, or below Find's
     /// bar while it's open, or as near as the end allows. A row the lazy stack hasn't built is brought in
     /// by identity first, and placed from its first frame. From then on, reading holds it like any other place.
-    private func placeReveal(_ message: ChannelMessage) async {
+    private func placeReveal(_ message: ChannelMessage, isCurrent: () -> Bool) async {
         if find.isPresented { expandedMessageIds.insert(message.id) }
         guard let row = rows.first(where: { $0.messages.contains { $0.id == message.id } }) else { return }
         let membership = message.system?.type == "member_joined" || message.system?.type == "member_left"
@@ -663,7 +666,7 @@ struct ConversationTranscript: View {
             revealScroll = .init(target: lazyChildID(of: message.id))
             await geometry.frame(of: id, historyStart: historyStart)
         }
-        guard !Task.isCancelled, let frame = geometry.frames[id], frame.historyStart == historyStart else { return }
+        guard isCurrent(), let frame = geometry.frames[id], frame.historyStart == historyStart else { return }
         let top = TranscriptReveal.margin + (find.isPresented ? findBarHeight : 0)
         _ = window.restoreReadingBottom(top + frame.rect.height, of: frame)
         hasLanded = true
