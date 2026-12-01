@@ -493,6 +493,19 @@ struct TranscriptTests {
         #expect(!collectionView.visibleCells.isEmpty)
         #expect(animations(in: collectionView.layer).isEmpty, "opening: \(animations(in: collectionView.layer))")
         if !connected {
+            // While the open waits, with its rows on screen, a rotation still animates.
+            UIView.animate(withDuration: 0.25) {
+                window.frame.size = CGSize(width: 951, height: 669)
+                host.view.layoutIfNeeded()
+            }
+            #expect(!collectionView.visibleCells.flatMap { animations(in: $0.layer) }.isEmpty)
+            func removeAnimations(in layer: CALayer) {
+                layer.removeAllAnimations()
+                layer.sublayers?.forEach(removeAnimations)
+            }
+            removeAnimations(in: collectionView.layer)
+            window.frame.size = CGSize(width: 669, height: 951)
+            host.view.layoutIfNeeded()
             UIView.animate(withDuration: 0.5) {
                 link.open(at: nil, pinned: false)
                 collectionView.layoutIfNeeded()

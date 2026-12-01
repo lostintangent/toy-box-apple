@@ -390,14 +390,15 @@ final class TranscriptCollectionView: UICollectionView {
     override func layoutSubviews() {
         let resolved = willLayout?() ?? false
         guard let layout = collectionViewLayout as? TranscriptLayout<String>,
-              resolved || layout.transcript.intent != nil else { return layOut() }
-        // Until a write lands, like an open waiting for its channel to reconnect, the list ignores any
-        // animation around it. That only matters when a conversation opens inside another view's
-        // animation, which today is only the unfolded Duo in portrait, whose sidebar slides away as the
-        // conversation opens. It would animate the jump from the old offset, fly in the rows built
-        // partway and grow each new row's content from nothing. Everywhere else no animation is running,
-        // so this changes nothing, and once the list lands, insets, rotation and arrivals animate as
-        // before. The rows size their content here, instead of in the next pass, so each still sizes once.
+              resolved || layout.transcript.intent != nil && visibleCells.isEmpty else { return layOut() }
+        // The pass that lands a write, and the pass that first brings rows on screen while one waits, like
+        // an open waiting for its channel to reconnect, ignore any animation around them. That only
+        // matters when a conversation opens inside another view's animation, which today is only the
+        // unfolded Duo in portrait, whose sidebar slides away as the conversation opens. It would animate
+        // the jump from the old offset, fly in the rows built partway and grow each new row's content from
+        // nothing. Everywhere else no animation is running, so this changes nothing, and every other pass,
+        // like the keyboard's or rotation's, animates as before. The rows size their content here,
+        // instead of in the next pass, so each still sizes once.
         UIView.performWithoutAnimation {
             // Before the first pass, the target is where the pass builds its cells.
             if resolved { write(layout.targetContentOffset) }
