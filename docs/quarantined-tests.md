@@ -225,7 +225,9 @@ git history keeps closed incidents.
   `610476976`, which touches no transcript code. It passed on `bc43fd09e`. Marking row 28 redrew
   all 30 rows once each, in the order 10 to 20, then 0, 21, 1, 22 and so on to 9
   (`TranscriptTests.swift:829`), after 0.125 seconds.
-- The cause is not established. The candidates are that the first wait passes on row 29 before the
-  list's first passes finish, so their draws land after the reset, or that the environment the list
-  copies for its rows changed between the two updates, which reconfigures every row in dictionary
-  order. Restoration needs the cause found, with deterministic coverage.
+- The cause is not established. Neither first candidate explains it. A forced environment change
+  at the moment row 28 changed reconfigured all 30 rows locally, yet only row 28 drew, because a
+  hosted row with an unchanged value keeps its body. Late first draws don't fit either, since row
+  29 had already drawn before the reset and drew again. Every row's content was built fresh, so
+  the cells or the list itself were rebuilt after the first wait. Three local runs drew only row 28.
+  Restoration needs that rebuild explained, with deterministic coverage.
