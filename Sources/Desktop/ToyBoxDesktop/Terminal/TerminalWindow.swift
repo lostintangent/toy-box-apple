@@ -8,7 +8,9 @@ import ToyBoxUI
 /// The app's one Terminal window: a server's shell in Thrush's terminal view. The title menu picks
 /// the server, even when there's one. The window keeps its server across relaunch, and a restored
 /// window waits for that server to open. Closing and picking another server only leave the shell.
-/// Typing `exit` ends it and closes the window, like the web, and Disconnect closes it too.
+/// Typing `exit` ends it and closes the window, like the web, and Disconnect closes it too. The shell
+/// stays connected while the window is minimized, covered or behind another app, so a long command keeps
+/// running. Thrush owns the pane's look, and the window sets only its text size.
 struct TerminalWindow: View {
     static let id = "terminal"
     /// The server the window shows, which it keeps across relaunch.

@@ -229,6 +229,7 @@ struct OverviewTaskNode: View {
             .frame(width: layout.statusWidth, height: layout.statusWidth)
     }
 
+    // Changes at once, with no fade, since an animated list lets the next section's text pass through the rows.
     private func toggle() {
         session.taskDisclosure.set(!expanded, task, key: task.id)
     }

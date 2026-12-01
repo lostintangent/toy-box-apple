@@ -5,6 +5,9 @@ import Observation
 import OSLog
 import ToyBoxMobileIntegrations
 
+/// Starts and stops each channel's Live Activity. It holds no channel connection, never marks read and has
+/// no lifetime timer, since only server pushes update an Activity and iOS ends it at eight hours.
+/// Registration writes run in order per channel, so an old Follow's cleanup can't delete its successor's.
 @MainActor @Observable
 final class ChannelFollowController {
     /// A server as Follow sees it: its catalog and its own push registration.
@@ -191,6 +194,7 @@ final class ChannelFollowController {
         }
     }
 
+    /// A 201 is a registration the server didn't have, so every active Follow registers its token again.
     func registrationCreated(_ registration: MobilePushRegistration) async {
         await registerCurrentTokens(for: registration, force: true)
     }

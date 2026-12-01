@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Overview's landscape column, in its own hosting controller so its navigation stays inside the column.
+/// It's our own column rather than the system inspector, which shows and hides itself as the split view
+/// collapses and expands.
 /// SwiftUI stretches a NavigationStack over the safe area it touches, so in the window's tree the column's
 /// stack would cover the channel's vertical bar and put a pushed page's Back there.
 /// A new hosting root starts its own environment, so the caller passes in what the column reads.

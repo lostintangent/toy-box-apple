@@ -3,6 +3,7 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 
+/// Routines run and delete here, but the web's channel pane can't create or edit them, so neither can the apps.
 struct OverviewRoutinesSection: View {
     let store: ChannelStore
     let session: ChannelOverview

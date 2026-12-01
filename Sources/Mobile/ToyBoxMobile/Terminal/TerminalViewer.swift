@@ -5,7 +5,8 @@ import ToyBoxUI
 
 /// A server's shell over the whole app, in Thrush's terminal view. The title is a menu of the
 /// servers, even when there's one. Close and picking another server only leave the shell. Typing
-/// `exit` ends it and closes the viewer, like the web.
+/// `exit` ends it and closes the viewer, like the web. Thrush owns the pane's look, so the viewer sets
+/// none of it, and its text follows Dynamic Type.
 struct TerminalViewer: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
