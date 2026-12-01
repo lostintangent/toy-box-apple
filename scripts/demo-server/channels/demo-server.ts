@@ -192,23 +192,19 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
     if (request.method === 'GET' && resources.has(pathname)) {
       const resource = resources.get(pathname)!;
       const content = typeof resource.content === 'string' ? Buffer.from(resource.content) : resource.content;
-      // Like the server, a byte range is served on its own, so a player can stream a video.
+      // Like the server, a byte range is served on its own, so a player can stream a video, and one
+      // past the end gets the whole file.
       const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
-      if (!range) {
-        response.writeHead(200, { 'Content-Type': resource.type, 'Accept-Ranges': 'bytes' });
-        response.end(content);
+      const start = range ? Number(range[1]) : 0;
+      const end = Math.min(range?.[2] ? Number(range[2]) : content.length - 1, content.length - 1);
+      if (range && start <= end) {
+        response.writeHead(206, { 'Content-Type': resource.type, 'Accept-Ranges': 'bytes',
+          'Content-Range': `bytes ${start}-${end}/${content.length}` });
+        response.end(content.subarray(start, end + 1));
         return;
       }
-      const start = Number(range[1]);
-      const end = Math.min(range[2] ? Number(range[2]) : content.length - 1, content.length - 1);
-      if (start > end) {
-        response.writeHead(416, { 'Content-Range': `bytes */${content.length}` });
-        response.end();
-        return;
-      }
-      response.writeHead(206, { 'Content-Type': resource.type, 'Accept-Ranges': 'bytes',
-        'Content-Range': `bytes ${start}-${end}/${content.length}` });
-      response.end(content.subarray(start, end + 1));
+      response.writeHead(200, { 'Content-Type': resource.type, 'Accept-Ranges': 'bytes' });
+      response.end(content);
       return;
     }
     if (request.method === 'GET' && pathname === channelPath) {
