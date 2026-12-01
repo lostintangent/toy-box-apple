@@ -388,15 +388,19 @@ final class TranscriptCollectionView: UICollectionView {
     }
 
     override func layoutSubviews() {
-        guard willLayout?() ?? false, let layout = collectionViewLayout as? TranscriptLayout<String> else {
-            return layOut()
-        }
-        // A landing can run inside another view's animation, like the Duo's sidebar sliding away, which
-        // would animate the jump from the old offset and fly in the rows this pass builds. Its rows also
-        // size their content here, since they'd otherwise do it in the next pass, still inside that animation.
+        let resolved = willLayout?() ?? false
+        guard let layout = collectionViewLayout as? TranscriptLayout<String>,
+              resolved || layout.transcript.intent != nil else { return layOut() }
+        // Until a write lands, like an open waiting for its channel to reconnect, the list ignores any
+        // animation around it. That only matters when a conversation opens inside another view's
+        // animation, which today is only the unfolded Duo in portrait, whose sidebar slides away as the
+        // conversation opens. It would animate the jump from the old offset, fly in the rows built
+        // partway and grow each new row's content from nothing. Everywhere else no animation is running,
+        // so this changes nothing, and once the list lands, insets, rotation and arrivals animate as
+        // before. The rows size their content here, instead of in the next pass, so each still sizes once.
         UIView.performWithoutAnimation {
             // Before the first pass, the target is where the pass builds its cells.
-            write(layout.targetContentOffset)
+            if resolved { write(layout.targetContentOffset) }
             layOut()
             for cell in visibleCells { cell.layoutIfNeeded() }
         }
