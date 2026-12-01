@@ -460,6 +460,70 @@ struct TranscriptTests {
         try await atEnd("shorter bottom inset", width: 466, bottom: 56)
     }
 
+    /// The unfolded Duo's sidebar slides away inside an animation while a channel opens. The list's
+    /// passes until it lands ignore it, whether its channel is connected and lands at once or
+    /// reconnects first, so no row starts off its place or grows from nothing. An inset change after
+    /// the landing, like the keyboard's, still moves with the animation around it (t1577).
+    @Test(arguments: [true, false])
+    func anOpenInsideAnotherAnimationDrawsItsRowsInPlace(connected: Bool) throws {
+        let link = TranscriptListLink()
+        let rows = (0..<120).map { index in
+            ListedRow(id: "\(index)", text: Text("Message \(index): " + String(repeating: "a few words that wrap ", count: 1 + index % 5 * 2)))
+        }
+        func list(bottom: CGFloat) -> TranscriptList<ListedRow, RowKind> {
+            TranscriptList(rows: rows, kind: { _ in RowKind.row }, item: \.item, viewID: "rows",
+                           insets: EdgeInsets(top: 0, leading: 16, bottom: bottom, trailing: 16),
+                           isFinding: false, link: link)
+        }
+        func animations(in layer: CALayer) -> [String] {
+            (layer.animationKeys() ?? []) + (layer.sublayers ?? []).flatMap(animations)
+        }
+        let host = UIHostingController(rootView: list(bottom: 80))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 669, height: 951))
+        defer { window.isHidden = true }
+        UIView.animate(withDuration: 0.5) {
+            window.rootViewController = host
+            window.isHidden = false
+            if connected { link.open(at: nil, pinned: false) }
+            host.view.layoutIfNeeded()
+        }
+        func views(in view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let collectionView = try #require(views(in: host.view).compactMap { $0 as? TranscriptCollectionView }.first)
+        #expect(!collectionView.visibleCells.isEmpty)
+        #expect(animations(in: collectionView.layer).isEmpty, "opening: \(animations(in: collectionView.layer))")
+        if !connected {
+            // While the open waits, with its rows on screen, a rotation still animates.
+            UIView.animate(withDuration: 0.25) {
+                window.frame.size = CGSize(width: 951, height: 669)
+                host.view.layoutIfNeeded()
+            }
+            #expect(!collectionView.visibleCells.flatMap { animations(in: $0.layer) }.isEmpty)
+            func removeAnimations(in layer: CALayer) {
+                layer.removeAllAnimations()
+                layer.sublayers?.forEach(removeAnimations)
+            }
+            removeAnimations(in: collectionView.layer)
+            window.frame.size = CGSize(width: 669, height: 951)
+            host.view.layoutIfNeeded()
+            UIView.animate(withDuration: 0.5) {
+                link.open(at: nil, pinned: false)
+                collectionView.layoutIfNeeded()
+            }
+            #expect(animations(in: collectionView.layer).isEmpty, "landing: \(animations(in: collectionView.layer))")
+        }
+        let end = collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
+        #expect(link.layout.transcript.intent == nil && abs(collectionView.contentOffset.y - end) < 0.5)
+        #expect(misplacedCells(in: collectionView, layout: link.layout).isEmpty)
+
+        UIView.animate(withDuration: 0.25) {
+            host.rootView = list(bottom: 380)
+            host.view.layoutIfNeeded()
+        }
+        #expect(collectionView.contentInset.bottom == 380)
+        #expect(!(collectionView.layer.animationKeys() ?? []).isEmpty)
+    }
+
     /// A visible row whose content changes height on its own, with its ID and the list's rows unchanged,
     /// takes its new height without animating and keeps the reader's place: text that rewraps at the
     /// same ideal size, a summary that grows and an image that arrives late (t1503).

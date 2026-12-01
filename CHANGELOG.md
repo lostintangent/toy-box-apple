@@ -29,6 +29,7 @@
 - Showing or hiding the keyboard in the terminal no longer reshuffles the screen. Your prompt rises just above the keys and settles back as they hide, so Vim and other programs stay exactly as they were.
 - Scrolling the terminal now moves its text smoothly under your finger, instead of a line at a time.
 - The terminal's text now follows your phone's text size, like the rest of Toy Box.
+- On an unfolded iPhone Duo, a conversation you open from the channel list now appears whole and in place, instead of its messages flying in as the list slides away.
 
 ## iPhone 0.1.58
 
