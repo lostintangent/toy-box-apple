@@ -388,11 +388,21 @@ final class TranscriptCollectionView: UICollectionView {
     }
 
     override func layoutSubviews() {
-        let resolved = willLayout?() ?? false
-        if resolved, let layout = collectionViewLayout as? TranscriptLayout<String> {
+        guard willLayout?() ?? false, let layout = collectionViewLayout as? TranscriptLayout<String> else {
+            return layOut()
+        }
+        // A landing can run inside another view's animation, like the Duo's sidebar sliding away, which
+        // would animate the jump from the old offset and fly in the rows this pass builds. Its rows also
+        // size their content here, since they'd otherwise do it in the next pass, still inside that animation.
+        UIView.performWithoutAnimation {
             // Before the first pass, the target is where the pass builds its cells.
             write(layout.targetContentOffset)
+            layOut()
+            for cell in visibleCells { cell.layoutIfNeeded() }
         }
+    }
+
+    private func layOut() {
         super.layoutSubviews()
         didLayout?()
     }
