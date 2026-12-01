@@ -15,7 +15,6 @@ struct SidebarConnectionFooter: View {
     /// File > Open Terminal, or nil without a server.
     let openTerminal: (() -> Void)?
     @Environment(\.channelTextScale) private var scale
-    @Namespace private var glass
 
     /// The dot's leading edge, 4 points before the channel icons.
     private static let leading: CGFloat = 20
@@ -42,15 +41,16 @@ struct SidebarConnectionFooter: View {
             .accessibilityValue(summary.accessibilityValue)
             .accessibilityHint(summary.accessibilityHint)
             Spacer(minLength: 0)
-            // One glass group, like a toolbar's, since both look into the server's Mac.
-            GlassEffectContainer {
-                HStack(spacing: 0) {
-                    serverButton("Open Screen", systemImage: "display", help: "Open Screen (Command-O)",
-                                 action: openScreen)
-                    serverButton("Open Terminal", systemImage: "apple.terminal", help: "Open Terminal (Command-T)",
-                                 action: openTerminal)
-                }
+            // One glass capsule, like a toolbar group, since both look into the server's Mac. It's
+            // drawn once around plain buttons that each light their own half, because a union of
+            // glass buttons lit Terminal under a pointer over Screen.
+            HStack(spacing: 0) {
+                serverButton("Open Screen", systemImage: "display", help: "Open Screen (Command-O)",
+                             action: openScreen)
+                serverButton("Open Terminal", systemImage: "apple.terminal", help: "Open Terminal (Command-T)",
+                             action: openTerminal)
             }
+            .glassEffect(.regular, in: .capsule)
         }
         .padding(.horizontal, Self.leading - Self.capsuleOutset)
         .padding(.vertical, 10)
@@ -59,18 +59,16 @@ struct SidebarConnectionFooter: View {
 
     private func serverButton(_ title: String, systemImage: String, help: String,
                               action: (() -> Void)?) -> some View {
-        Button(title, systemImage: systemImage) { action?() }
-            .labelStyle(.iconOnly)
-            .symbolRenderingMode(.monochrome)
-            .buttonStyle(.glass)
-            // A union draws its members' shared shape over their combined frame, so it takes a
-            // capsule, which a lone square button draws as a circle. A circle would be one circle
-            // between the two.
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .help(help)
-            .disabled(action == nil)
-            .glassEffectUnion(id: "server", namespace: glass)
+        Button { action?() } label: {
+            Label(title, systemImage: systemImage)
+                .labelStyle(.iconOnly)
+                .symbolRenderingMode(.monochrome)
+                // A large glass button's size, which the pair kept before it shared one capsule.
+                .frame(width: 46, height: 27)
+        }
+        .buttonStyle(HoverFillButtonStyle(shape: Capsule()))
+        .help(help)
+        .disabled(action == nil)
     }
 }
 
