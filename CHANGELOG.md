@@ -12,6 +12,7 @@
 - The Screen and Terminal buttons at the bottom of the sidebar look right again, and each one lights up cleanly when you point at it.
 - The terminal's text now matches the size of code in your conversations, and grows and shrinks with View > Text Size like the rest of the app.
 - Saving a channel's changes or deleting a channel now takes effect the moment you confirm, instead of waiting on your server.
+- Jumping to the latest message or sending one while a search result is still loading now keeps you at the bottom, instead of pulling you back up to the result a moment later.
 
 ## iPhone 0.1.59
 
