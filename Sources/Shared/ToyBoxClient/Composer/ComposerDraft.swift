@@ -98,11 +98,11 @@ public final class ComposerDraft {
             }
         }
     }
-    public private(set) var images: [ComposerAttachment] = []
+    public private(set) var attachments: [ComposerAttachment] = []
     public private(set) var revision = UUID()
-    private var loadingImageCount = 0
-    private var failedImageIDs: Set<UUID> = []
-    private var changedImageIDs: Set<UUID> = []
+    private var loadingAttachmentCount = 0
+    private var failedAttachmentIDs: Set<UUID> = []
+    private var changedAttachmentIDs: Set<UUID> = []
     private var reattachments: [UUID: UUID] = [:]
     /// False once a write fails, and true again only when the newest draft is on disk.
     public private(set) var isSavedLocally = true
@@ -160,7 +160,7 @@ public final class ComposerDraft {
             do {
                 let saved = try JSONDecoder().decode(Saved.self, from: Data(contentsOf: fileURL))
                 text = saved.text
-                images = saved.images.map { image in
+                attachments = saved.images.map { image in
                     do {
                         let data = try Data(contentsOf: imagesURL.appendingPathComponent(image.id.uuidString))
                         return .init(id: image.id, name: image.name, mimeType: image.mimeType, data: data)
@@ -169,7 +169,7 @@ public final class ComposerDraft {
                         return .init(id: image.id, name: image.name, mimeType: image.mimeType, data: Data())
                     }
                 }
-                if images.contains(where: { !isReadable($0) }), error == nil {
+                if attachments.contains(where: { !isReadable($0) }), error == nil {
                     error = "A saved attachment cannot be read. Remove it and attach it again."
                 }
             } catch {
@@ -182,23 +182,23 @@ public final class ComposerDraft {
     }
 
     public var hasContent: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
     }
 
-    public var hasUnreadableImage: Bool {
-        images.contains(where: isUnreadable)
+    public var hasUnreadableAttachment: Bool {
+        attachments.contains(where: isUnreadable)
     }
 
     /// Whether an attachment can't be sent until it's reattached: its preparation failed, an image
     /// can't be decoded, or a video's bytes are gone, since a video goes as it is.
     public func isUnreadable(_ attachment: ComposerAttachment) -> Bool {
-        failedImageIDs.contains(attachment.id) || !isReadable(attachment)
+        failedAttachmentIDs.contains(attachment.id) || !isReadable(attachment)
     }
 
     private func isReadable(_ image: ComposerAttachment) -> Bool {
         image.isVideo ? !image.data.isEmpty : imageIsReadable(image.data)
     }
-    public var isLoadingImages: Bool { loadingImageCount > 0 }
+    public var isLoadingAttachments: Bool { loadingAttachmentCount > 0 }
     public var isOverLimit: Bool { text.utf16.count > ChannelMessage.maxLength }
 
     /// Puts `incoming` after `existing`, a blank line apart. A side that's only whitespace adds
@@ -215,15 +215,15 @@ public final class ComposerDraft {
     }
 
     public func isSendable(hasAdditionalContent: @autoclosure () -> Bool = false,
-                           isLoadingAdditionalImages: @autoclosure () -> Bool = false) -> Bool {
-        (hasContent || hasAdditionalContent()) && !(isLoadingImages || isLoadingAdditionalImages())
-            && !hasUnreadableImage && !isOverLimit
+                           isLoadingAdditionalAttachments: @autoclosure () -> Bool = false) -> Bool {
+        (hasContent || hasAdditionalContent()) && !(isLoadingAttachments || isLoadingAdditionalAttachments())
+            && !hasUnreadableAttachment && !isOverLimit
     }
 
-    public func removeImage(id: UUID) {
+    public func removeAttachment(id: UUID) {
         ComposerThumbnails.remove(id: id)
-        images.removeAll { $0.id == id }
-        failedImageIDs.remove(id)
+        attachments.removeAll { $0.id == id }
+        failedAttachmentIDs.remove(id)
         reattachments[id] = nil
         changed()
     }
@@ -231,19 +231,19 @@ public final class ComposerDraft {
     /// Keeps the original slot and attempted payload until preparation succeeds.
     /// A removed or superseded slot is never restored by an older operation.
     @discardableResult
-    public func reattachImage(id: UUID, from url: URL) async -> Bool {
-        guard let original = images.first(where: { $0.id == id }) else {
+    public func reattach(id: UUID, from url: URL) async -> Bool {
+        guard let original = attachments.first(where: { $0.id == id }) else {
             error = "\(url.lastPathComponent) could not be reattached because the original attachment was removed."
             return false
         }
         let token = UUID()
         let previousError = error
         reattachments[id] = token
-        loadingImageCount += 1
+        loadingAttachmentCount += 1
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
             if scoped { url.stopAccessingSecurityScopedResource() }
-            loadingImageCount -= 1
+            loadingAttachmentCount -= 1
             if reattachments[id] == token { reattachments[id] = nil }
         }
         do {
@@ -259,12 +259,12 @@ public final class ComposerDraft {
             image.id = id
             let prepared = image.isVideo ? image : try await prepareImage(image)
             try Task.checkCancellation()
-            guard reattachments[id] == token, images.contains(original) else { return false }
+            guard reattachments[id] == token, attachments.contains(original) else { return false }
             replacePrepared(prepared, original: original)
-            if !hasUnreadableImage, error == previousError, fileURL == nil || isSavedLocally { error = nil }
+            if !hasUnreadableAttachment, error == previousError, fileURL == nil || isSavedLocally { error = nil }
             return true
         } catch {
-            guard reattachments[id] == token, images.contains(original) else { return false }
+            guard reattachments[id] == token, attachments.contains(original) else { return false }
             self.error = error is CancellationError
                 ? "Reattaching \(url.lastPathComponent) was cancelled."
                 : Self.failure(error, name: url.lastPathComponent)
@@ -294,25 +294,25 @@ public final class ComposerDraft {
     }
 
     private func appendPrepared(_ image: ComposerAttachment) {
-        images.append(image)
+        attachments.append(image)
         changed()
     }
 
     /// Only looks up a completed thumbnail, rejecting retained results after preparation failure.
     /// Decoding belongs in `loadThumbnail(for:)`.
     public func thumbnail(for image: ComposerAttachment, retaining loaded: CGImage? = nil) -> CGImage? {
-        failedImageIDs.contains(image.id) ? nil : ComposerThumbnails.image(for: image) ?? loaded
+        failedAttachmentIDs.contains(image.id) ? nil : ComposerThumbnails.image(for: image) ?? loaded
     }
 
     public func loadThumbnail(for image: ComposerAttachment) async -> CGImage? {
-        guard !Task.isCancelled, !failedImageIDs.contains(image.id) else { return nil }
+        guard !Task.isCancelled, !failedAttachmentIDs.contains(image.id) else { return nil }
         let thumbnail = await ComposerThumbnails.load(for: image, decode: thumbnailDecoder, rasterize: rasterizeImage)
-        return Task.isCancelled || failedImageIDs.contains(image.id) ? nil : thumbnail
+        return Task.isCancelled || failedAttachmentIDs.contains(image.id) ? nil : thumbnail
     }
 
     private func normalizeUnsentImages() {
         guard !restoring else { return }
-        for image in images where !image.isVideo && imageIsReadable(image.data) {
+        for image in attachments where !image.isVideo && imageIsReadable(image.data) {
             if let prepared = ComposerImageEncoding.passthrough(image) {
                 if prepared != image { replacePrepared(prepared, original: image) }
             } else {
@@ -322,17 +322,17 @@ public final class ComposerDraft {
     }
 
     private func normalize(_ image: ComposerAttachment, replacingSavedImage: Bool) {
-        loadingImageCount += 1
+        loadingAttachmentCount += 1
         Task {
-            defer { loadingImageCount -= 1 }
+            defer { loadingAttachmentCount -= 1 }
             do {
                 let prepared = try await prepareImage(image)
                 if replacingSavedImage { replacePrepared(prepared, original: image) }
                 else { appendPrepared(prepared) }
             } catch {
                 if replacingSavedImage {
-                    guard images.contains(image) else { return }
-                    failedImageIDs.insert(image.id)
+                    guard attachments.contains(image) else { return }
+                    failedAttachmentIDs.insert(image.id)
                 }
                 self.error = "\(image.name): \(error.localizedDescription)"
             }
@@ -366,13 +366,13 @@ public final class ComposerDraft {
     }
 
     private func replacePrepared(_ image: ComposerAttachment, original: ComposerAttachment) {
-        guard let index = images.firstIndex(of: original) else { return }
+        guard let index = attachments.firstIndex(of: original) else { return }
         if image.data != original.data {
-            changedImageIDs.insert(image.id)
+            changedAttachmentIDs.insert(image.id)
             ComposerThumbnails.remove(id: original.id)
         }
-        images[index] = image
-        failedImageIDs.remove(image.id)
+        attachments[index] = image
+        failedAttachmentIDs.remove(image.id)
         changed()
     }
 
@@ -382,7 +382,7 @@ public final class ComposerDraft {
 
     public func attachFiles(_ urls: [URL], allowingLocalPaths: Bool) {
         guard !urls.isEmpty else { return }
-        loadingImageCount += 1
+        loadingAttachmentCount += 1
         Task {
             var failures: [String] = []
             for url in urls {
@@ -400,7 +400,7 @@ public final class ComposerDraft {
                 }
                 if scoped { url.stopAccessingSecurityScopedResource() }
             }
-            loadingImageCount -= 1
+            loadingAttachmentCount -= 1
             if !failures.isEmpty { error = failures.joined(separator: "\n") }
         }
     }
@@ -408,14 +408,14 @@ public final class ComposerDraft {
     @discardableResult
     public func attachProvider(_ provider: NSItemProvider) -> Bool {
         if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-            loadingImageCount += 1
+            loadingAttachmentCount += 1
             _ = provider.loadObject(ofClass: URL.self) { url, error in
                 Task { @MainActor in
                     if let url { self.attachFiles([url]) }
                     else {
                         self.error = "This file could not be opened: \(error?.localizedDescription ?? "The dropped file has no readable URL.")"
                     }
-                    self.loadingImageCount -= 1
+                    self.loadingAttachmentCount -= 1
                 }
             }
             return true
@@ -427,7 +427,7 @@ public final class ComposerDraft {
             return false
         }
         if type.conforms(to: .movie) {
-            loadingImageCount += 1
+            loadingAttachmentCount += 1
             // The file is only there until the handler returns, so it's read, within the limit, inside.
             let suggestedName = provider.suggestedName
             provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, error in
@@ -441,7 +441,7 @@ public final class ComposerDraft {
                     case .success(let video): self.append(video)
                     case .failure(let error): self.error = Self.failure(error, name: name)
                     }
-                    self.loadingImageCount -= 1
+                    self.loadingAttachmentCount -= 1
                 }
             }
             return true
@@ -450,7 +450,7 @@ public final class ComposerDraft {
             error = "Drop an image or video to attach it to this message."
             return false
         }
-        loadingImageCount += 1
+        loadingAttachmentCount += 1
         let name = provider.suggestedName ?? "Dropped image"
         provider.loadDataRepresentation(forTypeIdentifier: identifier) { data, error in
             Task { @MainActor in
@@ -459,7 +459,7 @@ public final class ComposerDraft {
                 } else {
                     self.error = "The dropped image could not be read: \(error?.localizedDescription ?? "No image data was provided.")"
                 }
-                self.loadingImageCount -= 1
+                self.loadingAttachmentCount -= 1
             }
         }
         return true
@@ -467,11 +467,11 @@ public final class ComposerDraft {
 
     public func clear(ifUnchanged revision: UUID) {
         guard self.revision == revision else { return }
-        for image in images { ComposerThumbnails.remove(id: image.id) }
+        for image in attachments { ComposerThumbnails.remove(id: image.id) }
         restoring = true
         text = ""
-        images = []
-        failedImageIDs = []
+        attachments = []
+        failedAttachmentIDs = []
         self.revision = UUID()
         restoring = false
         save()
@@ -485,13 +485,13 @@ public final class ComposerDraft {
     public func append(contentsOf other: ComposerDraft) {
         guard other !== self else { return }
         text = Self.joined(text, other.text)
-        for image in other.images {
+        for image in other.attachments {
             var copy = image
             copy.id = UUID()
             if isReadable(copy) { append(copy) }
-            else { images.append(copy) }
+            else { attachments.append(copy) }
         }
-        if !other.images.isEmpty {
+        if !other.attachments.isEmpty {
             changed()
         }
         if let error = other.error { self.error = error }
@@ -582,9 +582,9 @@ public final class ComposerDraft {
         guard !restoring, let writer else { return }
         saveGeneration += 1
         if !isSaving { isSaving = true }
-        let snapshot = Snapshot(generation: saveGeneration, text: text, images: images,
-                                changedImageIDs: changedImageIDs)
-        changedImageIDs = []
+        let snapshot = Snapshot(generation: saveGeneration, text: text, attachments: attachments,
+                                changedAttachmentIDs: changedAttachmentIDs)
+        changedAttachmentIDs = []
         writer.save(snapshot) { [weak self] generation, failure in
             // The main queue keeps the writer's order, so an older result never lands after a newer one.
             DispatchQueue.main.async {
@@ -607,9 +607,9 @@ public final class ComposerDraft {
     private struct Snapshot: Sendable {
         var generation: Int
         var text: String
-        var images: [ComposerAttachment]
+        var attachments: [ComposerAttachment]
         /// Images whose bytes changed since they were last written, so a file of the same ID is stale.
-        var changedImageIDs: Set<UUID>
+        var changedAttachmentIDs: Set<UUID>
 
         func write(to fileURL: URL) throws {
             let files = FileManager.default
@@ -617,18 +617,18 @@ public final class ComposerDraft {
             try files.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try files.createDirectory(at: imagesURL, withIntermediateDirectories: true,
                                       attributes: [.posixPermissions: 0o700])
-            for image in images where !image.data.isEmpty {
+            for image in attachments where !image.data.isEmpty {
                 let imageURL = imagesURL.appendingPathComponent(image.id.uuidString)
-                if changedImageIDs.contains(image.id) || !files.fileExists(atPath: imageURL.path) {
+                if changedAttachmentIDs.contains(image.id) || !files.fileExists(atPath: imageURL.path) {
                     try image.data.write(to: imageURL, options: .atomic)
                     try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: imageURL.path)
                 }
             }
-            let metadata = images.map { SavedImage(id: $0.id, name: $0.name, mimeType: $0.mimeType) }
+            let metadata = attachments.map { SavedImage(id: $0.id, name: $0.name, mimeType: $0.mimeType) }
             let encoded = try JSONEncoder().encode(Saved(text: text, images: metadata))
             try encoded.write(to: fileURL, options: .atomic)
             try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
-            let retained = Set(images.map { $0.id.uuidString })
+            let retained = Set(attachments.map { $0.id.uuidString })
             for url in try files.contentsOfDirectory(at: imagesURL, includingPropertiesForKeys: nil)
                 where !retained.contains(url.lastPathComponent) {
                 try files.removeItem(at: url)
@@ -657,10 +657,10 @@ public final class ComposerDraft {
         func save(_ snapshot: Snapshot, finished: @escaping @Sendable (Int, String?) -> Void) {
             let isScheduled = pending.withLock { pending in
                 var snapshot = snapshot
-                snapshot.changedImageIDs.formUnion(pending.unwritten)
+                snapshot.changedAttachmentIDs.formUnion(pending.unwritten)
                 pending.unwritten = []
                 let replaced = pending.waiting
-                if let replaced { snapshot.changedImageIDs.formUnion(replaced.changedImageIDs) }
+                if let replaced { snapshot.changedAttachmentIDs.formUnion(replaced.changedAttachmentIDs) }
                 pending.waiting = snapshot
                 return replaced != nil
             }
@@ -678,8 +678,8 @@ public final class ComposerDraft {
                 finished(snapshot.generation, nil)
             } catch {
                 pending.withLock { pending in
-                    if pending.waiting == nil { pending.unwritten.formUnion(snapshot.changedImageIDs) }
-                    else { pending.waiting?.changedImageIDs.formUnion(snapshot.changedImageIDs) }
+                    if pending.waiting == nil { pending.unwritten.formUnion(snapshot.changedAttachmentIDs) }
+                    else { pending.waiting?.changedAttachmentIDs.formUnion(snapshot.changedAttachmentIDs) }
                 }
                 finished(snapshot.generation, error.localizedDescription)
             }

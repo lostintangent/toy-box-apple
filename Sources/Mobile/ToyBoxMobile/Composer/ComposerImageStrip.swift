@@ -9,7 +9,7 @@ struct ComposerImageStrip: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(draft.images) { image in
+                ForEach(draft.attachments) { image in
                     ComposerImageTile(draft: draft, image: image, onReattach: onReattach)
                 }
             }
@@ -51,7 +51,7 @@ private struct ComposerImageTile: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay { if image.isVideo && !broken { ComposerVideoBadge() } }
             .overlay(alignment: .topTrailing) {
-                Button { draft.removeImage(id: image.id) } label: {
+                Button { draft.removeAttachment(id: image.id) } label: {
                     Image(systemName: "xmark.circle.fill")
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, .black)

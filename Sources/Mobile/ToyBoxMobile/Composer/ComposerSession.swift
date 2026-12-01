@@ -80,12 +80,12 @@ final class ComposerSession {
         editor.selection = NSRange(location: self.draft.text.utf16.count, length: 0)
     }
 
-    var isLoadingImages: Bool { photoImportCount > 0 || draft.isLoadingImages }
+    var isLoadingAttachments: Bool { photoImportCount > 0 || draft.isLoadingAttachments }
 
     var canSend: Bool {
         !editor.hasMarkedText && !dictation.holdsSend
             && composer.canSend(hasAdditionalContent: dictation.hasWords,
-                                isLoadingAdditionalImages: photoImportCount > 0)
+                                isLoadingAdditionalAttachments: photoImportCount > 0)
     }
 
     @discardableResult

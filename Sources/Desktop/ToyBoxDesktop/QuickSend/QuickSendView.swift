@@ -104,7 +104,7 @@ struct QuickSendView: View {
         .onChange(of: session.map(ObjectIdentifier.init)) { _, _ in holdSelectedStore() }
         .onChange(of: session?.draft.revision) { _, _ in trackDraft() }
         .onChange(of: session?.confirmation?.id) { _, _ in applyIncoming() }
-        .onChange(of: incoming?.draft.isLoadingImages) { _, _ in applyIncoming() }
+        .onChange(of: incoming?.draft.isLoadingAttachments) { _, _ in applyIncoming() }
         .onChange(of: incoming?.draft.revision) { _, _ in applyIncoming() }
         .onChange(of: catalogs.map(ObjectIdentifier.init)) { _, _ in serversChanged() }
         .onDisappear { endPresentation() }
@@ -136,7 +136,7 @@ struct QuickSendView: View {
         if session?.store.phase == .deleted {
             return "Shared content is saved. Choose another channel to add it."
         }
-        return incoming?.draft.isLoadingImages == true ? "Adding shared images..." : nil
+        return incoming?.draft.isLoadingAttachments == true ? "Adding shared images..." : nil
     }
 
     private var emptyState: some View {

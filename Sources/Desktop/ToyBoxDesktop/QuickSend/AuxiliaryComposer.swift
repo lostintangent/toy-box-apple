@@ -63,7 +63,7 @@ struct AuxiliaryComposer: View {
                 }
                 .frame(height: min(noticeHeight, 84))
                 .padding(.vertical, noticeHeight > 0 ? 8 : 0)
-                if !draft.images.isEmpty {
+                if !draft.attachments.isEmpty {
                     ComposerImageStrip(draft: draft).disabled(!canEdit)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { imageHeight = $0 }
                 }
@@ -125,7 +125,7 @@ struct AuxiliaryComposer: View {
             )
             .frame(height: style == .quickSend
                    ? min(inputHeight, max(100, 300 - noticeRegionHeight
-                                          - (draft.images.isEmpty ? 0 : imageHeight)))
+                                          - (draft.attachments.isEmpty ? 0 : imageHeight)))
                    : 60 * textScale + 24)
         }
         .background(style == .reply ? Color.primary.opacity(0.05) : .clear,
@@ -138,7 +138,7 @@ struct AuxiliaryComposer: View {
             AudiencePill(text: draft.text, agents: store.roster,
                          acknowledgesRequest: store.requestSequence != nil, hasBackground: false)
             Spacer(minLength: 0)
-            if draft.isLoadingImages { ProgressView().controlSize(.small) }
+            if draft.isLoadingAttachments { ProgressView().controlSize(.small) }
             DictateButton(dictation: dictation) {
                 registerDraft()
                 dictation.toggle()

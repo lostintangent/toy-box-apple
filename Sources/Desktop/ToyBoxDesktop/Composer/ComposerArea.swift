@@ -51,7 +51,7 @@ struct ComposerImageStrip: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
-                ForEach(draft.images) { image in
+                ForEach(draft.attachments) { image in
                     ComposerImageTile(draft: draft, image: image)
                 }
             }
@@ -87,7 +87,7 @@ private struct ComposerImageTile: View {
                 .frame(width: 56, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
                 .overlay { if image.isVideo && !broken { ComposerVideoBadge() } }
-                Button { draft.removeImage(id: image.id) } label: {
+                Button { draft.removeAttachment(id: image.id) } label: {
                     Image(systemName: "xmark.circle.fill")
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Color.black.opacity(0.7))
@@ -325,7 +325,7 @@ private struct ChannelComposer: View {
                 ComposerHairline()
             }
             ComposerTray(store: store)
-            if !draft.images.isEmpty { ComposerImageStrip(draft: draft) }
+            if !draft.attachments.isEmpty { ComposerImageStrip(draft: draft) }
             ZStack(alignment: .topLeading) {
                 if draft.text.isEmpty && !dictation.hasWords {
                     Text(dictation.isListening ? "Listening…" : placeholder)
@@ -356,7 +356,7 @@ private struct ChannelComposer: View {
                 AudiencePill(text: draft.text, agents: store.roster, acknowledgesRequest: store.requestSequence != nil)
                 if let request = store.request { inputNeeded(request) }
                 Spacer(minLength: 0)
-                if draft.isLoadingImages {
+                if draft.isLoadingAttachments {
                     ProgressView().controlSize(.small).help("Reading images")
                 }
                 DictateButton(dictation: dictation) {

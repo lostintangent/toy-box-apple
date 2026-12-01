@@ -367,14 +367,14 @@ struct QuickSendComposerTests {
             ComposerDraft.finishSaving()
             let staged = ComposerDraft(fileURL: incomingURL)
             #expect(staged.text == "Selected text\nhttps://example.com\n\nAnother selection")
-            #expect(staged.images.count == 1)
+            #expect(staged.attachments.count == 1)
             let store = ChannelStore(id: "test", api: try ChannelAPI(serverURL: server.absoluteString))
             let session = AuxiliaryComposerSession(store: store, scope: .quickSend, draft: draft)
             #expect(inbox.apply(to: session))
             #expect(draft.text == "Keep this draft\n\n" + staged.text)
-            #expect(draft.images.count == 2)
-            #expect(draft.images.first?.id == original.id)
-            #expect(Set(draft.images.map(\.id)).count == 2)
+            #expect(draft.attachments.count == 2)
+            #expect(draft.attachments.first?.id == original.id)
+            #expect(Set(draft.attachments.map(\.id)).count == 2)
             #expect(!inbox.hasPendingContent)
             let revision = draft.revision
             #expect(!inbox.apply(to: session))
@@ -385,7 +385,7 @@ struct QuickSendComposerTests {
             inbox.receive(.init(images: [.init(name: "Corrupt.png", mimeType: "image/png", data: Data([1, 2, 3]))]))
             #expect(inbox.apply(to: session))
             #expect(draft.revision == revision)
-            #expect(draft.images.count == 2)
+            #expect(draft.attachments.count == 2)
             #expect(draft.error?.contains("cannot be decoded") == true)
         }
     }
@@ -403,11 +403,11 @@ struct QuickSendComposerTests {
             let store = ChannelStore(id: "test", api: try ChannelAPI(serverURL: serverAddress))
             let session = AuxiliaryComposerSession(store: store, scope: .quickSend, draft: draft)
             inbox.receive(.init(text: "Shared text", fileURLs: [imageURL, fileURL]))
-            #expect(inbox.draft.isLoadingImages)
+            #expect(inbox.draft.isLoadingAttachments)
             #expect(!inbox.apply(to: session))
-            try await waitUntil("prefill files finish importing") { !inbox.draft.isLoadingImages }
+            try await waitUntil("prefill files finish importing") { !inbox.draft.isLoadingAttachments }
             #expect(inbox.apply(to: session))
-            #expect(draft.images.count == 1)
+            #expect(draft.attachments.count == 1)
             #expect(draft.text.hasPrefix("Keep this draft\n\nShared text"))
             if server.host == "localhost" {
                 #expect(draft.text.hasSuffix(fileURL.path))
@@ -462,7 +462,7 @@ struct QuickSendComposerTests {
                                                    isConnected: { catalogConnected.withLock { $0 } })
             draft.text = "Original message"
             draft.append(try sampleImage())
-            try await waitUntil("the image finishes loading") { !draft.isLoadingImages }
+            try await waitUntil("the image finishes loading") { !draft.isLoadingAttachments }
             #expect(!session.canSend())
             await session.send(opensChannel: true)
             #expect(session.confirmation == nil)
