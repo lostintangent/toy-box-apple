@@ -5,6 +5,7 @@
 ### Bugs/Polish
 
 - Pointing at a pinned channel now shows just its microphone button, with no stray gap beside it.
+- The Screen and Terminal buttons at the bottom of the sidebar now each light up on their own as you point at them, so you always know which one you're about to open.
 
 ## iPhone 0.1.60
 
