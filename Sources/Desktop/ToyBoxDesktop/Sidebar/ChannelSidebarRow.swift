@@ -148,7 +148,9 @@ private struct ChannelSidebarRowContent: View {
                     Spacer(minLength: 0)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         if channel.group == .pinned {
+                            // The mic stands alone on hover, so the pin hides with the time.
                             Image(systemName: "pin.fill").font(.system(size: 9 * scale)).foregroundStyle(.secondary)
+                                .opacity(showsMic ? 0 : 1)
                         }
                         time
                     }
