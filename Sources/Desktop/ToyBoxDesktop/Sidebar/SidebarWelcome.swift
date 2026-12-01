@@ -2,7 +2,7 @@ import SwiftUI
 import ToyBoxUI
 
 /// The empty sidebar's welcome, which connects right here, and why the last try failed under the
-/// field. See Connecting in docs/spec.md.
+/// field.
 struct SidebarWelcome: View {
     @Environment(AppModel.self) private var model
     @ViewState private var address = ""

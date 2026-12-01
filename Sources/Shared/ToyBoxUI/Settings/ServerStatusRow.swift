@@ -2,7 +2,7 @@ import ToyBoxClient
 import SwiftUI
 
 /// A server's Status: its dot and the word for it, as its row and the sidebar footer show them. It
-/// never says why. See Settings in docs/spec.md.
+/// never says why, which the server's header in the sidebar does.
 public struct ServerStatusRow: View {
     let catalog: ChannelCatalogStore
 

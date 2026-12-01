@@ -4,7 +4,7 @@ import ToyBoxUI
 /// A failing server's orange or red dot in its header, when the list shows several. Tapping it
 /// opens a popover with the status line over the readable failure, then Server Settings, since a
 /// wrong address is the one failure a retry can't fix. Its hit area reaches 44 points around it
-/// without taking more than the dot's own room. See Phone channel search in docs/spec.md.
+/// without taking more than the dot's own room.
 struct SidebarFailureDot: View {
     let footer: SidebarFooter
     /// The server as the status line names it.

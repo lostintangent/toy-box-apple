@@ -127,8 +127,7 @@ struct SettingsView: View {
     }
 }
 
-/// A server's dot and name, then that it can't connect, or its release. See Updating a server in
-/// docs/spec.md.
+/// A server's dot and name, then that it can't connect, or its release.
 private struct ServerRow: View {
     let catalog: ChannelCatalogStore
 

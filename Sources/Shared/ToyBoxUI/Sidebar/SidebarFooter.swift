@@ -1,9 +1,8 @@
 import ToyBoxClient
 import SwiftUI
 
-/// How the sidebar footer shows the catalog's phase on both apps. See Connections in docs/spec.md.
-/// A failure keeps the rows and shows orange, unless no rows have loaded or the server refused this
-/// app, which shows red.
+/// How the sidebar footer shows the catalog's phase on both apps. A failure keeps the rows and
+/// shows orange, unless no rows have loaded or the server refused this app, which shows red.
 public struct SidebarFooter: Equatable {
     public let dot: Color
     /// Precedes the server in the footer's help.
@@ -50,8 +49,7 @@ public struct SidebarFooter: Equatable {
 }
 
 extension SidebarFooter {
-    /// How the Mac footer's status line counts the servers and sums up their health. See Several
-    /// servers in docs/spec.md.
+    /// How the Mac footer's status line counts the servers and sums up their health.
     public struct Summary: Equatable {
         public let count: Int
         /// The least healthy server's status, which never spins, since each header shows its own load.

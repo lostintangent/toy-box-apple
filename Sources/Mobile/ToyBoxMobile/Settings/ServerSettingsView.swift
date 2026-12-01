@@ -30,8 +30,7 @@ struct ServerSettingsView: View {
     }
 }
 
-/// The release a server runs, with Restart when it has an installed release to restart onto. See
-/// Updating a server in docs/spec.md.
+/// The release a server runs, with Restart when it has an installed release to restart onto.
 private struct ServerVersionRow: View {
     let update: ServerUpdate
 

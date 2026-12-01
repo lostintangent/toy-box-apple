@@ -141,6 +141,8 @@ struct ChannelSidebar: View {
         .overlay {
             if isEmpty { emptyState }
         }
+        // An inactive window draws a hairline above this bar. Keep it, since it's the same system edge
+        // effect that softens the active window's.
         .safeAreaBar(edge: .bottom) {
             // With no servers, the welcome's Connect is the way in.
             if !hasNoServers {
@@ -357,6 +359,7 @@ struct ChannelSidebar: View {
             management.present(.editChannel(listed.target))
         }
         Divider()
+        // No Delete-key shortcut, since one stray keystroke in the list shouldn't start a deletion.
         Button("Delete Channel…", systemImage: "trash", role: .destructive) {
             management.present(.deleteChannel(listed.target))
         }

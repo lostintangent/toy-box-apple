@@ -5,7 +5,6 @@ import SwiftUI
 import ToyBoxUI
 
 // A waiting row answers its request from a popover beside it, through the phone's Needs You cards.
-// See Answering from the list in docs/spec.md.
 
 /// What a row needs to answer its request from its popover, which the sidebar opens one at a time.
 struct SidebarAnswers {

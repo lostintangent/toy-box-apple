@@ -541,7 +541,8 @@ private struct ChannelSidebarEditMenu: View {
 /// A server's section header: its name, led by its dot only while it's
 /// failing, then its channel count once its catalog has loaded, which collapse and expand its
 /// channels. A collapsed one trails the waiting symbol while any of its channels waits. A failing
-/// server's dot is its own button, over the header's, which opens the failure.
+/// server's dot is its own button, over the header's, which opens the failure. There's no banner,
+/// pill or Retry, since pull to refresh already retries.
 private struct ChannelSidebarServerHeader: View {
     let catalog: ChannelCatalogStore
     @Binding var isExpanded: Bool

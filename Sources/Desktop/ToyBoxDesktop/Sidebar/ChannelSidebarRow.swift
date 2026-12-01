@@ -4,8 +4,7 @@ import SwiftUI
 import ToyBoxUI
 
 /// A Mail-style source-list row: the channel's avatar, name and last activity, then folder or
-/// purpose with the working agents and attention trailing. See the spec's Sidebar section for the
-/// metrics.
+/// purpose with the working agents and attention trailing.
 struct ChannelSidebarRow: View {
     let channel: Channel
     let agents: [ChannelAgent]
@@ -305,6 +304,7 @@ struct ChannelFolderToken: View {
             token(symbol: "folder").foregroundStyle(.secondary)
                 .help("On \(host): \(path). Folders open only when the server runs on this Mac.")
         case .missing:
+            // Never dimmed, since tertiary ink reads under 2:1, and the glyph and help say it's gone.
             token(symbol: "questionmark.folder").foregroundStyle(.secondary)
                 .help("This folder no longer exists: \(path)")
         }

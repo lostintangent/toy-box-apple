@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The end of a server's row: its version, a spinner while it checks or reconnects, or the release
 /// it runs and the one a restart starts once a restart is pending. A server that can't connect shows
-/// no version, since the last one it read may be stale. See Updating a server in docs/spec.md.
+/// no version, since the last one it read may be stale.
 public struct ServerUpdateStatus: View {
     let catalog: ChannelCatalogStore
 
