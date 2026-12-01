@@ -2,7 +2,7 @@
 
 This document covers how Toy Box for Apple is signed, packaged, updated and distributed. The Mac
 app ships from tagged GitHub releases and updates itself in place with Sparkle. The iPhone app
-ships through TestFlight on its own tags. Product behavior lives in the [spec](../../../../docs/spec.md).
+ships through TestFlight on its own tags.
 
 ## Mac releases
 

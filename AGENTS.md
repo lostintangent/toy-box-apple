@@ -6,33 +6,29 @@ Silicon and talk to Toy Box's public `/api/v1` HTTP and SSE routes.
 
 This file is how we work together, from the user's request to its hand-off. It applies our
 [Coding Agent Culture](https://gist.github.com/lostintangent/fe01cdf38ff1a370fcb08711a698ecfa) to
-this project and wins where they differ. [docs/spec.md](docs/spec.md) is what we build, the source
-of truth for parity, protocol and design. Everything else loads when you need it:
+this project and wins where they differ. The code and its tests are the only record of what the
+apps do. Everything else loads when you need it:
 
 | Read | Before |
 | --- | --- |
-| [docs/spec.md](docs/spec.md) | Changing behavior, protocol or design. Read its Design section, and your surface's section under Surfaces, before changing any view |
-| The [validate](.agents/skills/validate/SKILL.md) skill | Proving a change in the running Mac app or the simulator, or running a benchmark or an opt-in suite |
+| The [validate](.agents/skills/validate/SKILL.md) skill | Proving a change in the running app or simulator, or running a benchmark or opt-in suite |
 | [scripts/README.md](scripts/README.md) | Running or changing a command |
 | [docs/quarantined-tests.md](docs/quarantined-tests.md) | Quarantining a test, or touching a quarantined one |
 | The [release](.agents/skills/release/SKILL.md) skill | Merging, release notes, shipping, or changing toolchains, bundles, signing, updates or TestFlight |
-| `~/Desktop/toy-box` | Checking the server or web pane. It's a read-only reference, so never modify it |
+| `~/Desktop/toy-box` | Building anything the web pane has, or checking the server. It's a read-only reference, so never modify it |
 
 ## The team
 
 - **The user** sets direction, picks between designs, approves every release and runs the checks
   that need a real phone or a signing key.
-- **Lead** frames each change, writes it into the spec, gives each task one owner, then reviews,
-  merges and ships. Lead writes no product code, so review stays independent, and only Lead asks
-  the user for decisions.
-- **Designer** owns how both apps look and behave, mocks up options and reviews what's built
-  against the spec's Design section.
+- **Lead** frames each change, gives each task one owner, then reviews, merges and ships. Lead
+  writes no product code, so review stays independent, and only Lead asks the user for decisions.
+- **Designer** owns how both apps look and behave, mocks up options and reviews what's built.
 - **Owners** each own one part of both apps: Core the shared foundation, and Shell, Transcript,
   Composer, Overview and Intelligence a surface each.
 
-Messages lead with the outcome, in plain words, explaining any term the user didn't introduce. A
-decision shows each option's cost, what it's causing now, what dropping it saves and what the user
-loses. Post before slow work.
+Messages lead with the outcome, in plain words, explaining any term the user didn't introduce.
+Post before slow work.
 
 ### Ownership
 
@@ -59,11 +55,11 @@ their module names, and Swift imports by module.
 
 | Module | Owns |
 | --- | --- |
-| `ToyBoxKit` | The domain: Toy Box's nouns as values, with their rules as members, like channels, messages, requests, tasks and routines. Pure and synchronous, with no I/O |
-| `ToyBoxClient` | The live subsystems both apps run, like each server's connection and catalog, a channel's store, the outbox, the composer and cards. Each holds state over time and draws nothing |
+| `ToyBoxKit` | The domain: Toy Box's nouns as values, with their rules as members. Pure and synchronous, with no I/O |
+| `ToyBoxClient` | The live subsystems both apps run, like a server's connection, a channel's store and the outbox. Each holds state over time and draws nothing |
 | `ToyBoxIntelligence` | On-device Foundation Models |
 | `ToyBoxTerminal` | The terminal on Thrush, which only the apps link |
-| `ToyBoxUI` | Shared SwiftUI, without AppKit or UIKit, in two tiers: `Design`, the identity and primitives both apps keep, like `ChannelMark`, and a folder per surface that composes them. Typography, navigation and layout stay native to each platform. Code that needs no SwiftUI belongs in ToyBoxClient or ToyBoxKit |
+| `ToyBoxUI` | Shared SwiftUI without AppKit or UIKit: `Design`, the identity and primitives both apps keep, and a folder per surface. Typography, navigation and layout stay native to each platform |
 | `ToyBoxDesktop`, `ToyBoxMobile` | Each app and its native platform integration, with AppKit or UIKit where SwiftUI falls short |
 | `ToyBoxControlIntents`, `ToyBoxMobileIntegrations` | What each app shares with its extensions, which live under `Extensions` |
 
@@ -74,27 +70,29 @@ Surfaces meet at these seams:
 
 | Seam | Contract |
 | --- | --- |
-| `AppModel` | Each app's environment: the server URL, `ChannelCatalogStore` and its `ChannelAPI` |
-| `ChannelStore` | One per channel, passed in and shared by every window that shows it |
 | `ChannelInteraction` | One per channel window, for what one surface asks of another, like Reply, Reveal or Jump to Latest. Any owner may add a narrow intent and announce it in the channel |
 | `ManagementPresenter` | One per window. Every surface calls `present(_:)`, and Overview implements the flows |
 | `ChannelConnections` | Views change on `phase.isUnavailable`, never a timer, and actions wait for `phase.isConnected` |
 
 ## 1. Frame the change
 
-- **Start from an outcome the user will feel.** Lead writes the decision into the spec before
-  anyone builds it, and what a platform does only once measured, then opens one task with one
-  owner. The spec holds current rules, never history.
-- **Choose the simplest design that meets it.** Use what Apple's platforms ship, in its idiomatic
-  form, and build your own only for behavior Toy Box needs and the platform lacks. Add no cache,
-  retry, abstraction or option until a measurement or a second case asks for one.
-- **Keep to what was asked.** Post anything else you notice as a follow-up instead of doing it.
+- **Start from an outcome the user will feel.** Lead opens one task for it with one owner, and
+  the user's decisions go into that task, then the code.
+- **Match the web pane** where it has the feature, in behavior and copy. Sessions, automations,
+  apps, provider setup and file browsing stay in the web until the user asks.
+- **The code is the record.** Name types and tests to state the rule, and add a one-line comment
+  only where a choice would look wrong or get undone, saying why. Measurements and history go in
+  the commit or task.
+- **Choose the simplest design that meets it.** Use what Apple's platforms ship, idiomatically,
+  and build your own only for what Toy Box needs and the platform lacks. Add no cache, retry,
+  abstraction or option until a measurement or a second case asks for one.
+- **Keep to what was asked.** Post anything else you notice as a follow-up.
 
 ## 2. Show it first
 
 - **A new visible feature starts as a picture.** The owner, Designer or Lead posts a mockup within
-  about 10 minutes, often a quick edit of a real screenshot, with options when the choice is open.
-  Building starts after the user picks, because a written spec alone isn't agreement.
+  about 10 minutes, with options when the choice is open. Building starts after the user picks,
+  because a description alone isn't agreement.
 - **A simple change goes straight to code,** like a symbol, constant, copy, spacing or a fix.
 - **Nothing visible goes 30 minutes unseen.** If it does, or a small change starts growing, stop
   and show what exists.
@@ -118,32 +116,42 @@ Surfaces meet at these seams:
   `@ViewState` aliases `SwiftUI.State` once in `ToyBoxUI/Design`.
 - **Declare environment values with an `EnvironmentKey`,** not `@Entry`, in code that builds for
   the Mac. Command Line Tools lack the SwiftUIMacros plugin.
-- **Put rules on their nouns, as pure functions of current state.** Write members such as
-  `channel.attention` and `state.applying(event)`, never free functions or flags set when a view
-  appears or a timer fires, where our read bugs hid. Reuse the code's nouns and verbs before adding
-  one. Name a type for the thing itself, nesting a part under its owner (`Channel.Attention`), a
-  file for its main type and a folder for the subsystem it owns. Never a layer or grab-bag like
-  `Stores` or `Shared`, a file at a module's root, or Manager, Helper, Support, Context,
-  Projection or Presentation.
+- **Put rules on their nouns, as pure functions of current state,** like `channel.attention` and
+  `state.applying(event)`, never free functions or flags set when a view appears or a timer fires.
+  Name a type for the thing itself, nesting a part under its owner (`Channel.Attention`), with a
+  file per main type and a folder per subsystem, never a grab-bag like `Shared` or a Manager,
+  Helper, Support, Context or Presentation.
 - **Keep a feature's rules out of the app targets,** in a UI-free ToyBoxClient model with its
   animation, waits and announcements passed in, like `TalkRecorder`, proven by Mac tests.
   `simulator --build-only` checks the phone compiles.
-- **Adapt to the phone's scene** with SwiftUI's safe areas, layout margins, size classes and
-  adaptive navigation. Never hard-code a safe-area inset, device size or Duo fold width, and never
-  copy a mockup's canvas measurements into code.
+- **Adapt to the phone's scene** with SwiftUI's safe areas, size classes and adaptive navigation,
+  never a hard-coded inset, device size, Duo fold width or a mockup's canvas measurements.
+
+### Design
+
+- **Liquid Glass is only for navigation,** like toolbars, the sidebar, the composer and floating
+  capsules. Never put it on content or on glass, or patch the system's glass or scroll edges with
+  a band, mask or fill.
+- **Everyone can read it.** Text reaches 4.5:1 contrast on its actual surface, status never relies
+  on color alone, and larger text drops words in steps, never shrinking or truncating them.
 
 ### Client rules
 
-- **Channels are live server state, not local-first data.** Show stale data as stale, keep
-  connection status apart from activity, and resume from the last applied revision. Only what the
-  user writes, like a draft, is saved locally first.
-- **Optimistic writes are idempotent upserts.** Every send goes through `ChannelOutbox`, which
-  reuses the message's UUID on every attempt and Send Again, a read only raises its marker and a
-  bookmark sets its state, so a repeat or an echo changes nothing. Show a write in flight by
-  reading the store through it, never by editing the store, then upsert the server's answer.
-  Report a failure only when the user would otherwise think it saved.
-- **Management writes are sent once,** never retried or checked, as the spec's Sending says.
-- **Reading never answers a request.**
+- **Channels are live server state, not local-first data.** Show stale data as stale, never a
+  count before it loads, keep connection status apart from activity, and resume from the last
+  applied revision. Servers run the current Toy Box release, so add no fallback for an older one.
+- **Only what the user writes is saved locally first,** and leaving never loses it: it joins the
+  channel's draft, and only Cancel discards it.
+- **Everything outside a channel window covers every server,** so every channel reference carries
+  its server.
+- **Optimistic writes are idempotent upserts.** Every send goes through `ChannelOutbox` with one
+  UUID for every attempt, a read only raises its marker and a bookmark sets its state, so a repeat
+  or an echo changes nothing. Show a write in flight by reading the store through it, never by
+  editing the store, and report a failure only when the user would otherwise think it saved.
+- **Management writes are sent once,** never retried or checked, keeping what the user entered on
+  failure. Changes to a channel itself show at once and revert on failure.
+- **Only the user acts.** Only reading a channel's transcript or sending to it marks it read, and
+  only the server's committed reply answers a request. No widget, intent or preview does either.
 
 ### Commands
 
@@ -168,9 +176,9 @@ Use Bun 1.4.4: run `bun install --frozen-lockfile`, then the root `package.json`
 - **Done means demonstrated, scaled to the change.** A symbol, constant or spacing change needs a
   build, the touched suite and one capture of the result. Behavior, layout and concurrency changes
   get a full pass, and the release build covers the rest.
-- **Validate in Dark at the default text size,** as the user runs both apps. Add Light
-  only when a change touches color values, materials or contrast, and larger sizes only when it's
-  about text sizing. Never hard-code a color or size that would break the others.
+- **Validate in Dark at the default text size,** as the user runs both apps, adding Light only
+  for color, material or contrast changes and larger sizes only for text sizing. Never hard-code a
+  color or size that would break the others.
 - **A change made for speed proves it against main** with its benchmark before it merges.
 - **Test each promise once,** at the lowest layer that proves it, so shared code is tested in its
   own module and only native behavior in an app's tests. A test that only restates a constant, a
@@ -192,11 +200,9 @@ The validate skill says how to drive either app, within these limits:
 
 - **CI asserts settled end states** over deterministic inputs such as measured frames, never
   per-frame timing. Frame-timing and WindowServer checks stay opt-in and run locally.
-- **Tests wait on signals.** Client tests use `eventually`, through Observation and the mock's own
-  signals. App and view tests use the shared `waitUntil`, which also checks each frame for a
-  layout fact that has no signal. Never write another polling loop or
-  wait for elapsed time. A wait for a signal that might never come needs its own deadline, because
-  Swift Testing's time limit won't end it.
+- **Tests wait on signals,** with `eventually` in client tests and the shared `waitUntil` in app
+  and view tests, never another polling loop or elapsed time. A wait for a signal that might never
+  come needs its own deadline, because Swift Testing's time limit won't end it.
 - **Test gates and hooks suspend,** never block a cooperative worker. CI enforces it with
   `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1`.
 - **Quarantine an unexplained failure the same day** instead of rerunning CI until it passes.
@@ -212,9 +218,8 @@ The validate skill says how to drive either app, within these limits:
 
 ## Keeping this current
 
-Every member loads this file on every task, so it stays under 2,300 words and never grows by
-appending. When the user corrects how we work, Lead changes the rule here the same day, at the
-stage where it applies, and the edit replaces, merges or cuts at least as much as it adds. A rule
-belongs here only if every member needs it and we'd otherwise relearn it. Product rules go in the
-spec, and anything one role does, or that comes up only sometimes, in a skill or a doc in the Read
-table.
+Every member loads this file on every task, so it stays under 2,300 words. When the user corrects
+how we work, Lead changes the rule here the same day, replacing, merging or cutting at least as
+much as it adds. A rule belongs here only if every member needs it. A product decision lives in
+the code, and anything one role does, or that comes up only sometimes, in a skill or a doc in the
+Read table.

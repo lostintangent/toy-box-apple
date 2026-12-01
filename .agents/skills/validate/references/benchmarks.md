@@ -2,8 +2,8 @@
 
 `SCRATCH_PATH=/tmp/tbm-<you> bun run benchmark [--summaries] [switch|messages|paging|scroll|place|resize|key|history ...]`
 builds the release `dev.toybox.desktop.benchmark` app, runs each scenario on a fresh
-`bun run demo:perf`, prints each result against its budget and exits 1 if any is over. The spec's
-Performance budgets define busy time, saturated spans and frame gaps.
+`bun run demo:perf`, prints each result against its budget and exits 1 if any is over. Every budget lives in
+`PerformanceBenchmark.Budget`.
 
 The benchmark compiles under `TOY_BOX_BENCHMARK`, which debug builds define and the benchmark's
 release build adds, so CI keeps building and testing it. The shipped release build leaves it out,
@@ -17,7 +17,7 @@ so any reference to it goes inside `#if TOY_BOX_BENCHMARK`. Prove a change that 
 - `key` runs only when named. It takes focus for about 45 seconds and measures key-window CPU with
   4, then 20, working agents to expose continuous animation. Warn the user first.
 - `place` runs only when named. With `messages`, `paging` and `scroll`, it checks that the reader's place
-  holds, against the spec's place budgets in points: arrivals, page inserts, a resize while following and
+  holds, against its place budgets in points: arrivals, page inserts, a resize while following and
   a reveal two pages back. A resize mid-read is an information line without a budget.
 - `resize` runs only when named. It loads all of `scroll-demo`'s history and drags the window's right
   edge in and out through AppKit's live resize, one step a frame, once following and once mid-read. It
