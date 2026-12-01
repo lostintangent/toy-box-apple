@@ -40,17 +40,17 @@ public struct TranscriptVideo<Player: View>: View {
             playback = (url ?? (attachment.playsInSystemPlayer ? file : nil)).map(Playback.init)
         } label: {
             VStack(spacing: 8) {
-                if let poster = poster ?? ChannelThumbnails.remembered(for: attachment, api: api) {
-                    Image(decorative: poster, scale: 1).resizable().scaledToFit()
-                        .frame(maxWidth: 240, maxHeight: 120)
-                        .clipShape(.transcriptAttachment)
-                        .transcriptAttachmentEdge(.transcriptAttachment)
-                } else if attachment.playsInSystemPlayer {
-                    // Holds the poster's height while it loads, or if it never does, so the row
-                    // never grows. Every poster up to 2:1 lands exactly this tall.
-                    Rectangle().fill(.quaternary).aspectRatio(16 / 9, contentMode: .fit)
-                        .frame(maxWidth: 240, maxHeight: 120)
-                        .clipShape(.transcriptAttachment)
+                if attachment.playsInSystemPlayer {
+                    // One height whether the poster has landed, never will or is any shape, so the
+                    // row never moves.
+                    ZStack {
+                        if let poster = poster ?? ChannelThumbnails.remembered(for: attachment, api: api) {
+                            Image(decorative: poster, scale: 1).resizable().scaledToFit()
+                                .clipShape(.transcriptAttachment)
+                                .transcriptAttachmentEdge(.transcriptAttachment)
+                        }
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 120)
                 }
                 Label("Play \(attachment.displayName)", systemImage: "play.circle.fill")
                     .font(.transcriptAttachment)

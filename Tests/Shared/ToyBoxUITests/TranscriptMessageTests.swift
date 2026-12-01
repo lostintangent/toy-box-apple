@@ -97,10 +97,12 @@ struct TranscriptMessageTests {
     @MainActor
     @Test func aVideoTileKeepsItsHeightWhenItsPosterLands() throws {
         let api = try ChannelAPI(serverURL: "https://fixture.example")
-        func height(_ attachment: ChannelAttachment) -> CGFloat {
-            let tile = TranscriptVideo(attachment: attachment, url: nil, api: api) { _ in EmptyView() }
-            return NSHostingView(rootView: tile.frame(width: 400).fixedSize(horizontal: false, vertical: true))
-                .fittingSize.height
+        func heights(_ attachment: ChannelAttachment) -> [CGFloat] {
+            [200, 400].map { width in
+                let tile = TranscriptVideo(attachment: attachment, url: nil, api: api) { _ in EmptyView() }
+                return NSHostingView(rootView: tile.frame(width: width).fixedSize(horizontal: false, vertical: true))
+                    .fittingSize.height
+            }
         }
         func poster(width: Int, height: Int) throws -> CGImage {
             let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
@@ -108,12 +110,12 @@ struct TranscriptMessageTests {
                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
             return try #require(context.makeImage())
         }
-        for (name, size) in [("square.mov", (319, 320)), ("wide.mp4", (1920, 1080))] {
+        for (name, size) in [("square.mov", (319, 320)), ("wide.mp4", (1920, 1080)), ("cinema.mp4", (2400, 1000))] {
             let video = ChannelAttachment(name: name, mimeType: name.hasSuffix("mov") ? "video/quicktime" : "video/mp4",
                                           base64: "\(name)-\(UUID())")
-            let loading = height(video)
+            let loading = heights(video)
             ChannelThumbnails.remember(try poster(width: size.0, height: size.1), for: video, api: api)
-            #expect(height(video) == loading, "\(name): \(loading) loading, then \(height(video))")
+            #expect(heights(video) == loading, "\(name)")
         }
     }
 }
