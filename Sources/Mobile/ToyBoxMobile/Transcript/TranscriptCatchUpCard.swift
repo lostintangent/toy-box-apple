@@ -5,8 +5,8 @@ import SwiftUI
 import ToyBoxUI
 
 /// The on-device summary above the New divider. It reads only the store's messages and roster, so
-/// it follows new messages but not every event. Its height changes in one pass and only its lines
-/// fade, so Reduce Motion needs no variant.
+/// it follows new messages but not every event. Its height changes in one pass, because animating it
+/// lays out the whole transcript every frame. Only its lines fade, so Reduce Motion needs no variant.
 struct TranscriptCatchUpCard: View {
     let catchUp: TranscriptCatchUpSession
     let store: ChannelStore

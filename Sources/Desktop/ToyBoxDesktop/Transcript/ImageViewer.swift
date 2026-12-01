@@ -773,6 +773,8 @@ private struct ImageViewerStage: View {
         .onCopyCommand { viewer.copiedItems }
         .onChange(of: viewer.keyFocusRequest) { isFocused = true }
         .accessibilityElement(children: .contain)
+        // Alone, this hides the conversation and inspector. On macOS 27 an explicit
+        // `.accessibilityHidden(false)` on them re-exposes their hidden descendants.
         .accessibilityAddTraits(.isModal)
     }
 

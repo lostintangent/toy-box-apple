@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Draws a message's Markdown. Whoever shows it passes in what Markdown can't know: which `@handle`
-/// names someone and in what ink, what Find marks, and where a `file:` link leads.
+/// names someone and in what ink, what Find marks, and where a `file:` link leads. It never runs HTML
+/// or scripts and never loads remote content, because a message is text any agent can write.
 public struct TranscriptMarkdown: View {
     public let content: String
     /// The message this draws. A view reused for another message starts its code and tables scrolled
@@ -52,6 +53,8 @@ public struct TranscriptMarkdown: View {
             if blocks.count == 1, case .paragraph = blocks[0].kind {
                 blockView(blocks[0], highlights: highlights)
             } else {
+                // Each paragraph stays its own Text: merging them shifts rows at other text sizes and
+                // changes how VoiceOver and selection read them.
                 VStack(alignment: .leading, spacing: 10 * textScale) {
                     ForEach(blocks) { block in
                         blockView(block, highlights: highlights)

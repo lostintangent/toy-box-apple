@@ -60,7 +60,9 @@ final class TranscriptListLink {
 /// out by `TranscriptLayout`, which keeps the reader's place through every measure, page, inset and
 /// resize. Only the link's targets write the scroll, once each. Each row is a value compared with the
 /// one it replaces, so an update redraws only the rows that changed. A cell shows rows of one kind, so
-/// a reused cell updates the views it built for the last row instead of building new ones.
+/// a reused cell updates the views it built for the last row instead of building new ones. It's UIKit's
+/// list because `LazyVStack`'s estimates opened channels blank, shaking or short on the Duo, and paging
+/// up through it stuttered 166 times over 50 ms where this list stuttered 3 times.
 struct TranscriptList<Row: View & Equatable, Kind: Hashable & CaseIterable>: UIViewControllerRepresentable {
     /// Top to bottom.
     let rows: [Row]

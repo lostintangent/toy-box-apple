@@ -4,6 +4,7 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 
+/// The Mac's `LazyVStack` takes no new layers. Its known gaps wait for the move to TranscriptKit's list.
 struct ConversationTranscript: View {
     private static let endID = "transcript-end"
 
@@ -280,6 +281,7 @@ struct ConversationTranscript: View {
                 .opacity(hidesOpening ? 0 : 1)
         }
         .overlay { emptyState }
+        // Never patch the soft edge with a mask, a fill or `.hard`, which draws a divider against the composer.
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .coordinateSpace(name: "transcript-viewport")
         .defaultScrollAnchor(opening.seededRowID == nil ? .bottom : .top, for: .initialOffset)

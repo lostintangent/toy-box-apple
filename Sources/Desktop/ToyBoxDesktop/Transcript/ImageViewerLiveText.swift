@@ -61,6 +61,7 @@ final class ImageViewerLiveTextView: NSView, ImageAnalysisOverlayViewDelegate {
         super.init(frame: frame)
         // A zoomed image, and the overlay over it, runs past the canvas.
         clipsToBounds = true
+        // No Visual Look Up or subject lifting, which would badge screenshots and fight drag export.
         overlay.preferredInteractionTypes = [.textSelection, .dataDetectors]
         overlay.isHidden = true
         addSubview(overlay)

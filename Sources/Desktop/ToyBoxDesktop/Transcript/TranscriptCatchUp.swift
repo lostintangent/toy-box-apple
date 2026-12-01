@@ -30,7 +30,8 @@ final class TranscriptCatchUp {
     var holdsLanding: Bool { isPinned && session.phase != .collapsed }
 }
 
-/// Reads only the store's messages and roster, so it follows new messages but not every event.
+/// Reads only the store's messages and roster, so it follows new messages but not every event. Its
+/// height never animates, because that lays out the whole transcript every frame. Only its lines fade.
 struct TranscriptCatchUpCard: View {
     let catchUp: TranscriptCatchUpSession
     let store: ChannelStore
