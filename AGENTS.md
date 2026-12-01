@@ -15,7 +15,7 @@ apps do. Everything else loads when you need it:
 | [scripts/README.md](scripts/README.md) | Running or changing a command |
 | [docs/quarantined-tests.md](docs/quarantined-tests.md) | Quarantining a test, or touching a quarantined one |
 | The [release](.agents/skills/release/SKILL.md) skill | Merging, release notes, shipping, or changing toolchains, bundles, signing, updates or TestFlight |
-| `~/Desktop/toy-box` | Building anything the web pane has, or checking the server. It's a read-only reference, so never modify it |
+| `~/Desktop/toy-box` | Building anything the web pane has, or checking the server. Never modify it |
 
 ## The team
 
@@ -27,8 +27,9 @@ apps do. Everything else loads when you need it:
 - **Owners** each own one part of both apps: Core the shared foundation, and Shell, Transcript,
   Composer, Overview and Intelligence a surface each.
 
-Messages lead with the outcome, in plain words, explaining any term the user didn't introduce.
-Post before slow work.
+Messages lead with the outcome, in plain words, explaining any term the user didn't introduce. A
+decision shows each option's cost, what it's causing now, what dropping it saves and what the
+user loses. Post before slow work.
 
 ### Ownership
 
@@ -86,7 +87,7 @@ Surfaces meet at these seams:
 - **Choose the simplest design that meets it.** Use what Apple's platforms ship, idiomatically,
   and build your own only for what Toy Box needs and the platform lacks. Add no cache, retry,
   abstraction or option until a measurement or a second case asks for one.
-- **Keep to what was asked.** Post anything else you notice as a follow-up.
+- **Keep to what was asked.** Post anything else as a follow-up.
 
 ## 2. Show it first
 
@@ -112,8 +113,7 @@ Surfaces meet at these seams:
 
 ### Swift
 
-- **Use `@ViewState`, never `@State`.** Command Line Tools export an unusable `@State` macro, so
-  `@ViewState` aliases `SwiftUI.State` once in `ToyBoxUI/Design`.
+- **Use `@ViewState`, never `@State`,** which Command Line Tools export as an unusable macro.
 - **Declare environment values with an `EnvironmentKey`,** not `@Entry`, in code that builds for
   the Mac. Command Line Tools lack the SwiftUIMacros plugin.
 - **Put rules on their nouns, as pure functions of current state,** like `channel.attention` and
@@ -123,7 +123,6 @@ Surfaces meet at these seams:
   Helper, Support, Context or Presentation.
 - **Keep a feature's rules out of the app targets,** in a UI-free ToyBoxClient model with its
   animation, waits and announcements passed in, like `TalkRecorder`, proven by Mac tests.
-  `simulator --build-only` checks the phone compiles.
 - **Adapt to the phone's scene** with SwiftUI's safe areas, size classes and adaptive navigation,
   never a hard-coded inset, device size, Duo fold width or a mockup's canvas measurements.
 
@@ -132,8 +131,9 @@ Surfaces meet at these seams:
 - **Liquid Glass is only for navigation,** like toolbars, the sidebar, the composer and floating
   capsules. Never put it on content or on glass, or patch the system's glass or scroll edges with
   a band, mask or fill.
-- **Everyone can read it.** Text reaches 4.5:1 contrast on its actual surface, status never relies
-  on color alone, and larger text drops words in steps, never shrinking or truncating them.
+- **Everyone can read it.** Text reaches 4.5:1 contrast and status symbols 3:1 on their actual
+  surface, and status never relies on color alone. At larger sizes a control's label drops words
+  in steps, keeping its full spoken name, never shrinking or truncating.
 
 ### Client rules
 
@@ -142,16 +142,17 @@ Surfaces meet at these seams:
   applied revision. Servers run the current Toy Box release, so add no fallback for an older one.
 - **Only what the user writes is saved locally first,** and leaving never loses it: it joins the
   channel's draft, and only Cancel discards it.
-- **Everything outside a channel window covers every server,** so every channel reference carries
-  its server.
-- **Optimistic writes are idempotent upserts.** Every send goes through `ChannelOutbox` with one
-  UUID for every attempt, a read only raises its marker and a bookmark sets its state, so a repeat
-  or an echo changes nothing. Show a write in flight by reading the store through it, never by
+- **Everything outside a channel window covers every server,** so every local channel link
+  carries its server.
+- **Optimistic writes are idempotent upserts.** Every send goes through `ChannelOutbox`, reusing
+  its UUID on every attempt, a read only raises its marker and a bookmark sets its state, so a
+  repeat or an echo changes nothing. Show a write in flight by reading the store through it, never by
   editing the store, and report a failure only when the user would otherwise think it saved.
 - **Management writes are sent once,** never retried or checked, keeping what the user entered on
   failure. Changes to a channel itself show at once and revert on failure.
 - **Only the user acts.** Only reading a channel's transcript or sending to it marks it read, and
-  only the server's committed reply answers a request. No widget, intent or preview does either.
+  only the server's committed reply answers a request. Opening a widget, intent or preview does
+  neither.
 
 ### Commands
 
@@ -183,8 +184,8 @@ Use Bun 1.4.4: run `bun install --frozen-lockfile`, then the root `package.json`
 - **Test each promise once,** at the lowest layer that proves it, so shared code is tested in its
   own module and only native behavior in an app's tests. A test that only restates a constant, a
   default or the code it calls proves nothing.
-- **Drive scripts, snapshot states and benchmarks stand in for XCUITest,** which SwiftPM can't
-  host. Add to them only for a check nothing else can make.
+- **Drive scripts, snapshot states and benchmarks stand in for XCUITest.** Add to them only for a
+  check nothing else can make.
 
 ### The running app
 
@@ -205,7 +206,7 @@ The validate skill says how to drive either app, within these limits:
   come needs its own deadline, because Swift Testing's time limit won't end it.
 - **Test gates and hooks suspend,** never block a cooperative worker. CI enforces it with
   `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1`.
-- **Quarantine an unexplained failure the same day** instead of rerunning CI until it passes.
+- **Quarantine an unexplained failure the same day** instead of rerunning CI.
 - **Never run synthetic CPU burners on the shared Mac.** They starve every agent's builds.
 
 ## 5. Hand off
@@ -218,8 +219,7 @@ The validate skill says how to drive either app, within these limits:
 
 ## Keeping this current
 
-Every member loads this file on every task, so it stays under 2,300 words. When the user corrects
-how we work, Lead changes the rule here the same day, replacing, merging or cutting at least as
-much as it adds. A rule belongs here only if every member needs it. A product decision lives in
-the code, and anything one role does, or that comes up only sometimes, in a skill or a doc in the
-Read table.
+Every member loads this file, so it stays under 2,300 words. When the user corrects how we work,
+Lead changes the rule here that day, cutting at least as much as it adds. A rule belongs here
+only if every member needs it. A product decision lives in the code, and anything one role does,
+or that comes up only sometimes, in a skill or a doc in the Read table.
