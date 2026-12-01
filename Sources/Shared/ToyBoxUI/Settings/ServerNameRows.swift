@@ -1,8 +1,7 @@
 import ToyBoxClient
 import SwiftUI
 
-/// A server's Name, which renames the server itself, with why the last rename failed under it. See
-/// Naming a server in docs/spec.md.
+/// A server's Name, which renames the server itself, with why the last rename failed under it.
 public struct ServerNameRows: View {
     let servers: ChannelServers
     @ViewState private var field: ServerNameField

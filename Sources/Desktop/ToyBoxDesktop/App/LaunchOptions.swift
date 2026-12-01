@@ -1,6 +1,8 @@
 import Foundation
 import ToyBoxUI
 
+/// How this launch was started. Toy Box Test, snapshots, benchmarks and a session server run beside
+/// the user's own app, so the predicates below keep them off its servers and system integrations.
 struct LaunchOptions: Equatable, Sendable {
     /// A session-only server, from `--server`.
     var server: String?

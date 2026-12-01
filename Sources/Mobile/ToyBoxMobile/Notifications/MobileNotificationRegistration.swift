@@ -190,6 +190,8 @@ final class MobileNotificationRegistration {
                     await onCreated?(registration)
                     if desired[id] != operation { continue }
                 }
+                // Both topics every time, so a failed write recovers on the next launch without a
+                // saved receipt.
                 if let topics = operation.topics {
                     for topic in ["requests", "completions"] {
                         if topics.contains(topic) {

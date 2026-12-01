@@ -1109,8 +1109,8 @@ private struct SpinnerProbeView: View {
 @MainActor
 @Suite("Conversation lane")
 struct ConversationRailTests {
-    /// The spec's hosted geometry at the default text size: the lane is the conversation width less
-    /// two 24-point insets, with no maximum, and the composer's leading edge sits on the avatars'.
+    /// The hosted geometry at the default text size: the lane is the conversation width less two
+    /// 24-point insets, with no maximum, and the composer's leading edge sits on the avatars'.
     @Test(arguments: [(420, 372), (720, 672), (760, 712), (1_000, 952), (1_400, 1_352)] as [(CGFloat, CGFloat)])
     func theComposerSpansTheWholeLaneFromTheAvatarsEdge(width: CGFloat, lane: CGFloat) async throws {
         let frames = RailFrames()

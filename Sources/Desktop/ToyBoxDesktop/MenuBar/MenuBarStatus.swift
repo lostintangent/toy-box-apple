@@ -2,7 +2,7 @@ import ToyBoxClient
 import ToyBoxKit
 import Foundation
 
-/// When the menu bar extra appears. See the spec's Menu bar extra.
+/// When the menu bar extra appears.
 enum MenuBarVisibility: String, CaseIterable, Identifiable {
     case always, whenActive, never
 

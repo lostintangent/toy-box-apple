@@ -5,8 +5,7 @@ import SwiftUI
 /// A server's model providers in the server's order: each one's version, then its plan and how much
 /// of each limit it has used, or why it isn't ready, then Check for Updates. A row's arrow says
 /// its new version waits for a restart, so the section adds no sentence. The page showing it calls
-/// `ServerProviders.appear()`, and a server that lists no providers shows no section. See Model
-/// Providers in docs/spec.md.
+/// `ServerProviders.appear()`, and a server that lists no providers shows no section.
 public struct ModelProvidersSection: View {
     let catalog: ChannelCatalogStore
 

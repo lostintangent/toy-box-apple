@@ -278,6 +278,8 @@ final class ChannelNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func updateRegistration() {
+        // Until authorization loads, `isEnabled` reads false, which would unsubscribe the server's
+        // existing choices.
         guard hasLoadedAuthorization, !registrations.isEmpty else { return }
         registration?.update(enabled: isEnabled, requests: requests, completions: completions)
     }

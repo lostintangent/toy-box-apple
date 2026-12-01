@@ -123,6 +123,8 @@ struct QuickSendHotKeyError: LocalizedError {
     }
 }
 
+/// Registers the global shortcut through Carbon, which needs no Accessibility permission, unlike a
+/// global key monitor.
 @MainActor
 final class CarbonQuickSendHotKey: QuickSendHotKeyRegistering {
     private static let signature: OSType = 0x54425153
