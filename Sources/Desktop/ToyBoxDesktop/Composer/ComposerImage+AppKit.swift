@@ -13,7 +13,7 @@ extension ComposerDraft {
                imageIsReadable: isReadableComposerImage, rasterizeImage: rasterizeComposerImage)
     }
 
-    /// Copy Draft: the text, then each image as its own item in its original bytes and type.
+    /// Copy Draft: the text, then each attachment as its own item in its original bytes and type.
     func copy(to pasteboard: NSPasteboard) {
         var items: [NSPasteboardItem] = []
         if !text.isEmpty {
@@ -21,7 +21,7 @@ extension ComposerDraft {
             item.setString(text, forType: .string)
             items.append(item)
         }
-        for image in images {
+        for image in attachments {
             let item = NSPasteboardItem()
             item.setData(image.data, forType: .init((UTType(mimeType: image.mimeType) ?? .data).identifier))
             items.append(item)

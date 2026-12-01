@@ -45,7 +45,7 @@ struct ComposerSurface: View {
     private var mentionQuery: AgentMentions.Query? { session.mentionQuery }
     private var choices: [AgentMentions.Choice] { session.mentionChoices }
     private var hasNotices: Bool {
-        draft.error != nil || draft.isOverLimit || session.isLoadingImages || dictation.notice != nil
+        draft.error != nil || draft.isOverLimit || session.isLoadingAttachments || dictation.notice != nil
     }
 
     var body: some View {
@@ -64,7 +64,7 @@ struct ComposerSurface: View {
                 if let id = reattachingImageID {
                     if let url = urls.first {
                         reattachment?.cancel()
-                        reattachment = Task { _ = await draft.reattachImage(id: id, from: url) }
+                        reattachment = Task { _ = await draft.reattach(id: id, from: url) }
                     }
                 } else {
                     draft.attachFiles(urls)
@@ -123,7 +123,7 @@ struct ComposerSurface: View {
 
     private var container: some View {
         VStack(spacing: 0) {
-            if hasNotices || !draft.images.isEmpty {
+            if hasNotices || !draft.attachments.isEmpty {
                 if dynamicTypeSize.isAccessibilitySize {
                     ComposerUpperRegion { accessories }
                 } else {
@@ -173,7 +173,7 @@ struct ComposerSurface: View {
     private var accessories: some View {
         VStack(spacing: 0) {
             if hasNotices { notices.padding(.vertical, 8) }
-            if !draft.images.isEmpty {
+            if !draft.attachments.isEmpty {
                 ComposerImageStrip(draft: draft) { id in
                     session.preparePresentation()
                     reattachingImageID = id
@@ -271,7 +271,7 @@ struct ComposerSurface: View {
                 if !draft.isSavedLocally { Button("Retry Saving Draft") { draft.retrySave() } }
             }
             if draft.isOverLimit { notice("Messages are limited to 12,000 characters.") }
-            if session.isLoadingImages { Label("Reading images", systemImage: "photo") }
+            if session.isLoadingAttachments { Label("Reading images", systemImage: "photo") }
             if let notice = dictation.notice {
                 switch notice {
                 case .failed, .unsent: self.notice(notice.text)

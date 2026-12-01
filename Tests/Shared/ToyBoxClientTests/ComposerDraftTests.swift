@@ -14,7 +14,7 @@ struct ComposerDraftTests {
         let draft = ComposerDraft(imageIsReadable: { _ in true })
         #expect(!draft.isSendable())
         #expect(draft.isSendable(hasAdditionalContent: true))
-        #expect(!draft.isSendable(hasAdditionalContent: true, isLoadingAdditionalImages: true))
+        #expect(!draft.isSendable(hasAdditionalContent: true, isLoadingAdditionalAttachments: true))
         draft.text = String(repeating: "a", count: ChannelMessage.maxLength)
         #expect(draft.isSendable())
         draft.text += "a"
@@ -45,14 +45,14 @@ struct ComposerDraftTests {
             let image = try sampleImage()
             draft.append(image)
             #expect(draft.hasContent)
-            #expect(!draft.hasUnreadableImage)
+            #expect(!draft.hasUnreadableAttachment)
             try await saved(draft)
             let restored = makeDraft(fileURL: url)
-            #expect(restored.images.first?.data == image.data)
+            #expect(restored.attachments.first?.data == image.data)
             let metadata = try #require(String(data: Data(contentsOf: url), encoding: .utf8))
             #expect(!metadata.contains(image.data.base64EncodedString()))
-            draft.removeImage(id: image.id)
-            #expect(draft.images.isEmpty)
+            draft.removeAttachment(id: image.id)
+            #expect(draft.attachments.isEmpty)
             try await saved(draft)
             let imageURL = url.deletingPathExtension().appendingPathComponent(image.id.uuidString)
             #expect(!FileManager.default.fileExists(atPath: imageURL.path))
@@ -67,8 +67,8 @@ struct ComposerDraftTests {
             let imageURL = url.deletingPathExtension().appendingPathComponent(image.id.uuidString)
             try FileManager.default.removeItem(at: imageURL)
             let restored = makeDraft(fileURL: url)
-            #expect(restored.images.count == 1)
-            #expect(restored.hasUnreadableImage)
+            #expect(restored.attachments.count == 1)
+            #expect(restored.hasUnreadableAttachment)
             #expect(restored.error?.contains("attach") == true)
         }
     }
@@ -97,16 +97,16 @@ struct ComposerDraftTests {
             try image.data.write(to: imageURL)
             draft.attachFiles([imageURL])
             try await finishLoading(draft)
-            #expect(draft.images.count == 1)
+            #expect(draft.attachments.count == 1)
             #expect(draft.error == nil)
             let unsupported = url.deletingLastPathComponent().appendingPathComponent("not-image.txt")
             try Data("Not an image".utf8).write(to: unsupported)
             draft.attachFiles([unsupported])
             try await finishLoading(draft)
-            #expect(draft.images.count == 1)
+            #expect(draft.attachments.count == 1)
             #expect(draft.error?.contains("not-image.txt") == true)
             draft.append(.init(name: "broken.png", mimeType: "image/png", data: Data([1, 2, 3])))
-            #expect(draft.images.count == 1)
+            #expect(draft.attachments.count == 1)
             #expect(draft.error?.contains("broken.png") == true)
         }
     }
@@ -120,8 +120,8 @@ struct ComposerDraftTests {
             draft.attachFiles([clip])
             try await finishLoading(draft)
             #expect(draft.error == nil)
-            #expect(draft.images.map(\.mimeType) == ["video/mp4"])
-            #expect(draft.images.first?.data == bytes, "A video goes as it is, never re-encoded.")
+            #expect(draft.attachments.map(\.mimeType) == ["video/mp4"])
+            #expect(draft.attachments.first?.data == bytes, "A video goes as it is, never re-encoded.")
             #expect(draft.isSendable())
 
             // Sparse, so the refusal is proven to come before reading 20 MB.
@@ -132,7 +132,7 @@ struct ComposerDraftTests {
             try handle.close()
             draft.attachFiles([recording])
             try await finishLoading(draft)
-            #expect(draft.images.count == 1)
+            #expect(draft.attachments.count == 1)
             #expect(draft.error == "recording.mov is over 20 MB, so it wasn't attached.")
 
             let dropped = NSItemProvider()
@@ -145,7 +145,7 @@ struct ComposerDraftTests {
             draft.error = nil
             #expect(draft.attachProvider(dropped))
             try await finishLoading(draft)
-            #expect(draft.images.count == 1)
+            #expect(draft.attachments.count == 1)
             #expect(draft.error == "Dropped.mov is over 20 MB, so it wasn't attached.")
 
             // `public.movie` has no MIME type, so the file it hands over gives one.
@@ -158,8 +158,8 @@ struct ComposerDraftTests {
             #expect(draft.attachProvider(general))
             try await finishLoading(draft)
             #expect(draft.error == nil)
-            #expect(draft.images.map(\.mimeType) == ["video/mp4", "video/mp4"])
-            #expect(draft.images.last?.data == bytes)
+            #expect(draft.attachments.map(\.mimeType) == ["video/mp4", "video/mp4"])
+            #expect(draft.attachments.last?.data == bytes)
         }
     }
 
@@ -173,11 +173,11 @@ struct ComposerDraftTests {
                 return nil
             }
             #expect(draft.attachProvider(provider))
-            #expect(draft.isLoadingImages)
+            #expect(draft.isLoadingAttachments)
             try await finishLoading(draft)
-            #expect(draft.images.count == 1)
-            #expect(draft.images.first?.name == "Dropped.png")
-            #expect(draft.images.first?.data == image.data)
+            #expect(draft.attachments.count == 1)
+            #expect(draft.attachments.first?.name == "Dropped.png")
+            #expect(draft.attachments.first?.data == image.data)
         }
     }
 
@@ -240,10 +240,10 @@ struct ComposerDraftTests {
         let earlierRevision = draft.revision
         draft.append(image)
         draft.clear(ifUnchanged: earlierRevision)
-        #expect(draft.isLoadingImages)
+        #expect(draft.isLoadingAttachments)
         try await finishLoading(draft)
         #expect(draft.text == "Keep this photo caption")
-        let prepared = try #require(draft.images.first)
+        let prepared = try #require(draft.attachments.first)
         #expect(prepared.id == image.id)
         #expect(prepared.name == "Generated.jpg")
         #expect(prepared.mimeType == "image/jpeg")
@@ -258,7 +258,7 @@ struct ComposerDraftTests {
         #expect(draft.thumbnail(for: prepared) === thumbnail)
         let unchanged = try sampleImage()
         draft.append(unchanged)
-        #expect(draft.images.last?.data == unchanged.data)
+        #expect(draft.attachments.last?.data == unchanged.data)
         #expect(draft.error == nil)
     }
 
@@ -276,7 +276,7 @@ struct ComposerDraftTests {
             let draft = imageIODraft()
             draft.append(image)
             try await finishLoading(draft)
-            let prepared = try #require(draft.images.first)
+            let prepared = try #require(draft.attachments.first)
             #expect(prepared.data.count <= 5_000_000)
             #expect(prepared.mimeType == "image/jpeg")
             let source = try #require(CGImageSourceCreateWithData(prepared.data as CFData, nil))
@@ -317,7 +317,7 @@ struct ComposerDraftTests {
         let result = observed.withLock { $0 }
         #expect(result.mainThread == false)
         #expect(result.bound == 8_000)
-        #expect(draft.images.first?.mimeType == "image/jpeg")
+        #expect(draft.attachments.first?.mimeType == "image/jpeg")
         #expect(draft.error == nil)
     }
 
@@ -332,11 +332,11 @@ struct ComposerDraftTests {
             try await withDraft { draft, url in
                 let legacyThumbnail = try #require(await draft.loadThumbnail(for: image))
                 let restored = imageIODraft(fileURL: try ComposerDraft.writeSaved("Legacy caption", images: [image], to: url))
-                #expect(restored.isLoadingImages)
+                #expect(restored.isLoadingAttachments)
                 #expect(restored.thumbnail(for: image) === legacyThumbnail)
                 restored.text += " edited during conversion"
                 try await finishLoading(restored)
-                let prepared = try #require(restored.images.first)
+                let prepared = try #require(restored.attachments.first)
                 #expect(prepared.id == image.id)
                 #expect(prepared.mimeType == "image/jpeg")
                 #expect(prepared.data.count <= 5_000_000)
@@ -351,8 +351,8 @@ struct ComposerDraftTests {
                 let bytes = try Data(contentsOf: url.deletingPathExtension().appendingPathComponent(prepared.id.uuidString))
                 #expect(bytes == prepared.data)
                 let reopened = imageIODraft(fileURL: url)
-                #expect(reopened.images == restored.images)
-                #expect(!reopened.isLoadingImages)
+                #expect(reopened.attachments == restored.attachments)
+                #expect(!reopened.isLoadingAttachments)
             }
         }
     }
@@ -362,13 +362,13 @@ struct ComposerDraftTests {
         try await withDraft { _, url in
             let draft = ComposerDraft(fileURL: try ComposerDraft.writeSaved("Keep this caption", images: [image], to: url),
                                       imageIsReadable: { _ in true })
-            #expect(draft.isLoadingImages)
+            #expect(draft.isLoadingAttachments)
             try await finishLoading(draft)
             #expect(draft.text == "Keep this caption")
-            #expect(draft.images.first?.data == image.data)
-            #expect(draft.hasUnreadableImage)
+            #expect(draft.attachments.first?.data == image.data)
+            #expect(draft.hasUnreadableAttachment)
             #expect(draft.error?.contains(image.name) == true)
-            let restored = try #require(draft.images.first)
+            let restored = try #require(draft.attachments.first)
             #expect(draft.thumbnail(for: restored) == nil)
         }
     }
@@ -380,30 +380,30 @@ struct ComposerDraftTests {
         try await withDraft { _, url in
             let images = [try sampleImage(), .init(name: "Missing.png", mimeType: "image/png", data: Data()), try sampleImage()]
             let draft = imageIODraft(fileURL: try ComposerDraft.writeSaved("Keep this caption", images: images, to: url))
-            let original = draft.images
+            let original = draft.attachments
             let slot = original[1]
             #expect(draft.thumbnail(for: slot) == nil)
             let replacementURL = url.deletingLastPathComponent().appendingPathComponent(replacement.name)
             try replacement.data.write(to: replacementURL)
-            #expect(await draft.reattachImage(id: slot.id, from: replacementURL))
-            #expect(draft.images.count == original.count)
-            #expect(draft.images[0] == original[0])
-            #expect(draft.images[2] == original[2])
-            let prepared = draft.images[1]
+            #expect(await draft.reattach(id: slot.id, from: replacementURL))
+            #expect(draft.attachments.count == original.count)
+            #expect(draft.attachments[0] == original[0])
+            #expect(draft.attachments[2] == original[2])
+            let prepared = draft.attachments[1]
             #expect(prepared.id == slot.id)
             #expect(prepared.name == "Generated.jpg")
             #expect(prepared.mimeType == "image/jpeg")
             #expect(prepared.data.count <= 5_000_000)
             #expect(await draft.loadThumbnail(for: prepared) != nil)
             #expect(draft.text == "Keep this caption")
-            #expect(!draft.hasUnreadableImage)
-            #expect(!draft.isLoadingImages)
+            #expect(!draft.hasUnreadableAttachment)
+            #expect(!draft.isLoadingAttachments)
             #expect(draft.error == nil)
             try await saved(draft)
             let bytes = try Data(contentsOf: url.deletingPathExtension().appendingPathComponent(slot.id.uuidString))
             #expect(bytes == prepared.data)
             let reopened = imageIODraft(fileURL: url)
-            #expect(reopened.images == draft.images)
+            #expect(reopened.attachments == draft.attachments)
         }
     }
 
@@ -411,17 +411,17 @@ struct ComposerDraftTests {
         try await withDraft { _, url in
             let missing = ComposerAttachment(name: "Missing.png", mimeType: "image/png", data: Data())
             let draft = imageIODraft(fileURL: try ComposerDraft.writeSaved("Keep this caption", images: [missing], to: url))
-            let original = draft.images
+            let original = draft.attachments
             let slot = try #require(original.first)
             for name in ["Corrupt.png", "Unsupported.txt", "Does not exist.png"] {
                 let replacement = url.deletingLastPathComponent().appendingPathComponent(name)
                 if name != "Does not exist.png" { try Data("Not an image".utf8).write(to: replacement) }
-                #expect(await !draft.reattachImage(id: slot.id, from: replacement))
-                #expect(draft.images == original)
+                #expect(await !draft.reattach(id: slot.id, from: replacement))
+                #expect(draft.attachments == original)
                 #expect(draft.text == "Keep this caption")
                 #expect(draft.error?.contains(name) == true)
-                #expect(draft.hasUnreadableImage)
-                #expect(!draft.isLoadingImages)
+                #expect(draft.hasUnreadableAttachment)
+                #expect(!draft.isLoadingAttachments)
             }
         }
     }
@@ -436,17 +436,17 @@ struct ComposerDraftTests {
             try Data("Not a directory".utf8).write(to: blocked)
             draft.text += " and this edit"
             try await saved(draft)
-            let slot = try #require(draft.images.first)
+            let slot = try #require(draft.attachments.first)
             let previousError = try #require(draft.error)
             #expect(previousError.contains("could not be saved"))
             let image = try sampleImage()
             let replacement = url.deletingLastPathComponent().appendingPathComponent(image.name)
             try image.data.write(to: replacement)
-            #expect(await draft.reattachImage(id: slot.id, from: replacement))
+            #expect(await draft.reattach(id: slot.id, from: replacement))
             try await saved(draft)
             #expect(!draft.isSavedLocally)
             #expect(draft.error == previousError)
-            #expect(draft.images.first?.data == image.data)
+            #expect(draft.attachments.first?.data == image.data)
         }
     }
 
@@ -470,41 +470,41 @@ struct ComposerDraftTests {
                 _ = await releases.next()
                 return bitmap
             })
-            let original = try #require(draft.images.first)
+            let original = try #require(draft.attachments.first)
             let replacement = url.deletingLastPathComponent().appendingPathComponent("First.svg")
             try Data("<svg/>".utf8).write(to: replacement)
-            let first = Task { await draft.reattachImage(id: original.id, from: replacement) }
+            let first = Task { await draft.reattach(id: original.id, from: replacement) }
             var events = started.stream.makeAsyncIterator()
             await events.next()
-            #expect(draft.isLoadingImages)
-            #expect(draft.images == [original])
+            #expect(draft.isLoadingAttachments)
+            #expect(draft.attachments == [original])
             switch change {
             case "cancel":
                 first.cancel()
             case "remove":
-                draft.removeImage(id: original.id)
+                draft.removeAttachment(id: original.id)
             default:
                 let second = url.deletingLastPathComponent().appendingPathComponent("Second.png")
                 let image = try sampleImage()
                 try image.data.write(to: second)
-                #expect(await draft.reattachImage(id: original.id, from: second))
-                #expect(draft.images.first?.data == image.data)
+                #expect(await draft.reattach(id: original.id, from: second))
+                #expect(draft.attachments.first?.data == image.data)
             }
             release.continuation.yield()
             #expect(await !first.value)
-            #expect(!draft.isLoadingImages)
+            #expect(!draft.isLoadingAttachments)
             #expect(draft.text == "Keep this caption")
             switch change {
             case "cancel":
-                #expect(draft.images == [original])
+                #expect(draft.attachments == [original])
                 #expect(draft.error?.contains("First.svg") == true)
                 #expect(draft.error?.contains("cancelled") == true)
             case "remove":
-                #expect(draft.images.isEmpty)
+                #expect(draft.attachments.isEmpty)
             default:
-                #expect(draft.images.count == 1)
-                #expect(draft.images.first?.name == "Second.png")
-                #expect(draft.images.first?.id == original.id)
+                #expect(draft.attachments.count == 1)
+                #expect(draft.attachments.first?.name == "Second.png")
+                #expect(draft.attachments.first?.id == original.id)
                 #expect(draft.error == nil)
             }
         }
@@ -575,7 +575,7 @@ struct ComposerDraftTests {
     }
 
     private func finishLoading(_ draft: ComposerDraft) async throws {
-        try await eventually { !draft.isLoadingImages }
+        try await eventually { !draft.isLoadingAttachments }
     }
 
     private func remove(_ url: URL) {

@@ -57,7 +57,7 @@ struct ComposerThumbnailTests {
         try await eventually { store.state?.revision == 2 && store.phase.isConnected }
         #expect(store.messages.map(\.sequence) == [2])
         #expect(draft.thumbnail(for: image) == nil)
-        #expect(draft.images == [image])
+        #expect(draft.attachments == [image])
         #expect(observed.withLock { $0.bound } == 224)
 
         loading.cancel()
@@ -91,7 +91,7 @@ struct ComposerThumbnailTests {
         let loading = Task { await draft.loadThumbnail(for: image) }
         var iterator = started.stream.makeAsyncIterator()
         _ = await iterator.next()
-        draft.removeImage(id: image.id)
+        draft.removeAttachment(id: image.id)
         release.continuation.yield()
         #expect(await loading.value == nil)
         #expect(draft.thumbnail(for: image) == nil)
@@ -100,7 +100,7 @@ struct ComposerThumbnailTests {
         #expect(await draft.loadThumbnail(for: image) === nextBitmap)
         #expect(draft.thumbnail(for: image) === nextBitmap)
         #expect(calls.withLock { $0 } == 2)
-        #expect(draft.images == [image])
+        #expect(draft.attachments == [image])
     }
 
     @Test func aRetainedThumbnailCannotHideALaterPreparationFailure() async throws {
@@ -119,8 +119,8 @@ struct ComposerThumbnailTests {
             return nil
         })
         draft.thumbnailDecoder = { _, _ in bitmap }
-        let restored = try #require(draft.images.first)
-        #expect(draft.isLoadingImages)
+        let restored = try #require(draft.attachments.first)
+        #expect(draft.isLoadingAttachments)
         let retained = try #require(await draft.loadThumbnail(for: restored))
         #expect(retained === bitmap)
         let lookupChanged = Mutex(false)
@@ -131,9 +131,9 @@ struct ComposerThumbnailTests {
         }
 
         release.continuation.yield()
-        try await eventually { !draft.isLoadingImages }
-        #expect(draft.images == [restored])
-        #expect(draft.hasUnreadableImage)
+        try await eventually { !draft.isLoadingAttachments }
+        #expect(draft.attachments == [restored])
+        #expect(draft.hasUnreadableAttachment)
         #expect(draft.error?.contains(image.name) == true)
         #expect(lookupChanged.withLock { $0 })
         #expect(draft.thumbnail(for: restored, retaining: retained) == nil)

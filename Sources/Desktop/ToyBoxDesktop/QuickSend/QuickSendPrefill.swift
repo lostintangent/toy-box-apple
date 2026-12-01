@@ -30,7 +30,7 @@ final class QuickSendPrefillInbox {
         allowsLocalPaths = ChannelAPI.isLoopback(host: serverURL.host ?? "")
     }
 
-    var hasPendingContent: Bool { draft.hasContent || draft.isLoadingImages || draft.error != nil }
+    var hasPendingContent: Bool { draft.hasContent || draft.isLoadingAttachments || draft.error != nil }
 
     func receive(_ prefill: QuickSendPrefill) {
         lastAppliedRevision = nil
@@ -44,7 +44,7 @@ final class QuickSendPrefillInbox {
     }
 
     func apply(to session: AuxiliaryComposerSession) -> Bool {
-        guard draft.revision != lastAppliedRevision, hasPendingContent, !draft.isLoadingImages,
+        guard draft.revision != lastAppliedRevision, hasPendingContent, !draft.isLoadingAttachments,
               !session.isSubmitting, session.confirmation == nil, session.store.phase != .deleted else { return false }
         session.prepareForExternalEdit?()
         let revision = draft.revision

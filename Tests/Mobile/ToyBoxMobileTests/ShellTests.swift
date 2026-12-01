@@ -1830,7 +1830,7 @@ struct ShellTests {
         let image = try await copiedData(from: providers[1], type: .png)
         #expect(image == bytes)
         #expect(draft.revision == revision)
-        #expect(draft.images.first?.data == bytes)
+        #expect(draft.attachments.first?.data == bytes)
     }
 
     @Test func imageOnlyDraftsRemainCopyableAndEmptyDraftsHaveNothingToCopy() async throws {
@@ -1846,7 +1846,7 @@ struct ShellTests {
         #expect(provider.suggestedName == "Draft image.jpg")
         let copied = try await copiedData(from: provider, type: .jpeg)
         #expect(copied == bytes)
-        #expect(draft.images.count == 1)
+        #expect(draft.attachments.count == 1)
     }
 
     @Test func siriReadsTheChannelOnScreenAndOnlyNamesOthersOnEveryServer() async throws {

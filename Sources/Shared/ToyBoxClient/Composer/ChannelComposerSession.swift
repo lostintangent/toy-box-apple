@@ -20,11 +20,11 @@ public final class ChannelComposerSession {
     /// The outbox queues several messages in order, so only the save itself holds Send.
     public func canSend(isBlocked: @autoclosure () -> Bool = false,
                         hasAdditionalContent: @autoclosure () -> Bool = false,
-                        isLoadingAdditionalImages: @autoclosure () -> Bool = false) -> Bool {
+                        isLoadingAdditionalAttachments: @autoclosure () -> Bool = false) -> Bool {
         // Connection comes first, so an offline session never observes what would block it.
         guard isConnected(), !isBlocked(), store.outbox != nil else { return false }
         return !isSubmitting && draft.isSendable(hasAdditionalContent: hasAdditionalContent(),
-                                                 isLoadingAdditionalImages: isLoadingAdditionalImages())
+                                                 isLoadingAdditionalAttachments: isLoadingAdditionalAttachments())
     }
 
     /// Hands the draft to the outbox and clears it once the message is saved, unless it changed
@@ -35,9 +35,9 @@ public final class ChannelComposerSession {
         let revision = draft.revision
         isSubmitting = true
         defer { isSubmitting = false }
-        let attachments = draft.images.map(\.attachment)
+        let attachments = draft.attachments.map(\.attachment)
         // A sending video has no address to read a poster from, so it starts with the tray's.
-        for (image, attachment) in zip(draft.images, attachments) where image.isVideo {
+        for (image, attachment) in zip(draft.attachments, attachments) where image.isVideo {
             if let poster = draft.thumbnail(for: image) {
                 ChannelThumbnails.remember(poster, for: attachment, api: store.api)
             }
