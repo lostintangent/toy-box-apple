@@ -1990,7 +1990,8 @@ visible band, where the sender's name sits clear of the toolbar's fade, or as ne
 allows. A reveal the end stopped short is at the end, so a message arriving below it follows,
 like a landing. It highlights the message briefly, as the web does. Both apps take these steps from one
 shared implementation. Reveal never checks where it landed or reports a miss, and a failed
-history page keeps its own notice.
+history page keeps its own notice. Jump to Latest or a send while a reveal is still loading ends
+it, so its page arriving later never moves the reader.
 
 **Paging.** Older history starts loading before the reader reaches the top, so scrolling up flows
 into it without stopping at the edge. A page lands in one move that keeps the reader's row and its
@@ -2052,16 +2053,17 @@ scroll edge effects and interactive keyboard dismissal.
 the rules above, and adds code only where they don't, each addition naming the gap it measured.
 Its rows sit in a `LazyVStack`, and a row the lazy stack hasn't built is placed by its ID, which
 builds it in the same write. The Mac moves to the phone's list, `TranscriptKit`'s layout in an
-`NSCollectionView` with each row hosted in a cell, once a first scroll up through history drops no
-more frames than the stack does, on history-demo and on scroll-demo's long messages. Measured in
-Release with per-kind reuse, the collection view passed history-demo, 14 dropped frames against the
-stack's 17, but failed scroll-demo, 18 to 44 against none. It sizes each row in the frame the row
-appears, and a long row's first measurement takes 5.5 ms, 11 at the 90th percentile, so one layout
-that sized 7 took 65 ms. The stack's long frames fall where an older page lands instead. A hosted
-row costs what its SwiftUI views cost, so the rows get cheap first, as below. Sizing rows before
-they appear, the one way past scroll-demo, is out, because it builds machinery to match a stack
-that already drops nothing there. Until it moves, the stack and the rules in this section stand,
-and the stack takes no new code: its known gaps wait for the list, which must not have them.
+`NSCollectionView` with each row hosted in a cell, once scrolling through history, the first time
+and again over rows already seen, drops no more frames than the stack does, on history-demo and on
+scroll-demo's long messages. The list sizes each row in the frame the row appears, 2.5 to 7 ms for
+a long one, while SwiftUI's idle prefetch builds the stack's upcoming rows between frames. Building
+the list's rows between frames the same way, with image sizes read off the main thread, took a
+first scroll up scroll-demo from about 20 dropped frames to 2 to 4. Scrolling again over rows
+already seen still dropped 12 to 18 a pass against the stack's 0 or 1, for reasons not yet found,
+and the move deleted about as many lines as it added, so it waits on that cause. Until it moves,
+the stack and the rules in this section stand, and the stack takes no new code beyond Jump to
+Latest and a send ending a pending Reveal: its other known gaps wait for the list, which must not
+have them.
 `scrollPosition(id:)` alone doesn't meet those rules. Measured with
 real rows and real trackpad events over history-demo, these are the gaps the Mac's own follow,
 hold and resize code covers. It shares the landing's target, Reveal's paging and the viewport's
