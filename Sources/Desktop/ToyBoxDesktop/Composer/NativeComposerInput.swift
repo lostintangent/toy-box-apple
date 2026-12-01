@@ -484,10 +484,12 @@ struct NativeComposerInput: NSViewRepresentable {
             }
         }
 
-        /// Whether the pasteboard has text in an item of its own, as Copy Draft writes its caption.
+        /// Whether the pasteboard has text in an item of its own, as Copy Draft writes its caption,
+        /// and not a file's name, which Finder writes beside the file.
         func hasTextItem(_ pasteboard: NSPasteboard) -> Bool {
             (pasteboard.pasteboardItems ?? []).contains { item in
-                !item.types.contains(where: Self.isAttachment) && item.types.contains(where: Self.isText)
+                !item.types.contains(.fileURL) && !item.types.contains(where: Self.isAttachment)
+                    && item.types.contains(where: Self.isText)
             }
         }
 
