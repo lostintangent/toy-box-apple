@@ -31,6 +31,7 @@ struct MobileNeedsYouWidgetContent: View {
         }
     }
 
+    /// Only a count, since the Lock Screen shows without unlocking, so no question or update time.
     private var lockScreen: some View {
         VStack(alignment: .leading, spacing: 2) {
             switch entry.snapshot?.status(at: entry.date) ?? .notConnected {

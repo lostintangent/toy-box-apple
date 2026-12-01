@@ -28,6 +28,7 @@ struct MobileNeedsYouProvider: TimelineProvider {
         completion(.init(date: .now, snapshot: MobileWidgetSnapshotReader.load()))
     }
 
+    // The phone app is usually suspended, so each timeline fetches the servers' requests itself.
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<NeedsYouEntry>) -> Void) {
         Task { @MainActor in
             let snapshot: NeedsYouSnapshot?

@@ -28,6 +28,7 @@ final class ArtifactImageScrollView: UIScrollView, UIScrollViewDelegate {
         imageView.isUserInteractionEnabled = true
         imageView.isAccessibilityElement = true
         imageView.accessibilityTraits = .image
+        // Text and data only, since Visual Look Up and subject lifting would badge every screenshot.
         analysisInteraction.preferredInteractionTypes = [.textSelection, .dataDetectors]
         imageView.addInteraction(analysisInteraction)
         addSubview(imageView)

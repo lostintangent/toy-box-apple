@@ -3,6 +3,7 @@ import Foundation
 import OSLog
 import ToyBoxWidgetViews
 
+/// The app keeps this snapshot current while it runs, so the Mac's widget only reads it and never reaches a server.
 enum WidgetSnapshotReader {
     private static let logger = Logger(subsystem: "dev.toybox.desktop.widget", category: "Snapshot")
 

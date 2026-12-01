@@ -166,6 +166,7 @@ private struct OverviewArtifactsSection: View {
     }
 }
 
+/// Routines run and delete here, but the web's channel pane can't create or edit them, so neither can the apps.
 private struct OverviewRoutinesSection: View {
     let store: ChannelStore
     @Binding var collapsed: Set<OverviewSectionID>

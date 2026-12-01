@@ -103,6 +103,7 @@ struct ArtifactViewerStage: View {
         .focused($focused)
         .onAppear { focused = true }
         .onChange(of: artifact.id) { focused = true }
+        // Escape closes, but Space stays with the focused control or document, since an artifact can be interactive.
         .onExitCommand { opener.close() }
         .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { press in
             // Physical arrow flags and Caps Lock are not shortcut modifiers.
