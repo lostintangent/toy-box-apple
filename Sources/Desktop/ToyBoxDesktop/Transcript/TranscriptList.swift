@@ -406,9 +406,25 @@ final class TranscriptCollectionView: NSCollectionView {
         }
     }
 
+    private var placeWidth: CGFloat = 0
+
+    /// Measurement t1562: `-place` logs Transcript's place on each side of a new width.
+    private func notePlace(_ moment: String) {
+        guard TranscriptListSpike.logsPlace, let layout = collectionViewLayout as? TranscriptLayout<String> else { return }
+        let first = layout.transcript.items.first { $0.frame.maxY > visibleRect.minY + (enclosingScrollView?.contentInsets.top ?? 0) }
+        TranscriptListItemCost.note("place \(moment) width \(Int(bounds.width)): \(layout.transcript.place), first intersecting "
+                                    + "\(first?.id ?? "none"), visible top \(Int(visibleRect.minY))")
+    }
+
     override func layout() {
         isLayingOut = true
         defer { isLayingOut = false }
+        let widthChanged = bounds.width != placeWidth
+        if widthChanged {
+            notePlace("before layout at new")
+            placeWidth = bounds.width
+        }
+        defer { if widthChanged { notePlace("after layout at") } }
         let start = DispatchTime.now().uptimeNanoseconds
         let resolved = willLayout?() ?? false
         if resolved { write?() }
@@ -567,6 +583,7 @@ enum TranscriptListSpike {
     static let logs = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-log") == true
     static let preparesAhead = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-ahead") == true
     /// Measurement t1562: `-warm` reads each image's pixel size off the main thread when messages arrive.
+    static let logsPlace = (UserDefaults.standard.string(forKey: "TranscriptList") ?? "").contains("-place")
     static let idlesOnlyMoving = (UserDefaults.standard.string(forKey: "TranscriptList") ?? "").contains("-moving")
     static let preparesIdle = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-idle") == true
     static let dropsProgress = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-noprogress") == true

@@ -466,6 +466,7 @@ final class PerformanceBenchmark {
         for up in [true, false] {
             _ = await settled()
             let start = offsetFromTop(scroll)
+            let firstRow = geometry.benchmarkScrollGeometry()?.firstVisibleRow ?? "?"
             let gesture = WheelGesture(window: control.window, over: scroll, geometry: geometry,
                                        speed: up ? Self.scrollSpeed : -Self.scrollSpeed,
                                        distance: Self.scrollDistance) { false }
@@ -534,7 +535,10 @@ final class PerformanceBenchmark {
             fail("the transcript has no benchmark geometry source")
         }
         let loaded = store.messages.count
-        let reach = min(Self.scrollDistance, offsetFromTop(scroll) - Self.scrollMargin)
+        // Measurement t1562: `-range` scrolls every view up to the same top margin, so the list and
+        // the stack cover the same messages.
+        let sameRange = UserDefaults.standard.string(forKey: "TranscriptList")?.contains("-range") == true
+        let reach = sameRange ? 200_000 : min(Self.scrollDistance, offsetFromTop(scroll) - Self.scrollMargin)
         guard reach >= Self.scrollDistance / 2 else {
             fail("\(channelID) is \(Int(offsetFromTop(scroll))) pt tall, too short to scroll. "
                  + "Measure scroll on scroll-demo from bun run demo:perf.")
@@ -546,6 +550,7 @@ final class PerformanceBenchmark {
             try? await Task.sleep(for: .milliseconds(300))
             _ = await settled()
             let start = offsetFromTop(scroll)
+            let firstRow = geometry.benchmarkScrollGeometry()?.firstVisibleRow ?? "?"
             let gesture = WheelGesture(window: window, over: scroll, geometry: geometry,
                                        speed: up ? Self.scrollSpeed : -Self.scrollSpeed, distance: distance) { [weak self] in
                 guard let self else { return true }
@@ -567,8 +572,9 @@ final class PerformanceBenchmark {
                 fail("the transcript moved \(Int(moved)) pt for \(Int(gesture.scrolled)) pt of wheel events")
             }
             let hitches = Double(frames.dropped) * frames.duration * 1000 / max(frames.seconds, 0.001)
+            let lastRow = geometry.benchmarkScrollGeometry()?.firstVisibleRow ?? "?"
             check("Scrolling \(up ? "up" : "down") \(Int(gesture.scrolled)) pt \(place)",
-                  "\(frames.dropped) of \(frames.count) frames dropped, \(format(frames.longest * 1000)) longest frame, "
+                  "\(firstRow) to \(lastRow), \(frames.dropped) of \(frames.count) frames dropped, \(format(frames.longest * 1000)) longest frame, "
                   + String(format: "%.1f ms/s hitch time, main thread %.0f%% busy, "
                            + "%.1f ms main-thread CPU, %.1f pt native travel, %.1f CPU ms/1,000 pt",
                            hitches, busy / max(frames.seconds, 0.001) * 100,
