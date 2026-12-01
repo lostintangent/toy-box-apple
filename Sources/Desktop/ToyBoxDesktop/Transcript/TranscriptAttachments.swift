@@ -184,9 +184,9 @@ private struct TranscriptAttachment: View {
         Group {
             if attachment.isImage {
                 imageTile(thumbnail ?? ChannelThumbnails.remembered(for: attachment, api: api))
-            } else if attachment.isVideo, let address = attachment.url, let url = api.resourceURL(address) {
-                TranscriptVideo(attachment: attachment, url: url, api: api) {
-                    TranscriptVideoSheet(attachment: attachment, url: url)
+            } else if attachment.isVideo, ChannelAttachmentCache.identity(for: attachment, api: api) != nil {
+                TranscriptVideo(attachment: attachment, url: attachment.url.flatMap(api.resourceURL), api: api) {
+                    TranscriptVideoSheet(attachment: attachment, url: $0)
                 }
             } else {
                 TranscriptFileRow(attachment: attachment, api: api)

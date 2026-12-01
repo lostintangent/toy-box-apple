@@ -77,7 +77,7 @@ struct QuickSendView: View {
                                    lineWidth: isDragging ? 2 : 1).allowsHitTesting(false)
             }
         }
-        .onDrop(of: [UTType.fileURL, .image], isTargeted: $isDragging) { providers in
+        .onDrop(of: [UTType.fileURL, .image, .movie], isTargeted: $isDragging) { providers in
             guard let session, session.confirmation == nil else { return false }
             return providers.map { session.draft.attachProvider($0) }.contains(true)
         }

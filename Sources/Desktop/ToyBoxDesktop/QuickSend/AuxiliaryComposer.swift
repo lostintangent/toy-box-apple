@@ -71,13 +71,13 @@ struct AuxiliaryComposer: View {
                 controls.padding(.top, style == .quickSend ? 12 : 4)
             }
         }
-        .fileImporter(isPresented: $showPicker, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $showPicker, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls): draft.attachFiles(urls)
-            case .failure(let error): draft.error = "Images could not be attached: \(error.localizedDescription)"
+            case .failure(let error): draft.error = "Files could not be attached: \(error.localizedDescription)"
             }
         }
-        .onDrop(of: [UTType.fileURL, .image], isTargeted: $dragging) { providers in
+        .onDrop(of: [UTType.fileURL, .image, .movie], isTargeted: $dragging) { providers in
             guard canEdit else { return false }
             return providers.map { draft.attachProvider($0) }.contains(true)
         }

@@ -98,7 +98,7 @@ public enum MobileShareContent: Sendable {
         let base = provider.suggestedName.flatMap { $0.isEmpty ? nil : ($0 as NSString).deletingPathExtension }
             ?? "Image \(index + 1)"
         let name = type.preferredFilenameExtension.map { "\(base).\($0)" } ?? base
-        let prepared = try ComposerImage(name: name, mimeType: type.preferredMIMEType ?? "application/octet-stream",
+        let prepared = try ComposerAttachment(name: name, mimeType: type.preferredMIMEType ?? "application/octet-stream",
                                          data: data)
             .preparedForSending(maximumDimension: imageDimension, maximumBytes: imageBytes)
         guard let thumbnail = ChannelImageDecoder.thumbnail(data: prepared.data, maxPixelSize: Self.thumbnailSize) else {

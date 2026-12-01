@@ -6,9 +6,12 @@
 
 - When a shell gets stuck or cluttered, you can now reset the terminal from its title menu and start over with a fresh shell, right in the same window.
 - You can now pin the channels you use most to the top of your list, and archive the ones you're finished with so your list stays focused.
+- You can now attach videos to your messages, up to 20 MB each, so you can show an agent a screen recording instead of describing what went wrong.
 
 ### Bugs/Polish
 
+- A video in a conversation now keeps its size while its preview loads, so the messages around it stay put.
+- Pasting a draft you copied now brings back its text and every attachment, not just the first.
 - The Screen and Terminal buttons at the bottom of the sidebar look right again, and each one lights up cleanly when you point at it.
 - The terminal's text now matches the size of code in your conversations, and grows and shrinks with View > Text Size like the rest of the app.
 - Saving a channel's changes or deleting a channel now takes effect the moment you confirm, instead of waiting on your server.
@@ -22,9 +25,11 @@
 
 - When a shell gets stuck or cluttered, you can now reset the terminal from its title menu and start over with a fresh shell, without leaving the terminal.
 - You can now pin the channels you use most to the top of your list, and archive the ones you're finished with so your list stays focused.
+- You can now attach videos to your messages, up to 20 MB each, so you can show an agent a screen recording instead of describing what went wrong.
 
 ### Bugs/Polish
 
+- A video in a conversation now keeps its size while its preview loads, so the messages around it stay put.
 - Saving a channel's changes or deleting a channel now takes effect the moment you confirm, instead of waiting on your server.
 - Showing or hiding the keyboard in the terminal no longer reshuffles the screen. Your prompt rises just above the keys and settles back as they hide, so Vim and other programs stay exactly as they were.
 - Scrolling the terminal now moves its text smoothly under your finger, instead of a line at a time.

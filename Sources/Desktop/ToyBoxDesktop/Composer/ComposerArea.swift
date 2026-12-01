@@ -26,7 +26,7 @@ struct ComposerConnectingIndicator: View {
     }
 }
 
-/// Opens the image picker. Like Dictate, the whole 28pt circle lights, takes clicks and is its
+/// Opens the image and video picker. Like Dictate, the whole 28pt circle lights, takes clicks and is its
 /// accessibility frame.
 struct AttachImagesButton: View {
     let action: () -> Void
@@ -38,8 +38,8 @@ struct AttachImagesButton: View {
                 .contentShape([.interaction, .accessibility], Circle())
         }
         .buttonStyle(HoverFillButtonStyle(shape: Circle()))
-        .help("Attach images")
-        .accessibilityLabel("Attach images")
+        .help("Attach images and videos")
+        .accessibilityLabel("Attach images and videos")
     }
 }
 
@@ -64,27 +64,29 @@ struct ComposerImageStrip: View {
 
 private struct ComposerImageTile: View {
     let draft: ComposerDraft
-    let image: ComposerImage
-    @ViewState private var loaded: (image: ComposerImage, bitmap: CGImage?)?
+    let image: ComposerAttachment
+    @ViewState private var loaded: (image: ComposerAttachment, bitmap: CGImage?)?
 
     var body: some View {
         let retained = loaded?.image == image ? loaded?.bitmap : nil
         let thumbnail = draft.thumbnail(for: image, retaining: retained)
         let unavailable = loaded?.image == image && thumbnail == nil
+        let broken = unavailable && draft.isUnreadable(image)
         VStack(spacing: 4) {
             ZStack(alignment: .topTrailing) {
                 Group {
                     if let thumbnail {
                         Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
-                    } else if !unavailable {
+                    } else if !broken {
                         RoundedRectangle(cornerRadius: 7).fill(.quaternary)
-                            .accessibilityLabel("Loading \(image.name)")
+                            .accessibilityLabel(unavailable ? image.name : "Loading \(image.name)")
                     } else {
                         Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
                 }
                 .frame(width: 56, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay { if image.isVideo && !broken { ComposerVideoBadge() } }
                 Button { draft.removeImage(id: image.id) } label: {
                     Image(systemName: "xmark.circle.fill")
                         .symbolRenderingMode(.palette)
@@ -98,7 +100,7 @@ private struct ComposerImageTile: View {
             }
             Text(image.name).font(.system(size: 10)).lineLimit(1).frame(width: 68)
         }
-        .help(unavailable ? "\(image.name) must be reattached" : image.name)
+        .help(broken ? "\(image.name) must be reattached" : image.name)
         .task(id: image) {
             let decoded = await draft.loadThumbnail(for: image)
             guard !Task.isCancelled else { return }
@@ -159,10 +161,10 @@ private struct ChannelComposer: View {
         input
             .padding(.bottom, 16)
             .modifier(ConversationRail())
-            .fileImporter(isPresented: $showPicker, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $showPicker, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls): draft.attachFiles(urls)
-            case .failure(let error): draft.error = "Images could not be attached: \(error.localizedDescription)"
+            case .failure(let error): draft.error = "Files could not be attached: \(error.localizedDescription)"
             }
         }
         .onChange(of: interaction.pendingComposerFocusRequest, initial: true) { _, token in
@@ -392,7 +394,7 @@ private struct ChannelComposer: View {
                     .allowsHitTesting(false)
             }
         }
-        .onDrop(of: [UTType.fileURL, .image], isTargeted: $isDragging) { providers in
+        .onDrop(of: [UTType.fileURL, .image, .movie], isTargeted: $isDragging) { providers in
             providers.map { draft.attachProvider($0) }.contains(true)
         }
     }

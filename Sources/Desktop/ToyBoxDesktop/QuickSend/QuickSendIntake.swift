@@ -59,7 +59,7 @@ final class QuickSendIntake: NSObject {
     static func read(_ pasteboard: NSPasteboard) throws -> QuickSendPrefill {
         var text: [String] = []
         var files: [URL] = []
-        var images: [ComposerImage] = []
+        var images: [ComposerAttachment] = []
         for item in pasteboard.pasteboardItems ?? [] {
             if let value = item.string(forType: .fileURL) {
                 guard let url = URL(string: value), url.isFileURL else { throw IntakeError.unreadableFile }
@@ -76,7 +76,7 @@ final class QuickSendIntake: NSObject {
         return .init(text: text.joined(separator: "\n\n"), fileURLs: files, images: images)
     }
 
-    private static func image(from item: NSPasteboardItem) throws -> ComposerImage? {
+    private static func image(from item: NSPasteboardItem) throws -> ComposerAttachment? {
         guard let imageIndex = item.types.firstIndex(where: {
             UTType($0.rawValue)?.conforms(to: .image) == true
         }) else { return nil }

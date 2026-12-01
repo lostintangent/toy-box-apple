@@ -1,4 +1,5 @@
 import ToyBoxKit
+import AVFoundation
 import CryptoKit
 import Foundation
 import Synchronization
@@ -50,16 +51,17 @@ public actor ChannelAttachmentCache {
     }
 
     /// Files what a sent message's rows already loaded under the links the server gave it, so its
-    /// rows draw at once instead of downloading again. The server keeps attachments in the order
-    /// they were sent, and filing them twice changes nothing.
+    /// rows draw at once instead of downloading again. The remembered thumbnail carries over even
+    /// before the sent file is written. The server keeps attachments in the order they were sent,
+    /// and filing them twice changes nothing.
     static func handOff(_ sent: [ChannelAttachment], to echoed: [ChannelAttachment], api: ChannelAPI) {
         for (sent, echoed) in zip(sent, echoed) {
-            guard let file = cachedFile(for: sent, api: api),
-                  let destination = destination(for: echoed, api: api) else { continue }
-            try? FileManager.default.linkItem(at: file, to: destination)
             if let image = ChannelThumbnails.remembered(for: sent, api: api) {
                 ChannelThumbnails.remember(image, for: echoed, api: api)
             }
+            guard let file = cachedFile(for: sent, api: api),
+                  let destination = destination(for: echoed, api: api) else { continue }
+            try? FileManager.default.linkItem(at: file, to: destination)
         }
     }
 
@@ -268,6 +270,14 @@ public enum ChannelThumbnails {
               original.width.isFinite, original.height.isFinite else { return CGSize(width: 44, height: 44) }
         let scale = min(1, 240 / original.width, 160 / original.height)
         return CGSize(width: original.width * scale, height: original.height * scale)
+    }
+
+    /// A video's first frame, upright and as large as the transcript's poster.
+    public static func firstFrame(of video: URL) async -> CGImage? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: video))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 480, height: 320)
+        return try? await generator.image(at: .zero).image
     }
 
     /// Any remembered thumbnail, to draw at once while a sharper one may still be decoding.

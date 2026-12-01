@@ -10,6 +10,9 @@ import { catalogEntry } from './catalog-stream.ts';
 type Snapshot = Record<string, any>;
 type Resource = { type: string; content: string | Buffer };
 
+/** The server serves an upload by its extension, its type's subtype except for these. */
+const uploadExtensions: Record<string, string> = { 'video/quicktime': 'mov', 'video/x-m4v': 'm4v' };
+
 const fixturePath = path.join(import.meta.dir, '..', '..', '..', 'Tests', 'Shared', 'ToyBoxKitTests', 'Fixtures', 'channel-snapshot.json');
 
 const defaultReplies = ['Near the entrance, so visitors can find it', 'Beside the team desks, for quick access',
@@ -188,8 +191,20 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
     }
     if (request.method === 'GET' && resources.has(pathname)) {
       const resource = resources.get(pathname)!;
-      response.writeHead(200, { 'Content-Type': resource.type });
-      response.end(resource.content);
+      const content = typeof resource.content === 'string' ? Buffer.from(resource.content) : resource.content;
+      // Like the server, a byte range is served on its own, so a player can stream a video, and one
+      // past the end gets the whole file.
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
+      const start = range ? Number(range[1]) : 0;
+      const end = Math.min(range?.[2] ? Number(range[2]) : content.length - 1, content.length - 1);
+      if (range && start <= end) {
+        response.writeHead(206, { 'Content-Type': resource.type, 'Accept-Ranges': 'bytes',
+          'Content-Range': `bytes ${start}-${end}/${content.length}` });
+        response.end(content.subarray(start, end + 1));
+        return;
+      }
+      response.writeHead(200, { 'Content-Type': resource.type, 'Accept-Ranges': 'bytes' });
+      response.end(content);
       return;
     }
     if (request.method === 'GET' && pathname === channelPath) {
@@ -256,7 +271,7 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       try {
         for await (const chunk of request) {
           length += chunk.length;
-          // Ten images at the composer's 1.5 MB each, as base64.
+          // A 20 MB video, or ten images at the composer's 1.5 MB each, as base64.
           if (length > 32 << 20) { json(response, 413, { error: 'Message is too large.' }); return; }
           chunks.push(chunk);
         }
@@ -287,7 +302,7 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
             || typeof body.id !== 'string' || !body.id.trim() || body.id.length > 255
             || typeof body.content !== 'string' || body.content.length > 12000
             || !Array.isArray(uploads) || !uploads.every((upload: Snapshot) => typeof upload?.base64 === 'string'
-              && typeof upload.mimeType === 'string' && /^image\/[a-z0-9.+-]+$/.test(upload.mimeType))
+              && typeof upload.mimeType === 'string' && /^(image|video)\/[a-z0-9.+-]+$/.test(upload.mimeType))
             || (!body.content.trim() && !uploads.length)) {
           json(response, 400, { error: 'Expected a user message with id and content.' }); return;
         }
@@ -298,9 +313,10 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
         // Like the server, each upload becomes a file named by its type, echoed in the order sent.
         const taken = new Set<string>();
         const attachments = uploads.map(({ mimeType, base64 }: Snapshot) => {
-          const extension = mimeType.slice('image/'.length).split('+')[0];
-          let name = `image.${extension}`;
-          for (let suffix = 2; taken.has(name); suffix++) name = `image-${suffix}.${extension}`;
+          const [kind, subtype] = mimeType.split(/[/+]/);
+          const extension = uploadExtensions[mimeType] ?? subtype;
+          let name = `${kind}.${extension}`;
+          for (let suffix = 2; taken.has(name); suffix++) name = `${kind}-${suffix}.${extension}`;
           taken.add(name);
           const url = `/api/serve/attachments/${encodeURIComponent(body.id)}/${name}`;
           resources.set(url, { type: mimeType, content: Buffer.from(base64, 'base64') });

@@ -55,9 +55,9 @@ struct ComposerSurface: View {
             compact: sizeClass == .compact, keyboardVisible: keyboardIsVisible))
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { session.mentionBarHeight = $0 }
-        .photosPicker(isPresented: $showPhotos, selection: $photoItems, matching: .images,
+        .photosPicker(isPresented: $showPhotos, selection: $photoItems, matching: .any(of: [.images, .videos]),
                       preferredItemEncoding: .current)
-        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image],
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image, .movie],
                       allowsMultipleSelection: reattachingImageID == nil) { [draft] result in
             switch result {
             case .success(let urls):
@@ -165,7 +165,7 @@ struct ComposerSurface: View {
             }
         }
 
-        .onDrop(of: [UTType.fileURL, .image], isTargeted: $dragging) { providers in
+        .onDrop(of: [UTType.fileURL, .image, .movie], isTargeted: $dragging) { providers in
             providers.map { draft.attachProvider($0) }.contains(true)
         }
     }
@@ -237,7 +237,7 @@ struct ComposerSurface: View {
         } label: {
             ComposerAttachmentLabel()
         }
-        .accessibilityLabel("Attach images")
+        .accessibilityLabel("Attach images and videos")
         .accessibilityShowsLargeContentViewer()
     }
 

@@ -1,3 +1,4 @@
+import ToyBoxClient
 import ToyBoxKit
 import Foundation
 import SwiftUI
@@ -91,5 +92,30 @@ struct TranscriptMessageTests {
         #expect(chip(at: 36.9) == 0 && chip(at: 37) == 2)
         #expect(chip(at: 0) == 0 && chip(at: bounds.maxY - 0.1) == 2)
         #expect(chip(at: 0, x: 186) == 1)
+    }
+
+    @MainActor
+    @Test func aVideoTileKeepsItsHeightWhenItsPosterLands() throws {
+        let api = try ChannelAPI(serverURL: "https://fixture.example")
+        func heights(_ attachment: ChannelAttachment) -> [CGFloat] {
+            [200, 400].map { width in
+                let tile = TranscriptVideo(attachment: attachment, url: nil, api: api) { _ in EmptyView() }
+                return NSHostingView(rootView: tile.frame(width: width).fixedSize(horizontal: false, vertical: true))
+                    .fittingSize.height
+            }
+        }
+        func poster(width: Int, height: Int) throws -> CGImage {
+            let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            return try #require(context.makeImage())
+        }
+        for (name, size) in [("square.mov", (319, 320)), ("wide.mp4", (1920, 1080)), ("cinema.mp4", (2400, 1000))] {
+            let video = ChannelAttachment(name: name, mimeType: name.hasSuffix("mov") ? "video/quicktime" : "video/mp4",
+                                          base64: "\(name)-\(UUID())")
+            let loading = heights(video)
+            ChannelThumbnails.remember(try poster(width: size.0, height: size.1), for: video, api: api)
+            #expect(heights(video) == loading, "\(name)")
+        }
     }
 }

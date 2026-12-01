@@ -160,7 +160,7 @@ struct ComposerTests {
     }
 
     @Test func pasteboardImagesAndFilesUseTheSameImportCallbacks() throws {
-        var images: [ComposerImage] = []
+        var images: [ComposerAttachment] = []
         var files: [URL] = []
         var errors: [String] = []
         let parent = NativeComposerInput(
@@ -192,6 +192,15 @@ struct ComposerTests {
         #expect(coordinator.acceptPasteboard(pasteboard))
         #expect(files == [file])
         #expect(images.count == 1)
+        // Finder's copy names the file as text in the same item, which isn't pasted beside it.
+        let finderItem = NSPasteboardItem()
+        finderItem.setString(file.absoluteString, forType: .fileURL)
+        finderItem.setString(file.lastPathComponent, forType: .string)
+        pasteboard.clearContents()
+        #expect(pasteboard.writeObjects([finderItem]))
+        input.paste(nil)
+        #expect(files == [file, file])
+        #expect(input.string.isEmpty)
         pasteboard.clearContents()
         #expect(pasteboard.setString("Ordinary text", forType: .string))
         #expect(!coordinator.canAcceptPasteboard(pasteboard))
@@ -222,6 +231,26 @@ struct ComposerTests {
         #expect(coordinator.canAcceptPasteboard(pasteboard))
         #expect(coordinator.acceptPasteboard(pasteboard))
         #expect(images.count == 4)
+        // Copy Draft writes a video as its own bytes, which paste back as they are.
+        let clip = ComposerAttachment(name: "clip.mov", mimeType: "video/quicktime",
+                                 data: Data((0..<4096).map { UInt8($0 % 251) }))
+        let copied = ComposerDraft()
+        copied.append(clip)
+        copied.copy(to: pasteboard)
+        #expect(input.validateMenuItem(paste))
+        input.paste(nil)
+        #expect(images.count == 5)
+        #expect(images.last?.data == clip.data)
+        #expect(images.last?.mimeType == "video/quicktime")
+        // Copy Draft writes its caption as an item of its own, so the caption and the clip both paste.
+        copied.text = "A caption before the clip"
+        copied.copy(to: pasteboard)
+        #expect(coordinator.canAcceptPasteboard(pasteboard))
+        #expect(input.validateMenuItem(paste))
+        input.paste(nil)
+        #expect(images.count == 6)
+        #expect(images.last?.data == clip.data)
+        #expect(input.string == "A caption before the clip")
         input.isEditable = false
         #expect(!input.validateMenuItem(paste))
         input.paste(nil)
@@ -230,7 +259,7 @@ struct ComposerTests {
         #expect(coordinator.acceptPasteboard(pasteboard))
         #expect(errors.count == 1)
         #expect(errors.first?.contains("could not be read") == true)
-        #expect(images.count == 4)
+        #expect(images.count == 6)
     }
 
     @Test func copyDraftKeepsTheTextAndEachImageInItsOriginalBytes() async throws {
@@ -951,7 +980,7 @@ struct ComposerTests {
         return url
     }
 
-    private func sampleImage() throws -> ComposerImage {
+    private func sampleImage() throws -> ComposerAttachment {
         let bitmap = try #require(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false,

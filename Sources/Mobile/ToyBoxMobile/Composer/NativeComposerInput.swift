@@ -507,12 +507,12 @@ final class ComposerTextView: UITextView {
             #selector(acceptCompletion), #selector(dismissCompletion)].contains(action) {
             return isEditable && markedTextRange == nil
         }
-        if action == #selector(paste(_:)), !imageProviders.isEmpty { return isEditable }
+        if action == #selector(paste(_:)), !attachmentProviders.isEmpty { return isEditable }
         return super.canPerformAction(action, withSender: sender)
     }
 
     override func paste(_ sender: Any?) {
-        let providers = imageProviders
+        let providers = attachmentProviders
         guard isEditable, !providers.isEmpty, let onPasteImages else {
             super.paste(sender)
             return
@@ -531,8 +531,11 @@ final class ComposerTextView: UITextView {
         return CGSize(width: width, height: min(available, max(minimum, natural.height)))
     }
 
-    private var imageProviders: [NSItemProvider] {
-        UIPasteboard.general.itemProviders.filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+    private var attachmentProviders: [NSItemProvider] {
+        UIPasteboard.general.itemProviders.filter {
+            $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
+                || $0.hasItemConformingToTypeIdentifier(UTType.movie.identifier)
+        }
     }
 
     private func command(_ input: String, modifiers: UIKeyModifierFlags = [],

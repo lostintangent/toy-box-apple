@@ -38,7 +38,7 @@ struct NativeComposerInput: NSViewRepresentable {
     var agents: [ChannelAgent]
     var onSend: () -> Void
     var onFiles: ([URL]) -> Void
-    var onImage: (ComposerImage) -> Void
+    var onImage: (ComposerAttachment) -> Void
     var onError: (String) -> Void
     var agentManagement: AgentManagement = .hidden
     var dictation: Dictation? = nil
@@ -471,17 +471,35 @@ struct NativeComposerInput: NSViewRepresentable {
         }
 
         func canAcceptPasteboard(_ pasteboard: NSPasteboard) -> Bool {
-            pasteboard.types?.contains(.fileURL) == true || !imageTypes(in: pasteboard).isEmpty
+            pasteboard.types?.contains(.fileURL) == true || !attachmentItems(in: pasteboard).isEmpty
         }
 
-        private func imageTypes(in pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
-            let types = pasteboard.types ?? []
-            guard let imageIndex = types.firstIndex(where: { UTType($0.rawValue)?.conforms(to: .image) == true })
-            else { return [] }
-            if let textIndex = types.firstIndex(where: {
-                [.string, .rtf, .rtfd, .html].contains($0) || UTType($0.rawValue)?.conforms(to: .text) == true
-            }), textIndex < imageIndex { return [] }
-            return types.filter { UTType($0.rawValue)?.conforms(to: .image) == true }
+        /// The pasteboard items that are an image or a video. An item that offers text first is
+        /// text, as copied spreadsheet cells are with a picture of themselves, but it doesn't hide
+        /// the items beside it, so Copy Draft's caption and clip both paste.
+        private func attachmentItems(in pasteboard: NSPasteboard) -> [NSPasteboardItem] {
+            (pasteboard.pasteboardItems ?? []).filter { item in
+                guard let first = item.types.firstIndex(where: Self.isAttachment) else { return false }
+                return !item.types[..<first].contains(where: Self.isText)
+            }
+        }
+
+        /// Whether the pasteboard has text in an item of its own, as Copy Draft writes its caption,
+        /// and not a file's name, which Finder writes beside the file.
+        func hasTextItem(_ pasteboard: NSPasteboard) -> Bool {
+            (pasteboard.pasteboardItems ?? []).contains { item in
+                !item.types.contains(.fileURL) && !item.types.contains(where: Self.isAttachment)
+                    && item.types.contains(where: Self.isText)
+            }
+        }
+
+        private static func isAttachment(_ type: NSPasteboard.PasteboardType) -> Bool {
+            guard let uniform = UTType(type.rawValue) else { return false }
+            return uniform.conforms(to: .image) || ComposerAttachment.videoMIMEType(for: uniform) != nil
+        }
+
+        private static func isText(_ type: NSPasteboard.PasteboardType) -> Bool {
+            [.string, .rtf, .rtfd, .html].contains(type) || UTType(type.rawValue)?.conforms(to: .text) == true
         }
 
         func acceptPasteboard(_ pasteboard: NSPasteboard) -> Bool {
@@ -492,29 +510,44 @@ struct NativeComposerInput: NSViewRepresentable {
                 parent.onFiles(urls)
                 return true
             }
-            let imageTypes = imageTypes(in: pasteboard)
+            let items = attachmentItems(in: pasteboard)
+            items.forEach(attach)
+            return !items.isEmpty
+        }
+
+        private func attach(_ item: NSPasteboardItem) {
+            let attachmentTypes = item.types.filter(Self.isAttachment)
+            // A video goes as it is, like one attached from its file, when the item offers it
+            // before any picture.
+            if let type = attachmentTypes.first, let uniform = UTType(type.rawValue),
+               let mime = ComposerAttachment.videoMIMEType(for: uniform) {
+                guard let data = item.data(forType: type) else {
+                    parent.onError("The clipboard video could not be read. Copy it again or attach the original file.")
+                    return
+                }
+                parent.onImage(.init(name: "Pasted video.\(uniform.preferredFilenameExtension ?? "mov")",
+                                     mimeType: mime, data: data))
+                return
+            }
+            let imageTypes = attachmentTypes.filter { UTType($0.rawValue)?.conforms(to: .image) == true }
             let supported: [UTType] = [.png, .jpeg, .gif, .webP]
             for uniform in supported {
                 guard let type = imageTypes.first(where: { UTType($0.rawValue)?.conforms(to: uniform) == true }),
-                      let data = pasteboard.data(forType: type), NSBitmapImageRep(data: data) != nil,
+                      let data = item.data(forType: type), NSBitmapImageRep(data: data) != nil,
                       let mime = uniform.preferredMIMEType else { continue }
                 parent.onImage(.init(name: "Pasted image.\(uniform.preferredFilenameExtension ?? "png")",
                                      mimeType: mime, data: data))
-                return true
+                return
             }
             // AppKit commonly offers only TIFF. Convert it instead of sending an unsupported MIME type.
             for type in imageTypes {
-                guard let data = pasteboard.data(forType: type),
+                guard let data = item.data(forType: type),
                       let bitmap = NSBitmapImageRep(data: data),
                       let png = bitmap.representation(using: .png, properties: [:]) else { continue }
                 parent.onImage(.init(name: "Pasted image.png", mimeType: "image/png", data: png))
-                return true
+                return
             }
-            if !imageTypes.isEmpty {
-                parent.onError("The clipboard image could not be read. Copy it again or attach the original file.")
-                return true
-            }
-            return false
+            parent.onError("The clipboard image could not be read. Copy it again or attach the original file.")
         }
     }
 }
@@ -715,8 +748,10 @@ extension NativeComposerInput.Coordinator: DictationTextTarget {
     override func paste(_ sender: Any?) {
         guard isEditable else { return }
         coordinator?.parent.dictation?.commitNow()
-        if coordinator?.acceptPasteboard(attachmentPasteboard) == true { return }
-        super.pasteAsPlainText(sender)
+        guard coordinator?.acceptPasteboard(attachmentPasteboard) == true else { return super.pasteAsPlainText(sender) }
+        if coordinator?.hasTextItem(attachmentPasteboard) == true {
+            readSelection(from: attachmentPasteboard, type: .string)
+        }
     }
 
     override func resignFirstResponder() -> Bool {
@@ -738,7 +773,7 @@ extension NativeComposerInput.Coordinator: DictationTextTarget {
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         coordinator?.parent.dragging = false
         let accepted = coordinator?.acceptPasteboard(sender.draggingPasteboard) == true
-        if !accepted { coordinator?.parent.onError("Drop an image file to attach it to this message.") }
+        if !accepted { coordinator?.parent.onError("Drop an image or video to attach it to this message.") }
         return accepted
     }
 }
