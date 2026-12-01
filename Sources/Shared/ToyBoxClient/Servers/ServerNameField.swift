@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// A saved server's Name in Settings on both apps: what's typed until the server takes it, and why
-/// the last rename didn't. See Naming a server in docs/spec.md.
+/// the last rename didn't. It renames the server itself, for every device and every lead.
 @MainActor @Observable
 public final class ServerNameField {
     public struct Failure: Equatable, Sendable {

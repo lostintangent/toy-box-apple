@@ -5,6 +5,7 @@ import UIKit
 #endif
 
 public enum ChannelInk {
+    /// Opaque on the phone, where the translucent secondary fades below 4.5:1 over glass.
     public static let secondary: Color = {
         #if canImport(UIKit)
         Color(uiColor: UIColor { traits in
@@ -24,6 +25,7 @@ public enum ChannelInk {
     }
 }
 
+/// Opaque grays for Overview's headers and task details, so they keep 4.5:1 on either app's surface.
 package enum ChannelOverviewInk {
     package static func secondary(in scheme: ColorScheme) -> Color {
         scheme == .dark

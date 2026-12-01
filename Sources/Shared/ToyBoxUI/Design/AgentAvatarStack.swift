@@ -18,7 +18,8 @@ public struct AgentAvatarStack: View {
         self.showsOverflow = showsOverflow
     }
 
-    /// Smaller fitting candidates only replace faces when their count represents at least two.
+    /// Smaller fitting candidates only replace faces when their count represents at least two,
+    /// since "+1" is wider than the face it replaces.
     public nonisolated static func faceLimits(for count: Int) -> [Int] {
         guard count > 0 else { return [] }
         let full = min(count, 3)

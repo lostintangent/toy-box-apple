@@ -32,6 +32,7 @@ public struct ChannelActivityAttributes: Codable, Hashable, Sendable {
         case completed, channelDeleted, tasksRemoved
     }
 
+    /// Must match the server's push payload, with `updatedAt` in seconds since 1970.
     public struct ContentState: Codable, Hashable, Sendable {
         public static let freshnessInterval: TimeInterval = 15 * 60
         public var workingAgents: [WorkingAgent]

@@ -65,6 +65,7 @@ export async function embedExtensions(bin: string, app: string, sdkVersion: stri
         const binary = join(bundle, "Contents/MacOS", extension.executable);
         await copyFile(join(bin, extension.executable), binary);
         await copyFile(join(root, "Resources/Desktop", extension.info), join(bundle, "Contents/Info.plist"));
+        // Stamps the SDK version, or macOS draws the extension without Liquid Glass.
         await command(["xcrun", "vtool", "-set-build-version", "macos", minimumOS, sdkVersion,
             "-replace", "-output", binary, binary]);
     }

@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The shared agent avatar, matching the pane's `AgentAvatar`: the agent's 24-unit vector mark
 /// stroked at 64% on its color, an initial when it has no profile, or a removed-agent symbol.
-/// Profile colors fill with their soft top-light gradient so avatars read as slightly raised.
+/// Profile colors fill with their soft top-light gradient so avatars read as slightly raised. It has
+/// no shadow, which smears stacks, and the stroke never thickens at small sizes, or dense marks fill in.
 public struct AgentAvatarView: View {
     public let agent: ChannelAgent
     public var size: CGFloat

@@ -27,6 +27,7 @@ public final class MobileNotificationHandler {
         self.replyCategories = replyCategories
     }
 
+    /// Makes no network request, since the push already carries display-ready text, so it shows at once.
     public func process(_ original: UNNotificationContent) async -> UNNotificationContent {
         guard let content = original.mutableCopy() as? UNMutableNotificationContent else {
             logger.error("Could not copy notification content to check its routing.")

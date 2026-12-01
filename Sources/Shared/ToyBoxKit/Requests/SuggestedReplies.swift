@@ -1,7 +1,9 @@
 import Foundation
 
 /// A request's suggested answers as notification actions. Every surface derives the category, the
-/// action titles and the sent label from the same validated labels.
+/// action titles and the sent label from the same validated labels. Only the transcript's request,
+/// the Mac's menu bar inbox and banner, and the phone's Needs You card and Lock Screen offer them, and
+/// the widget never sends in the background.
 public struct SuggestedReplies: Equatable, Sendable {
     /// The trimmed labels a request offers, or none when the list isn't 2 to 4 usable labels.
     public let labels: [String]

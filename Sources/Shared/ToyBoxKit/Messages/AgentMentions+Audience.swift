@@ -1,6 +1,7 @@
 import Foundation
 
 extension AgentMentions {
+    /// Who a message reaches, mirroring the web's `resolveChannelAudience`.
     public func audience(sender: ChannelMessageSender, lead: ChannelAgent, members: [ChannelAgent],
                          acknowledgedRequest: Bool = false) -> [ChannelAgent] {
         let agents = [lead] + members

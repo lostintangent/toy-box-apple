@@ -29,6 +29,7 @@ export async function buildApp(configuration = process.env.CONFIGURATION || "deb
     await embedAppIcon(join(root, "Resources/Desktop"), app);
     await plist(info, ["Add :CFBundleIconFile string AppIcon", "Add :CFBundleIconName string AppIcon"]);
     const minimumOS = await plist(info, ["Print :LSMinimumSystemVersion"]);
+    // Stamps the SDK version, or macOS draws the app without Liquid Glass.
     await command(["xcrun", "vtool", "-set-build-version", "macos", minimumOS, sdkVersion,
         "-replace", "-output", binary, binary]);
     await embedSparkle(join(bin, "Sparkle.framework"), app, join(scratch, "checkouts/Sparkle/LICENSE"));

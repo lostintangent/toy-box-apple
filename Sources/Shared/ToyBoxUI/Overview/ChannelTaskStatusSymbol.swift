@@ -18,6 +18,7 @@ package struct ChannelTaskStatusSymbol: View {
     private var icon: some View {
         switch status {
         case "done":
+            // The check is knocked out of the green, never a white glyph on system green.
             Image(systemName: "checkmark.circle.fill")
                 .symbolRenderingMode(.monochrome)
                 .fontWeight(.semibold)

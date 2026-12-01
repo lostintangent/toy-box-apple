@@ -2,7 +2,8 @@ import ToyBoxKit
 import Foundation
 import Observation
 
-/// See Connections in docs/spec.md.
+/// A channel's connection, kept apart from its activity. Views change only on `isUnavailable`, so a
+/// quick reconnect shows nothing, and actions wait for `isConnected`.
 public enum ChannelConnectionPhase: Equatable, Sendable {
     /// Not connected yet and not failed: a first connect, a snapshot still arriving, a quiet retry
     /// within the grace, or a channel nobody holds.
@@ -27,6 +28,7 @@ public enum ChannelConnectionPhase: Equatable, Sendable {
     }
 }
 
+/// One per channel, from its catalog store, shared by every window that shows the channel.
 @MainActor @Observable
 public final class ChannelStore {
     public let id: String

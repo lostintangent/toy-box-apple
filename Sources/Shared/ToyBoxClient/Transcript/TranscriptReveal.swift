@@ -5,7 +5,7 @@ import ToyBoxKit
 /// Reveal, from a bookmark, a notification, Input Needed, Find or a summary line, as the web does. It
 /// loads older pages until it has the message, shows it in the current Message View or switches to
 /// All, scrolls once to put the message's top `margin` below the visible top, or as near as the end
-/// allows, and highlights it briefly. It never checks where it landed or reports a miss, so only a
+/// allows, and highlights it briefly. The server never deletes messages, so it can't miss. Only a
 /// failed history page fails it, and that page keeps its own notice. Each transcript owns one and
 /// passes in how it scrolls.
 @MainActor @Observable

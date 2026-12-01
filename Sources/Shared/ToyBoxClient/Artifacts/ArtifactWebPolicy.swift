@@ -17,6 +17,7 @@ public enum ArtifactWebError: LocalizedError, Equatable, Sendable {
     }
 }
 
+/// Mirrors the web's embedded HTML sandbox, deliberately without allow-same-origin.
 public enum ArtifactWebPolicy {
     public enum NavigationKind: Sendable { case link, form, other }
     public enum Decision: Equatable, Sendable {
