@@ -5,7 +5,7 @@ import os
 
 /// Every message the user sends, from any entry point, until the server confirms it. One per app,
 /// made at launch. Each server's catalog store delivers that server's messages, with no channel
-/// window or stream needed. See Sending in docs/spec.md.
+/// window or stream needed, so every entry point just sends and none waits, retries or reports.
 @MainActor @Observable
 public final class ChannelOutbox {
     public struct Message: Codable, Equatable, Identifiable, Sendable {

@@ -2,8 +2,8 @@ import ToyBoxKit
 import Foundation
 import Observation
 
-/// See Connections in docs/spec.md. A quick reconnect never changes the catalog's phase, so it's
-/// `.connecting` only before its first outcome.
+/// The channel list's connection, which the sidebar footer shows. A quick reconnect never changes
+/// it, so it's `.connecting` only before its first outcome.
 public enum ChannelCatalogPhase: Equatable, Sendable {
     case connecting
     /// The last catalog arrived, and the stream has failed for less than the grace since.

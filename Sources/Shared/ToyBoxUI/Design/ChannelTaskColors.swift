@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Adaptive greens and reds that keep 4.5:1 on light inspectors and popovers, where system green fails.
 public enum ChannelTaskColors {
     public static func changes(in scheme: ColorScheme) -> (added: Color, removed: Color) {
         if scheme == .dark {

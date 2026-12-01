@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// The Dictate button's state and one dictation session at a time for one composer.
+/// The Dictate button's state and one dictation session at a time for one composer. It's our own
+/// transcriber, because no public API starts system Dictation, which still works in the composer.
 @MainActor @Observable
 package final class Dictation {
     package enum Availability: Equatable {

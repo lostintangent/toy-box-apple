@@ -40,7 +40,8 @@ public struct ChannelForm: Sendable {
         return edit.name == nil && edit.purpose == nil && edit.model == nil ? nil : edit
     }
 
-    /// Creates the channel.
+    /// Creates the channel with no working directory, since the app may run on another machine than
+    /// its server, so the lead sets the folder.
     public func create(on api: ChannelAPI) async throws -> Channel {
         guard let model else { throw ChannelAPIError.invalidMessage("Choose a lead model.") }
         return try await api.createChannel(.init(

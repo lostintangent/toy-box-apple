@@ -1,7 +1,8 @@
 import Foundation
 
 /// A routine's cron schedule in words. The server checks a routine's cron when it's saved, so this
-/// matches only the forms the spec names, and keeps any other expression as written.
+/// matches only every hour, and every day, weekdays or particular weekdays at one time, never cron
+/// in general, and keeps any other expression as written.
 public struct RoutineSchedule: Sendable {
     private enum Plain: Sendable {
         case everyHour

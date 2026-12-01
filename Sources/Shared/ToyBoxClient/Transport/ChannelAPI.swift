@@ -203,6 +203,7 @@ public struct ChannelAPI: Sendable {
         return components.url
     }
 
+    /// A server-relative address resolves under the server's base path, never the host root.
     public func resourceURL(_ address: String) -> URL? {
         if let url = URL(string: address), url.scheme != nil {
             return ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? url : nil

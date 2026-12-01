@@ -110,7 +110,7 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
 
 extension Channel {
     /// Where a channel is filed within its server. It changes nothing else, so an archived channel
-    /// keeps running, notifying and showing its request.
+    /// keeps running, notifying and showing its request, but every summary of the list leaves it out.
     public enum Group: String, Codable, Sendable {
         case pinned, archived
     }

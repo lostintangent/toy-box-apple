@@ -43,7 +43,8 @@ extension ChannelTask {
         status == "in_progress" || (children ?? []).contains { $0.holdsWorkInProgress }
     }
 
-    /// Parents start collapsed unless work is in progress under them.
+    /// Parents start collapsed unless work is in progress under them, so the list leads with what's
+    /// moving. The web pane collapses only done parents.
     public var isExpandedByDefault: Bool { holdsWorkInProgress }
 
     /// Which parents show their children, for one visit to a channel. A parent follows its default until

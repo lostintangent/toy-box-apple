@@ -1,5 +1,7 @@
 import Foundation
 
+/// Carries only the channel, since devices reach a server by different addresses. The activity type
+/// and key never change, because the apps ship separately.
 public struct ChannelHandoff: Equatable, Sendable {
     public static let activityType = "dev.toybox.desktop.channel"
     public static let channelIDKey = "channelID"
