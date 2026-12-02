@@ -1,11 +1,20 @@
 # Changelog
 
+## iPhone 0.1.61
+
+### Bugs/Polish
+
+- The terminal's cursor now blinks while you're typing into it and turns hollow when the keyboard is down, so you can tell at a glance whether your keystrokes will land.
+- Boxes, bars and bands drawn by programs like Copilot CLI now join cleanly in the terminal, with no gaps between their lines.
+
 ## Mac 0.1.61
 
 ### Bugs/Polish
 
 - Pointing at a pinned channel now shows just its microphone button, with no stray gap beside it.
 - The Screen and Terminal buttons at the bottom of the sidebar now each light up on their own as you point at them, so you always know which one you're about to open.
+- The terminal's cursor now blinks while the terminal is taking your typing and turns hollow when it isn't, so you can tell at a glance where your keystrokes will go.
+- Boxes, bars and bands drawn by programs like Copilot CLI now join cleanly in the terminal, with no gaps between their lines.
 
 ## iPhone 0.1.60
 
