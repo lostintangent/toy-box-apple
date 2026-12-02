@@ -1,5 +1,18 @@
 # Changelog
 
+## iPhone 0.1.62
+
+### Bugs/Polish
+
+- The terminal now fits its new size the moment the keyboard shows or hides or you turn your phone, and moves smoothly with the keyboard instead of jumping for a frame.
+- With a hardware keyboard, the terminal now follows the key row as it shows and hides, and Shift-Page Up and Shift-Page Down page back through its history.
+
+## Mac 0.1.62
+
+### Bugs/Polish
+
+- The terminal now fits its new size the moment you resize its window, instead of keeping its old layout until the program prints something.
+
 ## iPhone 0.1.61
 
 ### Bugs/Polish
