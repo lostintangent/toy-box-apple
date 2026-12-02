@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { join } from "node:path";
-import { CommandFailure, command, main, root, scratchPath } from "../../shared/lib/index.ts";
+import { CommandFailure, bundleIdentity, command, main, plist, root, scratchPath } from "../../shared/lib/index.ts";
 import { isolateIntegrations } from "./isolate.ts";
 import { signApp } from "../bundle/sign.ts";
 
@@ -21,6 +21,8 @@ if (import.meta.main) await main(async () => {
     process.stderr.write(result.stdout);
     process.stderr.write(result.stderr);
     const app = join(scratchPath(), "Toy Box.app");
+    // Its own identifier keeps a pose's settings out of the user's app.
+    await plist(join(app, "Contents/Info.plist"), [`Set :CFBundleIdentifier ${bundleIdentity}.snapshot`]);
     await isolateIntegrations(app);
     await signApp(app);
     await command([join(scratchPath(), "Toy Box.app/Contents/MacOS/ToyBoxDesktop"), ...args]);
