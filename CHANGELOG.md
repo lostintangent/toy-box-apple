@@ -4,14 +4,19 @@
 
 ### Bugs/Polish
 
-- The terminal now fits its new size the moment the keyboard shows or hides or you turn your phone, and moves smoothly with the keyboard instead of jumping for a frame.
+- The terminal now fits its new size the moment the keyboard shows or hides or you turn your phone, and moves smoothly with the keyboard, without jumping for a frame or opening an empty gap above full-screen programs like top.
 - With a hardware keyboard, the terminal now follows the key row as it shows and hides, and Shift-Page Up and Shift-Page Down page back through its history.
+- The terminal's cursor now blinks crisply on and off like a classic terminal, instead of pulsing.
+- The terminal now needs Toy Box 0.4.12 or later, so update your Toy Box servers along with this version.
 
 ## Mac 0.1.62
 
 ### Bugs/Polish
 
 - The terminal now fits its new size the moment you resize its window, instead of keeping its old layout until the program prints something.
+- Reopening the terminal window now shows its latest output, instead of sometimes looking scrolled back with nothing to scroll to.
+- The terminal's cursor now blinks crisply on and off like a classic terminal, instead of pulsing.
+- The terminal now needs Toy Box 0.4.12 or later, so update your Toy Box servers along with this version.
 
 ## iPhone 0.1.61
 
