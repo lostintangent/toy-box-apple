@@ -1,5 +1,11 @@
 # Changelog
 
+## Mac 0.1.63
+
+### Bugs/Polish
+
+- The terminal's text is now a little larger, so it's easier to read.
+
 ## iPhone 0.1.62
 
 ### Bugs/Polish

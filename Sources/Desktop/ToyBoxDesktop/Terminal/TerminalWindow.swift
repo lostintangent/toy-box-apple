@@ -33,8 +33,8 @@ struct TerminalWindow: View {
         NavigationStack {
             Group {
                 if let shell {
-                    // The conversation's code size, following View > Text Size.
-                    TerminalView(shell, fontSize: 12 * textScale)
+                    // Thrush's default size, the phone's, following View > Text Size.
+                    TerminalView(shell, fontSize: 13 * textScale)
                         .onChange(of: shell.state) { _, state in
                             if state == .closed { dismissWindow() }
                         }
