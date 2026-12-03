@@ -28,7 +28,7 @@ let package = Package(
         .executable(name: "ToyBoxDesktopWidget", targets: ["ToyBoxDesktopWidget"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/lostintangent/thrush", from: "0.7.3"),
+        .package(url: "https://github.com/lostintangent/thrush", from: "0.8.0"),
     ] + (mobile ? [] : [
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0"),
     ]),

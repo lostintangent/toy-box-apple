@@ -258,10 +258,10 @@ public struct ChannelAPI: Sendable {
                 "height": String(Int(size.height.rounded()))])
     }
 
-    /// A suspended socket to the shell the client ID names on the server, at a grid of this size.
+    /// A suspended socket to the shell the ID names on the server, at a grid of this size.
     /// Reusing the ID resumes the shell while the server keeps it.
-    public func terminalSocket(clientID: String, columns: Int, rows: Int) -> URLSessionWebSocketTask {
-        socket(["service": "terminal", "clientId": clientID, "cols": String(columns), "rows": String(rows)])
+    public func terminalSocket(id: String, columns: Int, rows: Int) -> URLSessionWebSocketTask {
+        socket(["service": "terminal", "id": id, "cols": String(columns), "rows": String(rows)])
     }
 
     /// A socket on the server's `/socket` route. One message can pass URLSession's 1 MiB limit: a

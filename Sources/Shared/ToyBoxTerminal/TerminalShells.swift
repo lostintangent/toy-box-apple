@@ -17,29 +17,29 @@ public final class TerminalShells {
         self.defaults = defaults
     }
 
-    /// The shell on this server, under the client ID this device saved for it.
+    /// The shell on this server, under the ID this device saved for it.
     public func shell(on api: ChannelAPI) -> TerminalSession {
         let server = ChannelTarget.normalizedServer(api.baseURL)
         if let shell = shells[server] { return shell }
-        // Every socket asks for the same client ID, which is what lets a reconnect resume the shell.
-        let clientID = Self.clientID(on: api, in: defaults)
+        // Every socket asks for the same ID, which is what lets a reconnect resume the shell.
+        let id = Self.shellID(on: api, in: defaults)
         let shell = TerminalSession { size in
-            api.terminalSocket(clientID: clientID, columns: size.columns, rows: size.rows)
+            api.terminalSocket(id: id, columns: size.columns, rows: size.rows)
         }
         shells[server] = shell
         return shell
     }
 
-    /// Ends this server's shell and saves a new client ID, so its viewer opens a fresh shell at once
+    /// Ends this server's shell and saves a new ID, so its viewer opens a fresh shell at once
     /// rather than waiting for the old one to end.
     public func reset(on api: ChannelAPI) async {
         let old = shells.removeValue(forKey: ChannelTarget.normalizedServer(api.baseURL))
-        _ = Self.clientID(on: api, in: defaults, fresh: true)
+        _ = Self.shellID(on: api, in: defaults, fresh: true)
         try? await old?.close()
     }
 
     /// Lets go of a shell as its viewer closes. One that has closed is forgotten, so opening the
-    /// terminal again starts a new shell under the same client ID. An open one stays to come back to.
+    /// terminal again starts a new shell under the same ID. An open one stays to come back to.
     public func leave(_ shell: TerminalSession) {
         guard shell.state == .closed else { return }
         shells = shells.filter { $0.value !== shell }
@@ -52,8 +52,8 @@ public final class TerminalShells {
 
     /// The ID that names this device's shell on a server, made and saved the first time, so
     /// opening the terminal again resumes the same shell while the server keeps it.
-    static func clientID(on api: ChannelAPI, in defaults: UserDefaults, fresh: Bool = false) -> String {
-        let key = "terminalClientID \(api.baseURL.absoluteString)"
+    static func shellID(on api: ChannelAPI, in defaults: UserDefaults, fresh: Bool = false) -> String {
+        let key = "terminalShellID \(api.baseURL.absoluteString)"
         if !fresh, let id = defaults.string(forKey: key) { return id }
         let id = UUID().uuidString
         defaults.set(id, forKey: key)
