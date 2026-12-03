@@ -159,20 +159,17 @@ git history keeps closed incidents.
   runs with the opt-in passed at load of about 330 to 390, and the probe finished in 0.8 to 1.5
   seconds. No miss occurred, so the test stays quarantined and the cause is still not established.
 - Restoration needs the stalled step identified, with deterministic regression coverage. Restore it
-  without loosening the assertions or adding retries. `arrivalsKeepTheSelectedIdentityAndRemovalDoesNotSubstituteANeighbor`,
-  `sameDocumentHashChangesStayInsideTheSandbox` and
-  `HTMLUnderlapsTheBarsAndRestoresItsReadingPosition` used the same 15-second wait, now the shared
+  without loosening the assertions or adding retries. `arrivalsKeepTheSelectedIdentityAndRemovalDoesNotSubstituteANeighbor`
+  and `HTMLUnderlapsTheBarsAndRestoresItsReadingPosition` used the same 15-second wait, now the shared
   `waitUntil`, and stay in the default gate. They failed only under the artificial burner load, alongside unrelated suites, which
   isn't evidence of a defect. Quarantine one only if it fails in CI or a full run without artificial
   load.
 
 ## Artifact same-document navigation
 
-- The `"toc"` and `"resource"` cases of `ArtifactViewerTests` are quarantined as
-  `sameDocumentLinksStayInsideTheSandbox`, behind `TOY_BOX_TEST_ARTIFACT_LINK_NAVIGATION=1`.
+- All three cases of `ArtifactViewerTests.sameDocumentNavigationStaysInsideTheSandbox`, `"hash"`,
+  `"toc"` and `"resource"`, are quarantined behind `TOY_BOX_TEST_ARTIFACT_LINK_NAVIGATION=1`.
   Owner: Overview. Their assertions are unchanged, and the default run skips them with their reason.
-  The `"hash"` case never missed, and it stays in the gate as
-  `sameDocumentHashChangesStayInsideTheSandbox`, sharing the same body.
 - First seen by Composer on 2026-11-14 in a local full Mac run for t1130 on the shared Mac, under
   ordinary multi-agent load with no burner. The `"toc"` case failed at the helper's `#require`
   (`ArtifactViewerTests.swift:724` on `ef5a561`): "The artifact did not reach its expected settled
@@ -189,6 +186,13 @@ git history keeps closed incidents.
   out waiting until the scroll message arrived". So the link's click ran, but in 60 seconds no
   scroll message reached the probe, no navigation error was reported and nothing opened outside.
   The run 25 minutes earlier on the same Mac passed it. It has not failed in CI.
+- The `"hash"` case, until then in the gate as `sameDocumentHashChangesStayInsideTheSandbox`, missed
+  the same way on 2026-12-02 in Overview's local full Mac run for t1606 at `bdb03d7f7`, which changes
+  no artifact code, at a load average near 700, mostly from Microsoft Defender, with no burner. The page
+  finished loading, and after 67 seconds it failed at `ArtifactViewerTests.swift:250`: "Timed out
+  waiting until the scroll message arrived". So `location.hash` was set, but no scroll message, error
+  or outside open followed. Run alone on the same commit, it passed in 1.2 seconds. It has not failed
+  in CI.
 
 ## Artifact external links on the phone
 
