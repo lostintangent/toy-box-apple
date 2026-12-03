@@ -1,13 +1,13 @@
 {
-  "originHash" : "e46cbb3c97f71924e8f14342cc291c9aa8219cbd7afc72021e607fa9f382b212",
+  "originHash" : "f4a16db01b1d2e4e2bcaf2ff0f796a18e5feeb3431c95898c5aec34801bb88b7",
   "pins" : [
     {
       "identity" : "thrush",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/lostintangent/thrush",
       "state" : {
-        "revision" : "543f012e69ce780a59f067031603e17c4317975e",
-        "version" : "0.7.3"
+        "revision" : "cfec374110bbaa6f597fee61c4491e37118b9b13",
+        "version" : "0.8.0"
       }
     }
   ],
