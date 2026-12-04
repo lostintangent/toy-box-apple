@@ -35,7 +35,7 @@ struct ChannelURLTests {
         #expect(components.queryItems?.count == 1)
     }
 
-    @Test func screenSocketsKeepTheDeploymentPrefixOnTheMatchingWebSocketScheme() throws {
+    @Test func socketsKeepTheDeploymentPrefix() throws {
         // A socket's request reports wss as https and ws as http, and its task traps on any other scheme.
         for (server, expected) in [("https://example.test/deploy%20root/", "https://example.test/deploy%20root/socket"),
                                    ("HTTP://[::1]:3100", "http://[::1]:3100/socket")] {
@@ -47,6 +47,9 @@ struct ChannelURLTests {
             #expect(url.absoluteString.hasPrefix(expected + "?"))
             #expect(components.queryItems == [.init(name: "service", value: "screens"), .init(name: "screen", value: "window:1"),
                                               .init(name: "width", value: "1280"), .init(name: "height", value: "800")])
+            // Thrush adds the shell's ID and grid, and turns http and https, in any case, into ws and wss.
+            #expect(try ChannelAPI(serverURL: server).terminalSocketURL.absoluteString.lowercased()
+                == expected + "?service=terminal")
         }
     }
 }

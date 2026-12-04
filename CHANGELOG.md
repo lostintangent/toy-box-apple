@@ -1,10 +1,22 @@
 # Changelog
 
+## iPhone 0.1.63
+
+### Bugs/Polish
+
+- Swiping to the latest output in the terminal now ends there, even while more arrives, and turning your phone with the keyboard up always fits the terminal to its new width.
+- Tapping a link in the terminal now asks first unless it's a plain web address, showing exactly where it goes, so a lookalike site or another app never opens by surprise.
+- The terminal's colors are more vivid, braille graphs in programs like btop draw as one even field of dots, and busy output draws faster.
+
 ## Mac 0.1.63
 
 ### Bugs/Polish
 
 - The terminal's text is now a little larger, so it's easier to read.
+- Closing and reopening the terminal window now picks up right where you left it, still blinking and scrolling, and reconnects to your shell even when it opens behind other windows.
+- Scrolling the terminal now responds the moment you start, even after a pause, and once you reach the latest output it stays there as more arrives.
+- The terminal's colors are more vivid, braille graphs in programs like btop draw as one even field of dots, and busy output draws faster.
+- Clicking a link in the terminal now opens it only when it's a plain web address, and shows exactly where it goes, so a lookalike site can't pass for a real one.
 
 ## iPhone 0.1.62
 

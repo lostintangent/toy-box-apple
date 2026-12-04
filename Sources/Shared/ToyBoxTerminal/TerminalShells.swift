@@ -22,10 +22,8 @@ public final class TerminalShells {
         let server = ChannelTarget.normalizedServer(api.baseURL)
         if let shell = shells[server] { return shell }
         // Every socket asks for the same ID, which is what lets a reconnect resume the shell.
-        let id = Self.shellID(on: api, in: defaults)
-        let shell = TerminalSession { size in
-            api.terminalSocket(id: id, columns: size.columns, rows: size.rows)
-        }
+        let shell = TerminalSession(url: api.terminalSocketURL, id: Self.shellID(on: api, in: defaults),
+                                    urlSession: api.streamSession)
         shells[server] = shell
         return shell
     }
@@ -35,13 +33,13 @@ public final class TerminalShells {
     public func reset(on api: ChannelAPI) async {
         let old = shells.removeValue(forKey: ChannelTarget.normalizedServer(api.baseURL))
         _ = Self.shellID(on: api, in: defaults, fresh: true)
-        try? await old?.close()
+        await old?.close()
     }
 
     /// Lets go of a shell as its viewer closes. One that has closed is forgotten, so opening the
     /// terminal again starts a new shell under the same ID. An open one stays to come back to.
     public func leave(_ shell: TerminalSession) {
-        guard shell.state == .closed else { return }
+        guard shell.status == .closed else { return }
         shells = shells.filter { $0.value !== shell }
     }
 

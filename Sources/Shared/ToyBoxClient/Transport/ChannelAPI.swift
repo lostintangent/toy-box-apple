@@ -126,7 +126,7 @@ public struct ChannelAPI: Sendable {
     /// Streams stay open, so they share a session of their own that allows many connections to a
     /// server. On `URLSession.shared`, which allows six, six open streams would hold every other
     /// request until one closed. A session the caller supplies, as tests do, carries both.
-    var streamSession: URLSession { session === URLSession.shared ? Self.streams : session }
+    package var streamSession: URLSession { session === URLSession.shared ? Self.streams : session }
 
     private static let streams: URLSession = {
         let configuration = URLSessionConfiguration.default
@@ -258,14 +258,11 @@ public struct ChannelAPI: Sendable {
                 "height": String(Int(size.height.rounded()))])
     }
 
-    /// A suspended socket to the shell the ID names on the server, at a grid of this size.
-    /// Reusing the ID resumes the shell while the server keeps it.
-    public func terminalSocket(id: String, columns: Int, rows: Int) -> URLSessionWebSocketTask {
-        socket(["service": "terminal", "id": id, "cols": String(columns), "rows": String(rows)])
-    }
+    /// The server's terminal socket, which Thrush opens with the shell's ID and grid added to its query.
+    package var terminalSocketURL: URL { endpoint(["socket"], query: [URLQueryItem(name: "service", value: "terminal")]) }
 
-    /// A socket on the server's `/socket` route. One message can pass URLSession's 1 MiB limit: a
-    /// large display's full frame, or a resumed shell's history in color.
+    /// A socket on the server's `/socket` route. One message, a large display's full frame, can pass
+    /// URLSession's 1 MiB limit.
     private func socket(_ query: KeyValuePairs<String, String>) -> URLSessionWebSocketTask {
         let scheme = baseURL.scheme?.lowercased() == "https" ? "wss" : "ws"
         let items = query.map { URLQueryItem(name: $0.key, value: $0.value) }

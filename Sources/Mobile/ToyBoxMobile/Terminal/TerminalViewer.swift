@@ -28,8 +28,8 @@ struct TerminalViewer: View {
             Group {
                 if let shell {
                     TerminalView(shell)
-                        .onChange(of: shell.state) { _, state in
-                            if state == .closed { dismiss() }
+                        .onChange(of: shell.status) { _, status in
+                            if status == .closed { dismiss() }
                         }
                         .onDisappear { model.terminals.leave(shell) }
                 }
@@ -53,7 +53,7 @@ struct TerminalViewer: View {
     private func serverMenu(_ serverName: String, api: ChannelAPI) -> some View {
         Menu {
             Button("Reset Terminal", systemImage: "arrow.clockwise") { Task { await model.terminals.reset(on: api) } }
-                .disabled(shell?.state != .connected)
+                .disabled(shell?.status != .connected)
             Divider()
             ServerPicker(model.servers, selection: serverSelection)
         } label: {

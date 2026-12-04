@@ -35,8 +35,8 @@ struct TerminalWindow: View {
                 if let shell {
                     // Thrush's default size, the phone's, following View > Text Size.
                     TerminalView(shell, fontSize: 13 * textScale)
-                        .onChange(of: shell.state) { _, state in
-                            if state == .closed { dismissWindow() }
+                        .onChange(of: shell.status) { _, status in
+                            if status == .closed { dismissWindow() }
                         }
                         .onDisappear { model.terminals.leave(shell) }
                 } else {
@@ -54,7 +54,7 @@ struct TerminalWindow: View {
                         Button("Reset Terminal", systemImage: "arrow.clockwise") {
                             if let api = catalog?.api { Task { await model.terminals.reset(on: api) } }
                         }
-                        .disabled(shell?.state != .connected)
+                        .disabled(shell?.status != .connected)
                         Divider()
                         ServerPicker(model.servers, selection: serverSelection)
                     }
