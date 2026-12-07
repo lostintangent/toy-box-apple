@@ -235,20 +235,3 @@ git history keeps closed incidents.
   29 had already drawn before the reset and drew again. Every row's content was built fresh, so
   the cells or the list itself were rebuilt after the first wait. Three local runs drew only row 28.
   Restoration needs that rebuild explained, with deterministic coverage.
-
-## Handoff joining a catalog request in flight
-
-- `ChannelHandoffNavigationTests.resolvingShowsProgressAndJoinsTheExistingCatalogRequest` is
-  quarantined in t1618, behind `TOY_BOX_TEST_HANDOFF_JOIN=1`, which the phone suite takes as
-  `SIMCTL_CHILD_TOY_BOX_TEST_HANDOFF_JOIN=1`. Owner: Core, with t1618 as the follow-up. Its
-  assertions are unchanged, and the default run skips it with its reason.
-- First seen on main's iOS foundation job,
-  [run 47849249364](https://github.com/lostintangent/toy-box-apple/actions/runs/47849249364), on
-  `06482a55b`, which changes only the Thrush pin. It passed on `21d15aad3` an hour earlier. It hit
-  its 60-second limit, then found `opened` nil, `phase` `.missing` and two catalog requests
-  (`ChannelHandoffNavigationTests.swift:68-70`). The other 312 client tests passed.
-- The handoff didn't join the test's request. It sent a second one, which the mock held open until
-  URLSession's 60-second idle timeout failed it, so the catalog failed and the channel was missing.
-  The candidate is that `first(listing:)` refreshes in a task group child, which hadn't started when
-  the test saw `.opening` and answered the first request. Restoration needs that order shown, with
-  a join the test can rely on.
