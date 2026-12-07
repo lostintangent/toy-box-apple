@@ -11,19 +11,19 @@ import ToyBoxKit
 @MainActor @Observable
 public final class TerminalShells {
     @ObservationIgnored private let defaults: UserDefaults
-    private var shells: [String: TerminalSession] = [:]
+    private var shells: [String: TerminalClient] = [:]
 
     public init(defaults: UserDefaults) {
         self.defaults = defaults
     }
 
     /// The shell on this server, under the ID this device saved for it.
-    public func shell(on api: ChannelAPI) -> TerminalSession {
+    public func shell(on api: ChannelAPI) -> TerminalClient {
         let server = ChannelTarget.normalizedServer(api.baseURL)
         if let shell = shells[server] { return shell }
         // Every socket asks for the same ID, which is what lets a reconnect resume the shell.
-        let shell = TerminalSession(url: api.terminalSocketURL, id: Self.shellID(on: api, in: defaults),
-                                    urlSession: api.streamSession)
+        let shell = TerminalClient(url: api.terminalSocketURL, id: Self.shellID(on: api, in: defaults),
+                                   urlSession: api.streamSession)
         shells[server] = shell
         return shell
     }
@@ -38,7 +38,7 @@ public final class TerminalShells {
 
     /// Lets go of a shell as its viewer closes. One that has closed is forgotten, so opening the
     /// terminal again starts a new shell under the same ID. An open one stays to come back to.
-    public func leave(_ shell: TerminalSession) {
+    public func leave(_ shell: TerminalClient) {
         guard shell.status == .closed else { return }
         shells = shells.filter { $0.value !== shell }
     }

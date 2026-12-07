@@ -1,5 +1,34 @@
 # Changelog
 
+## iPhone 0.1.64
+
+### Features
+
+- You can now search the terminal's history. Select a word and choose Find Selection, or press ⌘F on a hardware keyboard, and every match lights up, even as new output arrives.
+
+### Bugs/Polish
+
+- Flags, skin tones and other emoji sequences now draw as one character in the terminal, so lines from agent tools like Copilot and Claude Code stay aligned.
+- Long lines in zsh and less now copy and rewrap whole when you turn your phone, and prompt themes draw their separators without gaps.
+- Text you copy from the terminal glows briefly, so you can see what you took.
+- Pasting into the terminal can no longer run part of what you pasted as typed commands.
+
+## Mac 0.1.64
+
+### Features
+
+- You can now drop files onto the terminal to type their paths, ready for the command you're writing.
+
+### Bugs/Polish
+
+- The terminal's text now looks as solid as the rest of the Mac's, where it used to come out lighter, and prompt themes draw their separators without gaps.
+- A new terminal window now takes your typing without a click, and keys you type before the shell opens are no longer lost.
+- Dragging the terminal window's edge no longer stretches its text, and long lines in zsh and less now copy and rewrap whole.
+- Flags, skin tones and other emoji sequences now draw as one character in the terminal, so lines from agent tools like Copilot and Claude Code stay aligned.
+- Links in the terminal now stay hidden until you hold ⌘ over one and open with a ⌘-click, so they don't clutter what you're reading.
+- Text you copy from the terminal glows briefly, so you can see what you took.
+- Pasting into the terminal can no longer run part of what you pasted as typed commands.
+
 ## iPhone 0.1.63
 
 ### Bugs/Polish
