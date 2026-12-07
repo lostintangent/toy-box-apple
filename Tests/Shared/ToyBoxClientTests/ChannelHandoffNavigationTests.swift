@@ -46,9 +46,7 @@ struct ChannelHandoffNavigationTests {
         #expect(mock.requests.count == 2)
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOY_BOX_TEST_HANDOFF_JOIN"] == "1",
-                   "Quarantined pending cause identification (t1618). Opt in with TOY_BOX_TEST_HANDOFF_JOIN=1."))
-    func resolvingShowsProgressAndJoinsTheExistingCatalogRequest() async throws {
+    @Test func resolvingShowsProgressAndJoinsTheExistingCatalogRequest() async throws {
         let mock = MockTransport { _, _ in
             var response = try MockResponse.json(ChannelCatalog(lead: testLeadProfile, channels: [testState().channel]))
             response.keepOpen = true

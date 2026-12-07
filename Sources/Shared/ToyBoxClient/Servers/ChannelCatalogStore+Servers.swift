@@ -96,7 +96,8 @@ extension [ChannelCatalogStore] {
     /// The first catalog in Settings order that lists a channel, for a reference that doesn't name its
     /// server. An earlier server that hasn't answered yet refreshes first, so a later one never wins
     /// over it, and when none lists the channel, every one refreshes, in case it's new. Nil only once
-    /// every server has answered without it.
+    /// every server has answered without it. Each refresh starts before this first suspends, so it
+    /// joins one already in flight rather than racing its answer and sending another.
     @MainActor public func first(listing channelID: String) async -> ChannelCatalogStore? {
         func lists(_ catalog: ChannelCatalogStore) -> Bool {
             catalog.phase == .connected && catalog.channels.contains { $0.id == channelID }
@@ -109,7 +110,7 @@ extension [ChannelCatalogStore] {
             refreshing = self
         }
         await withTaskGroup(of: Void.self) { group in
-            for catalog in refreshing { group.addTask { await catalog.refresh() } }
+            for catalog in refreshing { group.addImmediateTask { await catalog.refresh() } }
         }
         return first(where: lists)
     }
