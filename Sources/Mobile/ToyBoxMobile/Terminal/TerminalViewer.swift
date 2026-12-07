@@ -18,7 +18,7 @@ struct TerminalViewer: View {
     }
 
     private var catalog: ChannelCatalogStore? { model.catalogs.first(at: server) }
-    private var shell: TerminalSession? { catalog.map { model.terminals.shell(on: $0.api) } }
+    private var shell: TerminalClient? { catalog.map { model.terminals.shell(on: $0.api) } }
     private var serverSelection: Binding<String> {
         Binding { catalog?.api.baseURL.absoluteString ?? server } set: { server = $0 }
     }

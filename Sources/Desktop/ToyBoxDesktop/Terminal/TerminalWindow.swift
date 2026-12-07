@@ -22,7 +22,7 @@ struct TerminalWindow: View {
     @AppStorage("textScale") private var textScale = 1.0
 
     private var catalog: ChannelCatalogStore? { model.catalogs.first(at: server) }
-    private var shell: TerminalSession? { catalog.map { model.terminals.shell(on: $0.api) } }
+    private var shell: TerminalClient? { catalog.map { model.terminals.shell(on: $0.api) } }
     /// The server's name. One still to open goes by its address.
     private var serverName: String { catalog?.name ?? ChannelCatalogStore.name(of: server) }
     private var serverSelection: Binding<String> {
