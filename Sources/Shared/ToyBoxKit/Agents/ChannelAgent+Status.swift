@@ -23,12 +23,13 @@ extension ChannelAgent {
 
     /// How this agent appears to the rest of the channel, the same as Toy Box's
     /// `channelAgentPresence`. A running agent is working, keeping its status text only while that
-    /// says working too, and an agent that isn't running can still be waiting on someone.
+    /// says working too, and an agent that isn't running can still be waiting on someone, or show the
+    /// error its last run ended in.
     public func presence(isRunning: Bool) -> Status {
         if isRunning {
             return status?.state == "working" ? Status(state: "working", text: status?.text) : Status(state: "working")
         }
-        if let status, status.state == "waiting" { return status }
+        if let status, status.state == "waiting" || status.state == "error" { return status }
         return Status(state: "idle")
     }
 }
