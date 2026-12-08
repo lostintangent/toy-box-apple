@@ -15,6 +15,7 @@
 ### Features
 
 - When an agent's last run fails, like on a rate limit, the channel's team now says why under its name until it runs again, so you can fix the cause instead of waiting on an agent that stopped.
+- In the terminal, ⌘↑ and ⌘↓ now jump between the commands you've run, and right-clicking a command's output can select or copy all of it, so you can grab a long result without dragging across it.
 
 ### Bugs/Polish
 
