@@ -26,6 +26,10 @@ let package = Package(
         .executable(name: "ToyBoxDesktop", targets: ["ToyBoxDesktop"]),
         .executable(name: "ToyBoxDesktopShare", targets: ["ToyBoxDesktopShare"]),
         .executable(name: "ToyBoxDesktopWidget", targets: ["ToyBoxDesktopWidget"]),
+        // For `toy`, the terminal client in lostintangent/toy-box-cli, which follows our main.
+        .library(name: "ToyBoxKit", targets: ["ToyBoxKit"]),
+        .library(name: "TranscriptKit", targets: ["TranscriptKit"]),
+        .library(name: "ToyBoxClient", targets: ["ToyBoxClient"]),
     ],
     dependencies: [
         .package(url: "https://github.com/lostintangent/thrush", from: "0.13.3"),
