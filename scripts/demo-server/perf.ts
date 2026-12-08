@@ -23,6 +23,7 @@ import { createHistoryFixture, historyChannelID, writeHistoryPage } from "./chan
 import { createScrollFixture, scrollChannelID, writeScrollImage } from "./channels/scroll.ts";
 import { catalogEntry, createCatalogRoute, workingAgents } from "./channels/catalog-stream.ts";
 import { createDemoServer, loadDemoFixture, type DemoServer } from "./channels/demo-server.ts";
+import { createDemoServerRoutes } from "./channels/server-routes.ts";
 import { type Agent, type Message, type Response, type Snapshot, type Status } from "./channels/types.ts";
 
 if (process.argv.length > 2) throw new Error("Usage: bun run demo:perf");
@@ -163,6 +164,7 @@ const server = http.createServer((request, response) => {
         catalog.serve(request, response);
         return;
     }
+    if (release.handle(request, response, url)) return;
     if (url.pathname === "/perf/messages" || url.pathname === "/perf/working") {
         if (request.method !== "POST") {
             response.writeHead(405, { "Content-Type": "application/json", Allow: "POST" });
@@ -192,6 +194,8 @@ const server = http.createServer((request, response) => {
     }
     handlers[channel](request, response);
 });
+// Like a real server, it answers /api/v1/server. It has no installed release, so it offers no update.
+const release = createDemoServerRoutes(server, { id: `perf-demo-${port}`, computer: "Benchmark Demo", mode: "unmanaged" });
 server.on("error", error => { console.error(error); process.exit(1); });
 server.listen(port, "127.0.0.1", () => {
     console.log(`Benchmark fixture: ${origin} · channels ${Object.keys(demos).join(", ")}`);
