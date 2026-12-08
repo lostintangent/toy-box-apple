@@ -2,7 +2,7 @@ import Foundation
 
 extension ChannelAgent {
     package struct StatusLine: Equatable, Sendable {
-        package enum Cue: Equatable, Sendable { case none, working, waiting }
+        package enum Cue: Equatable, Sendable { case none, working, waiting, error }
 
         package let text: String
         package let spoken: String
@@ -39,6 +39,11 @@ extension ChannelAgent {
                 }
                 spoken = text
                 cue = .waiting
+            case "error":
+                // Red alone says nothing to VoiceOver, so the spoken line says the run failed.
+                text = presence.text ?? ""
+                spoken = "Last run failed, \(text)"
+                cue = .error
             default:
                 text = "Idle"
                 spoken = text

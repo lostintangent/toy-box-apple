@@ -379,9 +379,15 @@ struct OverviewAgentStatus: View {
                     .frame(width: cueWidth)
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 }
                     .accessibilityHidden(true)
+            } else if status.cue == .error {
+                // Messages' Not Delivered mark.
+                Image(systemName: "exclamationmark.circle.fill")
+                    .frame(width: cueWidth)
+                    .accessibilityHidden(true)
             }
-            Text(status.text).foregroundStyle(status.textColor)
+            Text(status.text)
         }
+        .foregroundStyle(status.textColor(in: colorScheme))
         .font(.footnote)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)

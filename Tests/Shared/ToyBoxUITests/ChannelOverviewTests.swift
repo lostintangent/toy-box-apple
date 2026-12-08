@@ -89,11 +89,11 @@ struct ChannelOverviewTests {
     @MainActor
     @Test func onlyLiveWorkingStatusUsesTheStrongerForegroundInk() {
         let working = ChannelAgent.StatusLine(presence: .init(state: "working"), isAvailable: true)
-        #expect(working.textColor == Color.primary.opacity(0.85))
+        #expect(working.textColor(in: .dark) == Color.primary.opacity(0.85))
         for presence: ChannelAgent.Status? in [nil, .init(state: "waiting"), .init(state: "idle")] {
-            #expect(ChannelAgent.StatusLine(presence: presence, isAvailable: true).textColor == ChannelInk.secondary)
+            #expect(ChannelAgent.StatusLine(presence: presence, isAvailable: true).textColor(in: .dark) == ChannelInk.secondary)
         }
-        #expect(ChannelAgent.StatusLine(presence: .init(state: "working"), isAvailable: false).textColor == ChannelInk.secondary)
+        #expect(ChannelAgent.StatusLine(presence: .init(state: "working"), isAvailable: false).textColor(in: .dark) == ChannelInk.secondary)
     }
 
     @Test(arguments: [1.0, 2.0, 3.0], [false, true])

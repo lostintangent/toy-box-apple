@@ -41,6 +41,8 @@ struct ChannelAgentStatusTests {
         PresenceCase("waiting", "", text: "Waiting", cue: .waiting),
         PresenceCase("waiting", "Moss's review", text: "Waiting for Moss's review", cue: .waiting),
         PresenceCase("waiting", "Waiting on a test", text: "Waiting on a test", cue: .waiting),
+        PresenceCase("error", "Claude's rate limit was reached", text: "Claude's rate limit was reached",
+                     spoken: "Last run failed, Claude's rate limit was reached", cue: .error),
         PresenceCase("idle", "Old message", text: "Idle", cue: .none),
     ])
     private func statusLinesNeverInventIdleAndSpeakTheirStateExactlyOnce(_ expected: PresenceCase) {
@@ -92,6 +94,13 @@ struct ChannelAgentStatusTests {
             #expect(ChannelAgent.Countdown.wake(for: presence, isAvailable: true) == nil)
         }
         #expect(ChannelAgent.Countdown.wake(for: .init(state: "waiting", wakeAt: raw), isAvailable: false) == nil)
+    }
+
+    @Test func aFailedRunShowsItsErrorUntilTheAgentRunsAgain() {
+        let failed = ChannelAgent.Status(state: "error", text: "Claude's rate limit was reached")
+        let agent = ChannelAgent(id: "ada", name: "Ada", status: failed)
+        #expect(agent.presence(isRunning: false) == failed)
+        #expect(agent.presence(isRunning: true) == .init(state: "working"))
     }
 
     @Test func aWaitingPresenceKeepsTheWakeCommandItWaitsOnUntilItRuns() throws {

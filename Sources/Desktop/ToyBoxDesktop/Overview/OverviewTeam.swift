@@ -150,7 +150,8 @@ struct OverviewAgentRow: View {
     }
 }
 
-/// One 11-point line: Messages' typing cue while working, the reason while waiting, otherwise Idle.
+/// One 11-point line: Messages' typing cue while working, the reason while waiting or after a failed
+/// run, otherwise Idle.
 struct OverviewAgentStatusLine: View {
     @Environment(\.channelTextScale) private var textScale
     @Environment(\.colorScheme) private var colorScheme
@@ -164,7 +165,7 @@ struct OverviewAgentStatusLine: View {
 
     var body: some View {
         let presentation = ChannelAgent.StatusLine(presence: status, isAvailable: isAvailable)
-        HStack(alignment: presentation.cue == .waiting ? .firstTextBaseline : .center, spacing: 4) {
+        HStack(alignment: presentation.cue == .working ? .center : .firstTextBaseline, spacing: 4) {
             if presentation.cue == .working {
                 OverviewWorkingEllipsis(color: agent.avatar.flatMap { Color(hex: $0.color) } ?? Color.accentColor)
             } else {
@@ -177,10 +178,16 @@ struct OverviewAgentStatusLine: View {
                             $0[VerticalAlignment.center] + NSFont.systemFont(ofSize: 11 * textScale).capHeight / 2
                         }
                         .accessibilityHidden(true)
+                } else if presentation.cue == .error {
+                    // Messages' Not Delivered mark.
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .frame(width: 12 * textScale)
+                        .accessibilityHidden(true)
                 }
             }
-            Text(presentation.text).foregroundStyle(presentation.textColor)
+            Text(presentation.text)
         }
+        .foregroundStyle(presentation.textColor(in: colorScheme))
         .font(.system(size: 11 * textScale))
         .lineLimit(1)
         .truncationMode(.tail)

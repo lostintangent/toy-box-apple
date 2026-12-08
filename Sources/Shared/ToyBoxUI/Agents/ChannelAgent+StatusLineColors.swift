@@ -2,7 +2,17 @@ import ToyBoxKit
 import SwiftUI
 
 extension ChannelAgent.StatusLine {
-    package var textColor: Color { cue == .working ? .primary.opacity(0.85) : ChannelInk.secondary }
+    /// A failed run's red is the system's Increase Contrast red, since its standard red falls below 4.5:1 on a
+    /// light surface.
+    package func textColor(in scheme: ColorScheme) -> Color {
+        switch cue {
+        case .working: .primary.opacity(0.85)
+        case .error: scheme == .dark
+            ? Color(.sRGB, red: 255.0 / 255, green: 105.0 / 255, blue: 97.0 / 255, opacity: 1)
+            : Color(.sRGB, red: 215.0 / 255, green: 0, blue: 21.0 / 255, opacity: 1)
+        case .none, .waiting: ChannelInk.secondary
+        }
+    }
 
     package static func waitingCue(in scheme: ColorScheme) -> Color {
         scheme == .dark

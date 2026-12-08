@@ -1,5 +1,25 @@
 # Changelog
 
+## iPhone 0.1.65
+
+### Features
+
+- When an agent's last run fails, like on a rate limit, the channel's team now says why under its name until it runs again, so you can fix the cause instead of waiting on an agent that stopped.
+
+### Bugs/Polish
+
+- Turning your phone at a zsh prompt no longer erases the terminal's output above it or repeats the prompt.
+
+## Mac 0.1.65
+
+### Features
+
+- When an agent's last run fails, like on a rate limit, the channel's team now says why under its name until it runs again, so you can fix the cause instead of waiting on an agent that stopped.
+
+### Bugs/Polish
+
+- Resizing a terminal window at a zsh prompt no longer erases the output above it or repeats the prompt.
+
 ## iPhone 0.1.64
 
 ### Features
