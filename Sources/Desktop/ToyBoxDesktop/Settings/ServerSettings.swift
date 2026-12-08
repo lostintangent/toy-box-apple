@@ -82,7 +82,7 @@ struct ServerSettings: View {
     }
 
     private func row(_ catalog: ChannelCatalogStore) -> some View {
-        let footer = SidebarFooter(phase: catalog.phase, isLoaded: catalog.isLoaded)
+        let footer = SidebarFooter(catalog.connection)
         return HStack(spacing: 8) {
             HStack(spacing: 8) {
                 Circle().fill(footer.dot).frame(width: 7, height: 7)

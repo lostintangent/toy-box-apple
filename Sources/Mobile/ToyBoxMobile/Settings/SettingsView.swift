@@ -132,7 +132,7 @@ private struct ServerRow: View {
     let catalog: ChannelCatalogStore
 
     var body: some View {
-        let footer = SidebarFooter(phase: catalog.phase, isLoaded: catalog.isLoaded)
+        let footer = SidebarFooter(catalog.connection)
         let update = catalog.update
         let isConnected = catalog.phase.failure == nil
         // The dot already says it can't connect, so the row says so only when it shows nothing else.

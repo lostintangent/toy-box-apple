@@ -29,6 +29,22 @@ struct CatalogTests {
         return announcements.names.withLock { $0 }
     }
 
+    @Test func aFailureReconnectsOnlyWithRowsLoadedAndNeverAfterARefusal() {
+        func connection(_ phase: ChannelCatalogPhase, loaded: Bool) -> ChannelCatalogStore.Connection {
+            .init(phase: phase, isLoaded: loaded)
+        }
+        let offline = URLError(.cannotConnectToHost)
+        #expect(connection(.connecting, loaded: false) == .connecting)
+        #expect(connection(.connected, loaded: true) == .connected)
+        #expect(connection(.failed(offline), loaded: true) == .reconnecting)
+        #expect(connection(.failed(ChannelAPIError.http(status: 502, message: "Bad Gateway")), loaded: true) == .reconnecting)
+        #expect(connection(.failed(offline), loaded: false) == .cannotConnect)
+        for status in [401, 403] {
+            #expect(connection(.failed(ChannelAPIError.http(status: status, message: "Refused")), loaded: true)
+                == .cannotConnect, "A refused sign-in never looks temporary")
+        }
+    }
+
     @Test @MainActor func aCatalogThatChangesNothingAnnouncesOnlyItsTime() async throws {
         let served = ChannelCatalog(lead: testLeadProfile, channels: [testState().channel], working: ["test"])
         let mock = MockTransport { _, _ in try .json(served) }
