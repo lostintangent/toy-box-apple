@@ -977,32 +977,14 @@ struct SidebarFacesYieldTests {
 @MainActor
 @Suite("Sidebar connection footer")
 struct SidebarConnectionFooterTests {
-    @Test func theFooterFollowsTheCatalogPhase() {
-        func shown(_ phase: ChannelCatalogPhase?, loaded: Bool) -> String {
-            SidebarFooter(phase: phase, isLoaded: loaded).accessibilityValue
-        }
-        let offline = URLError(.cannotConnectToHost)
-        #expect(shown(.connecting, loaded: false) == "connecting")
-        #expect(shown(.connected, loaded: true) == "connected")
-        #expect(shown(.failed(offline), loaded: true) == "reconnecting")
-        #expect(shown(.failed(ChannelAPIError.http(status: 502, message: "Bad Gateway")), loaded: true) == "reconnecting")
-        #expect(shown(.failed(offline), loaded: false) == "can't connect")
-        #expect(shown(nil, loaded: true) == "can't connect", "The server address can't be used")
-        for status in [401, 403] {
-            #expect(shown(.failed(ChannelAPIError.http(status: status, message: "Refused")), loaded: true)
-                == "can't connect", "A refused sign-in never looks temporary")
-        }
-    }
-
     @Test func aFailureShowsOnlyAsTheDotWithItsMessageInTheHelp() {
-        let offline = URLError(.cannotConnectToHost)
-        let footers = [SidebarFooter(phase: .connecting, isLoaded: false), SidebarFooter(phase: .connected, isLoaded: true),
-                       SidebarFooter(phase: .failed(offline), isLoaded: true), SidebarFooter(phase: .failed(offline), isLoaded: false)]
+        let footers = [SidebarFooter(.connecting), SidebarFooter(.connected), SidebarFooter(.reconnecting),
+                       SidebarFooter(.cannotConnect)]
         #expect(footers.map(\.dot) == [.secondary, .green, .orange, .red])
 
         let url = "http://localhost:3100"
         let badGateway = ChannelCatalogPhase.failed(ChannelAPIError.http(status: 502, message: nil))
-        let failing = SidebarFooter.Summary(servers: [("Mac mini", SidebarFooter(phase: badGateway, isLoaded: true),
+        let failing = SidebarFooter.Summary(servers: [("Mac mini", SidebarFooter(.reconnecting),
                                                        badGateway.message)])
         #expect(failing.title == "1 server")
         #expect(failing.help == "Reconnecting to Mac mini\nbad gateway (HTTP 502)\nChange servers in Settings.")
@@ -1015,7 +997,7 @@ struct SidebarConnectionFooterTests {
         #expect(connected.accessibilityValue == "1 server, connected")
         let servers = SidebarFooter.Summary(servers: [("a", footers[1], nil), ("b", footers[3], "offline")])
         #expect(servers.help == "Can't connect to b\noffline\nChange servers in Settings.")
-        #expect(SidebarFooter(phase: .connected, isLoaded: true).help(url, failure: nil)
+        #expect(SidebarFooter(.connected).help(url, failure: nil)
                     == "Connected to http://localhost:3100\nChange the server in Settings.", "A header names its address")
     }
 
@@ -1034,11 +1016,10 @@ struct SidebarConnectionFooterTests {
     }
 
     @Test func severalServersSumUpAsTheLeastHealthy() {
-        let offline = URLError(.cannotConnectToHost)
-        let connected = SidebarFooter(phase: .connected, isLoaded: true)
-        let loading = SidebarFooter(phase: .connecting, isLoaded: false)
-        let reconnecting = SidebarFooter(phase: .failed(offline), isLoaded: true)
-        let failing = SidebarFooter(phase: .failed(offline), isLoaded: false)
+        let connected = SidebarFooter(.connected)
+        let loading = SidebarFooter(.connecting)
+        let reconnecting = SidebarFooter(.reconnecting)
+        let failing = SidebarFooter(.cannotConnect)
         func summary(_ footers: SidebarFooter...) -> SidebarFooter.Summary {
             .init(servers: footers.enumerated().map { ("s\($0.offset)", $0.element, nil) })
         }

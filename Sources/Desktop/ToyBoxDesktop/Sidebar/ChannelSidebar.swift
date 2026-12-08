@@ -72,7 +72,7 @@ struct ChannelSidebar: View {
     /// The footer's servers. A launch server the app can't use counts as one that can't connect.
     private var summary: SidebarFooter.Summary {
         guard let error = model.configurationError else { return .init(catalogs: model.servers.shown) }
-        let footer = SidebarFooter(phase: nil, isLoaded: false)
+        let footer = SidebarFooter(.cannotConnect)
         return .init(servers: [(ChannelCatalogStore.name(of: model.serverURL), footer, error)])
     }
 
@@ -389,7 +389,7 @@ private struct SidebarServerHeader: View {
     private static let chevronSlot: CGFloat = 22
 
     var body: some View {
-        let footer = SidebarFooter(phase: catalog.phase, isLoaded: catalog.isLoaded)
+        let footer = SidebarFooter(catalog.connection)
         let failure = catalog.phase.message
         let address = catalog.api.baseURL.absoluteString
         let host = ChannelCatalogStore.name(of: address)

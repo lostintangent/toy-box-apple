@@ -1,9 +1,10 @@
 import ToyBoxClient
 import SwiftUI
 
-/// How the sidebar footer shows the catalog's phase on both apps. A failure keeps the rows and
-/// shows orange, unless no rows have loaded or the server refused this app, which shows red.
+/// How the sidebar footer shows a server's connection on both apps: its dot, its words, and which
+/// server stands for the rest.
 public struct SidebarFooter: Equatable {
+    public let connection: ChannelCatalogStore.Connection
     public let dot: Color
     /// Precedes the server in the footer's help.
     public let verb: String
@@ -12,38 +13,33 @@ public struct SidebarFooter: Equatable {
     public let word: String
 
     /// An orange or red dot.
-    public var isFailing: Bool { dot == .orange || dot == .red }
+    public var isFailing: Bool { connection == .reconnecting || connection == .cannotConnect }
 
-    /// A nil phase is a server address the app can't use, so there is no catalog to ask.
-    public init(phase: ChannelCatalogPhase?, isLoaded: Bool) {
-        switch phase {
-        case .connecting?: self.init(.secondary, "Connecting to", "connecting", "Connecting…")
-        case .connected?: self.init(.green, "Connected to", "connected", "Connected")
-        case .failed(let error)? where isLoaded && !Self.isRefusal(error):
-            self.init(.orange, "Reconnecting to", "reconnecting", "Reconnecting…")
-        case .failed?, nil: self.init(.red, "Can't connect to", "can't connect", "Can't connect")
+    public init(_ connection: ChannelCatalogStore.Connection) {
+        switch connection {
+        case .connecting: self.init(connection, .secondary, "Connecting to", "connecting", "Connecting…")
+        case .connected: self.init(connection, .green, "Connected to", "connected", "Connected")
+        case .reconnecting: self.init(connection, .orange, "Reconnecting to", "reconnecting", "Reconnecting…")
+        case .cannotConnect: self.init(connection, .red, "Can't connect to", "can't connect", "Can't connect")
         }
     }
 
-    private init(_ dot: Color, _ verb: String, _ accessibilityValue: String, _ word: String) {
+    private init(_ connection: ChannelCatalogStore.Connection, _ dot: Color, _ verb: String,
+                 _ accessibilityValue: String, _ word: String) {
+        self.connection = connection
         self.dot = dot
         self.verb = verb
         self.accessibilityValue = accessibilityValue
         self.word = word
     }
 
-    private static func isRefusal(_ error: any Error) -> Bool {
-        guard case .http(let status, _)? = error as? ChannelAPIError else { return false }
-        return status == 401 || status == 403
-    }
-
-    /// Red, then orange, then the first load's gray, then green.
+    /// Can't connect, then reconnecting, then the first load, then connected.
     fileprivate var severity: Int {
-        switch dot {
-        case .red: 3
-        case .orange: 2
-        case .green: 0
-        default: 1
+        switch connection {
+        case .cannotConnect: 3
+        case .reconnecting: 2
+        case .connecting: 1
+        case .connected: 0
         }
     }
 }
@@ -64,9 +60,9 @@ extension SidebarFooter {
         public init(servers: [(name: String, footer: SidebarFooter, failure: String?)]) {
             let worst = servers.max { $0.footer.severity < $1.footer.severity }
             count = servers.count
-            footer = worst?.footer ?? SidebarFooter(phase: .connecting, isLoaded: false)
+            footer = worst?.footer ?? SidebarFooter(.connecting)
             // Every server connected names none.
-            let server = worst?.footer.severity == 0 ? nil : worst?.name
+            let server = worst?.footer.connection == .connected ? nil : worst?.name
             failure = server == nil ? nil : worst?.failure
             if let server {
                 status = "\(footer.verb) \(server)"
@@ -79,7 +75,7 @@ extension SidebarFooter {
 
         @MainActor public init(catalogs: [ChannelCatalogStore]) {
             self.init(servers: catalogs.map {
-                ($0.name, SidebarFooter(phase: $0.phase, isLoaded: $0.isLoaded), $0.phase.message)
+                ($0.name, SidebarFooter($0.connection), $0.phase.message)
             })
         }
 

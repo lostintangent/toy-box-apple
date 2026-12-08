@@ -1428,7 +1428,7 @@ struct ShellTests {
     #if DEBUG
     @Test(arguments: [true, false])
     func aFailingDotIsAButtonNamedByItsStatusInOnlyItsOwnRoom(isLoaded: Bool) throws {
-        let footer = SidebarFooter(phase: .failed(URLError(.timedOut)), isLoaded: isLoaded)
+        let footer = SidebarFooter(.init(phase: .failed(URLError(.timedOut)), isLoaded: isLoaded))
         let dot = SidebarFailureDot(footer: footer, server: "127.0.0.1:3211",
                                     failure: "The server is unavailable.", openSettings: {})
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 400))

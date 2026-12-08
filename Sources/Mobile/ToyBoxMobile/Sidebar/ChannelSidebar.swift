@@ -552,7 +552,7 @@ private struct ChannelSidebarServerHeader: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let footer = SidebarFooter(phase: catalog.phase, isLoaded: catalog.isLoaded)
+        let footer = SidebarFooter(catalog.connection)
         let failure = catalog.phase.message
         let host = ChannelCatalogStore.name(of: catalog.api.baseURL.absoluteString)
         // Archived channels wait in the Archived row, so the count leaves them out.
