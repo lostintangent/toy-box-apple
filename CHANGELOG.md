@@ -19,6 +19,8 @@
 - Command-line tools that show images, like image viewers and file browsers with previews, now draw them right in the terminal.
 - Clicking in a command you're typing now moves the cursor there, so you can fix a typo without stepping through it with the arrow keys.
 - A command that fails now gets a mark beside its prompt, so you can spot what went wrong as you scroll back.
+- The first time you open Toy Box, it finds the Toy Box running on your Mac and connects to it on its own, so you start in your channels without typing an address.
+- Every new window now opens on the channel you were last in, or your top channel if that one's gone, instead of an empty window.
 
 ### Bugs/Polish
 

@@ -183,13 +183,21 @@ struct RootView: View {
             model.catalog?.connect()
             await model.notifications.refreshAuthorization()
         }
-        // A window with nothing to restore opens on the launch's channel once the servers say
-        // which one lists it, unless a choice or a Handoff came first.
-        .task {
-            guard let launchTarget = model.launchTarget, let target = await launchTarget.value,
-                  selection == nil, handoff.phase == .idle, model.catalogs.first(at: target.serverURL) != nil
-            else { return }
-            selection = target
+        // A window with nothing to restore opens on the launch's channel once the servers say which
+        // one lists it, and otherwise settles on the first server's opening channel once its channels
+        // arrive, unless a Handoff came first. So does a new first server, like one found on this Mac.
+        .task(id: model.serverURL) {
+            if let launchTarget = model.launchTarget, let target = await launchTarget.value,
+               model.catalogs.first(at: target.serverURL) != nil {
+                if selection == nil, handoff.phase == .idle { selection = target }
+                return
+            }
+            for await opening in Observations({ model.openingChannel(for: selection) }) {
+                guard handoff.phase == .idle else { return }
+                guard let opening else { continue }
+                if opening != selection { selection = opening }
+                return
+            }
         }
         .onAppear {
             if selection == nil, let initialChannel { selection = initialChannel }
