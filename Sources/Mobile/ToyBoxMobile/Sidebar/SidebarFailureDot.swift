@@ -1,4 +1,5 @@
 import SwiftUI
+import ToyBoxClient
 import ToyBoxUI
 
 /// A failing server's orange or red dot in its header, when the list shows several. Tapping it
@@ -6,7 +7,7 @@ import ToyBoxUI
 /// wrong address is the one failure a retry can't fix. Its hit area reaches 44 points around it
 /// without taking more than the dot's own room.
 struct SidebarFailureDot: View {
-    let footer: SidebarFooter
+    let connection: ChannelCatalogStore.Connection
     /// The server as the status line names it.
     let server: String
     let failure: String
@@ -19,7 +20,7 @@ struct SidebarFailureDot: View {
     /// How far the 44-point hit area reaches past the dot on each side.
     static let outset = (44 - size) / 2
 
-    var status: String { "\(footer.verb) \(server)" }
+    var status: String { "\(connection.verb) \(server)" }
 
     var body: some View {
         Button { isPresented = true } label: {
@@ -59,9 +60,9 @@ struct SidebarFailureDot: View {
     /// A problem never depends on color alone.
     @ViewBuilder private var mark: some View {
         if differentiateWithoutColor {
-            Image(systemName: "exclamationmark.circle.fill").resizable().scaledToFit().foregroundStyle(footer.dot)
+            Image(systemName: "exclamationmark.circle.fill").resizable().scaledToFit().foregroundStyle(connection.dot)
         } else {
-            Circle().fill(footer.dot)
+            Circle().fill(connection.dot)
         }
     }
 }

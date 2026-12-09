@@ -8,7 +8,7 @@ import ToyBoxUI
 /// header shows its own load, and never shows an error message, since the dot marks a problem and
 /// its help reads it. With no servers there's no footer.
 struct SidebarConnectionFooter: View {
-    let summary: SidebarFooter.Summary
+    let summary: ChannelCatalogStore.Connection.Summary
     let openSettings: () -> Void
     /// File > Open Screen…, or nil without a server.
     let openScreen: (() -> Void)?
@@ -25,7 +25,7 @@ struct SidebarConnectionFooter: View {
         HStack {
             Button(action: openSettings) {
                 HStack(spacing: 6) {
-                    SidebarStatusDot(footer: summary.footer, spinning: false)
+                    SidebarStatusDot(connection: summary.connection, spinning: false)
                     // Secondary from the button's style, and primary while it's lit.
                     Text(summary.title)
                         .font(.system(size: 11 * scale))
@@ -72,7 +72,7 @@ struct SidebarConnectionFooter: View {
     }
 }
 
-extension SidebarFooter.Summary {
+extension ChannelCatalogStore.Connection.Summary {
     /// The least healthy server, its readable failure on its own line while it has one, then where
     /// to change servers.
     var help: String {
@@ -80,7 +80,7 @@ extension SidebarFooter.Summary {
     }
 
     /// Like "1 server, connected".
-    var accessibilityValue: String { "\(title), \(footer.accessibilityValue)" }
+    var accessibilityValue: String { "\(title), \(connection.accessibilityValue)" }
 
     /// The help's status and failure, which name the server.
     var accessibilityHint: String { [status, failure].compactMap { $0 }.joined(separator: "\n") }
@@ -107,7 +107,7 @@ struct SpinnerDelay: ViewModifier {
 /// The 7-point status dot, or a spinner in its slot. The 10-point mini spinner centers on the dot
 /// and overhangs it unclipped, so what follows never moves.
 struct SidebarStatusDot: View {
-    let footer: SidebarFooter
+    let connection: ChannelCatalogStore.Connection
     let spinning: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
@@ -116,7 +116,7 @@ struct SidebarStatusDot: View {
         mark
             .frame(width: 7, height: 7)
             .opacity(spinning ? 0 : 1)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: footer)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: connection)
             .overlay {
                 if spinning {
                     ProgressView().controlSize(.mini).fixedSize().transition(.opacity)
@@ -126,15 +126,15 @@ struct SidebarStatusDot: View {
 
     /// A problem never depends on color alone.
     @ViewBuilder private var mark: some View {
-        if differentiateWithoutColor && footer.isFailing {
-            Image(systemName: "exclamationmark.circle.fill").resizable().scaledToFit().foregroundStyle(footer.dot)
+        if differentiateWithoutColor && connection.isFailing {
+            Image(systemName: "exclamationmark.circle.fill").resizable().scaledToFit().foregroundStyle(connection.dot)
         } else {
-            Circle().fill(footer.dot)
+            Circle().fill(connection.dot)
         }
     }
 }
 
-extension SidebarFooter {
+extension ChannelCatalogStore.Connection {
     /// A server's header help, which names its address, with the readable failure on its own line
     /// while there is one.
     func help(_ serverURL: String, failure: String?) -> String {

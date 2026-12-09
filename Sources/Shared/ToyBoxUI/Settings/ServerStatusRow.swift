@@ -9,11 +9,11 @@ public struct ServerStatusRow: View {
     public init(_ catalog: ChannelCatalogStore) { self.catalog = catalog }
 
     public var body: some View {
-        let footer = SidebarFooter(catalog.connection)
+        let connection = catalog.connection
         LabeledContent("Status") {
             HStack(spacing: 6) {
-                Circle().fill(footer.dot).frame(width: Self.dot, height: Self.dot)
-                Text(footer.word)
+                Circle().fill(connection.dot).frame(width: Self.dot, height: Self.dot)
+                Text(connection.word)
             }
         }
     }

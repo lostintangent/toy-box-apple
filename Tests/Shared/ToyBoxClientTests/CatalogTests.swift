@@ -45,6 +45,25 @@ struct CatalogTests {
         }
     }
 
+    @Test func severalServersSumUpAsTheLeastHealthy() {
+        func summary(_ connections: ChannelCatalogStore.Connection...) -> ChannelCatalogStore.Connection.Summary {
+            .init(servers: connections.enumerated().map { ("s\($0.offset)", $0.element, nil) })
+        }
+        let healthy = summary(.connected, .connected)
+        #expect(healthy.title == "2 servers")
+        #expect(healthy.connection == .connected)
+        #expect(healthy.status == "Connected to 2 servers")
+        #expect(summary(.connected).title == "1 server")
+        #expect(summary(.connected).status == "Connected to s0", "One server is named")
+        #expect(summary(.connecting).status == "Connecting to s0")
+
+        #expect(summary(.connected, .connecting).status == "Connecting to s1")
+        #expect(summary(.connecting, .reconnecting, .connected).status == "Reconnecting to s1")
+        #expect(summary(.reconnecting, .cannotConnect, .connecting).status == "Can't connect to s1")
+        #expect(summary(.connected, .reconnecting, .reconnecting).status == "Reconnecting to s1",
+                "The first of the least healthy wins")
+    }
+
     @Test @MainActor func aCatalogThatChangesNothingAnnouncesOnlyItsTime() async throws {
         let served = ChannelCatalog(lead: testLeadProfile, channels: [testState().channel], working: ["test"])
         let mock = MockTransport { _, _ in try .json(served) }

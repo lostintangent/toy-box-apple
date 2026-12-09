@@ -82,15 +82,15 @@ struct ServerSettings: View {
     }
 
     private func row(_ catalog: ChannelCatalogStore) -> some View {
-        let footer = SidebarFooter(catalog.connection)
+        let connection = catalog.connection
         return HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Circle().fill(footer.dot).frame(width: 7, height: 7)
+                Circle().fill(connection.dot).frame(width: 7, height: 7)
                 Text(catalog.name).lineLimit(1)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(catalog.name)
-            .accessibilityValue(footer.accessibilityValue)
+            .accessibilityValue(connection.accessibilityValue)
             Spacer(minLength: 0)
             ServerUpdateStatus(catalog).controlSize(.small).lineLimit(1)
         }

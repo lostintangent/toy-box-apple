@@ -59,4 +59,53 @@ struct ChannelNotificationTests {
             == ["s:answered:request:11", "s:seen:completion:9", "s:active:completion:15",
                 "s:active:replyFailed:0", "s:deleted:request:4"])
     }
+
+    @Test func notificationBaselineAndMilestonesAreDeduplicated() {
+        var policy = ChannelNotification.Policy()
+        var channel = self.channel("test")
+        channel.requestSequence = 10
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
+        channel.requestSequence = 11
+        channel.latestSequence = 11
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true)
+            == [.init(channel: channel, sequence: 11, kind: .request)])
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
+        channel.latestSequence = 12
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
+    }
+
+    @Test(arguments: ["active", "disabled", "requests-off"])
+    func suppressedNotificationsDoNotBackfillWhenEnabled(_ reason: String) {
+        var policy = ChannelNotification.Policy()
+        var channel = self.channel("test")
+        _ = policy.milestones(channels: [channel], activeChannelID: nil, enabled: true)
+        channel.requestSequence = 10
+        #expect(policy.milestones(channels: [channel],
+                              activeChannelID: reason == "active" ? channel.id : nil,
+                              enabled: reason != "disabled", requests: reason != "requests-off").isEmpty)
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
+        channel.requestSequence = 11
+        channel.latestSequence = 11
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true).count == 1)
+    }
+
+    @Test func completionNotificationsRequireANewUnseenMilestone() {
+        var policy = ChannelNotification.Policy()
+        var channel = self.channel("test")
+        _ = policy.milestones(channels: [channel], activeChannelID: nil, enabled: true, completions: true)
+        channel.seenThrough = 10
+        channel.completedSequence = 10
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true, completions: true).isEmpty)
+        channel.completedSequence = 11
+        channel.latestSequence = 11
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true, completions: true)
+            == [.init(channel: channel, sequence: 11, kind: .completion)])
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true, completions: true).isEmpty)
+        channel.completedSequence = 12
+        channel.latestSequence = 12
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true, completions: false).isEmpty)
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true, completions: true).isEmpty)
+        policy = ChannelNotification.Policy()
+        #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true, completions: true).isEmpty)
+    }
 }
