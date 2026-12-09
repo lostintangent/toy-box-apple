@@ -40,6 +40,7 @@ struct TranscriptSystemMessages: View {
     @ViewBuilder
     private var content: some View {
         let phrase = ChannelSystemContent.phrase(for: first)
+        let label = ChannelSystemContent.label(for: first)
         switch first?.type {
         case "tasks_completed": sentence(phrase)
         case "member_joined", "member_left":
@@ -55,21 +56,23 @@ struct TranscriptSystemMessages: View {
                 }
             } else { sentence(membershipLabel.text, spoken: membershipLabel.spoken) }
         case "channel_renamed":
-            event(phrase, value: first?.name).lineLimit(3)
+            event(value: first?.name).lineLimit(3)
         case "channel_avatar_changed":
             HStack(spacing: 4 * textScale) {
-                sentence(phrase)
+                if first?.avatar != nil {
+                    sentence(findText(label), spoken: phrase)
+                } else { sentence(phrase) }
                 // As tall as a line of 11-point system text, which measures 13 points.
                 if let avatar = first?.avatar {
                     ChannelMark(avatar, api: api, size: 13 * textScale).accessibilityHidden(true)
                 }
             }
         case "channel_purpose_changed":
-            event(phrase, value: first?.purpose).lineLimit(3)
+            event(value: first?.purpose).lineLimit(3)
         case "channel_directory_changed":
             if let directory = first?.directory {
-                valueLine(phrase, findText: rendered) {
-                    findText(directory, in: rendered, offset: "\(phrase) ".utf16.count)
+                valueLine(label, findText: rendered) {
+                    findText(directory, in: rendered, offset: "\(label) ".utf16.count)
                         .foregroundStyle(.primary).fontWeight(.medium)
                         .lineLimit(1).truncationMode(.middle)
                 }
@@ -78,11 +81,11 @@ struct TranscriptSystemMessages: View {
             if let preview = first?.preview {
                 if preview.kind == "url" {
                     if let address = preview.url, let url = api.resourceURL(address) {
-                        valueLine(phrase, findText: rendered) {
+                        valueLine(label, findText: rendered) {
                             Link(destination: url) {
                                 TranscriptSystemLinkLabel(title: address, findHighlight: findHighlight,
                                                           findText: rendered,
-                                                          findOffset: "\(phrase) ".utf16.count)
+                                                          findOffset: "\(label) ".utf16.count)
                             }
                                 .transcriptSystemLink()
                                 .lineLimit(1).truncationMode(.middle)
@@ -93,11 +96,11 @@ struct TranscriptSystemMessages: View {
                 } else if preview.kind == "screen" {
                     if let screenID = preview.screenId {
                         let screen = ChannelSystemContent.screenPreview
-                        valueLine(phrase, findText: rendered) {
+                        valueLine(label, findText: rendered) {
                             Button { openWindow(id: "screens", value: ScreenWindowValue(serverURL: api.baseURL.absoluteString, screenID: screenID)) } label: {
                                 TranscriptSystemLinkLabel(title: screen, findHighlight: findHighlight,
                                                           findText: rendered,
-                                                          findOffset: "\(phrase) ".utf16.count)
+                                                          findOffset: "\(label) ".utf16.count)
                             }
                                 .transcriptSystemLink()
                                 .lineLimit(1)
@@ -113,7 +116,7 @@ struct TranscriptSystemMessages: View {
                                             findHighlights: findHighlights, onOpen: artifactOpener.open)
             } else { sentence(phrase) }
         case "routine_scheduled", "routine_edited", "routine_deleted":
-            event(phrase, value: first?.routine?.title ?? "Routine").lineLimit(3)
+            event(value: first?.routine?.title ?? "Routine").lineLimit(3)
         default:
             if let description = first?.unknownFields?["description"]?.string {
                 sentence(findText(rendered), spoken: "\(phrase). \(description)")
@@ -144,8 +147,8 @@ struct TranscriptSystemMessages: View {
                     ?? AttributedString(value))
     }
 
-    private func event(_ name: String, value: String?) -> some View {
-        sentence(eventLabel(name, value: value), spoken: rendered)
+    private func event(value: String?) -> some View {
+        sentence(eventLabel(value: value), spoken: rendered)
     }
 
     /// A phrase followed by one value that truncates in place, so the sentence keeps one line.
@@ -157,12 +160,12 @@ struct TranscriptSystemMessages: View {
         }
     }
 
-    private func eventLabel(_ event: String, value: String?) -> Text {
-        guard let value else { return findText(event) }
+    private func eventLabel(value: String?) -> Text {
+        guard let value else { return findText(ChannelSystemContent.phrase(for: first)) }
         var detail = AttributedString(ChannelSystemContent.value(value))
         detail.foregroundColor = .primary
         detail.font = .system(size: 11 * textScale, weight: .medium)
-        let label = AttributedString(event + " ") + detail
+        let label = AttributedString(ChannelSystemContent.label(for: first) + " ") + detail
         return Text(findHighlight?.applying(to: label) ?? label)
     }
 

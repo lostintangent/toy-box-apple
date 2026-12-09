@@ -526,7 +526,9 @@ struct TranscriptSystemMessages: View {
         let type = messages.first?.system?.type
         let symbol = Text(Image(systemName: ChannelSystemEventStyle.symbol(for: type)))
             .foregroundStyle(ChannelSystemEventStyle.symbolColor(for: type, in: colorScheme))
-        var sentence = findHighlight?.applying(to: AttributedString(text)) ?? AttributedString(text)
+        let avatar = messages.first?.system?.avatar
+        let shown = avatar == nil ? text : ChannelSystemContent.label(for: messages.first?.system)
+        var sentence = findHighlight?.applying(to: AttributedString(shown)) ?? AttributedString(shown)
         if let group {
             for (index, entry) in group.entries.enumerated() {
                 let utf16 = group.sentence.utf16
@@ -542,7 +544,7 @@ struct TranscriptSystemMessages: View {
                 .font(.footnote)
                 .foregroundStyle(ChannelInk.secondary)
                 .multilineTextAlignment(.center)
-            if let avatar = messages.first?.system?.avatar {
+            if let avatar {
                 ChannelMark(avatar, api: api, size: lineHeight).accessibilityHidden(true)
             }
         }
