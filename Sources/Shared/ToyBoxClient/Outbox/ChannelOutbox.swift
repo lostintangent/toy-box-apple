@@ -81,11 +81,13 @@ public final class ChannelOutbox {
     /// The Mac's folder, beside its drafts. The phone passes one in its shared app group instead.
     public static var defaultFolder: URL { .savedWriting().appending(path: "Sending", directoryHint: .isDirectory) }
 
-    /// `sendsOnce` is for the share extension, which ends before it could retry. Its outbox leaves
-    /// the folder's other messages to the app, and each send makes one attempt before it returns.
-    /// Whatever that leaves Sending, the app sends at its next launch.
-    public convenience init(folder: URL = ChannelOutbox.defaultFolder, sendsOnce: Bool = false) {
-        self.init(folder: folder, retryWindow: 120, sendsOnce: sendsOnce)
+    /// `now` dates each message and times its retries, so a snapshot can fix it. `sendsOnce` is for the
+    /// share extension, which ends before it could retry. Its outbox leaves the folder's other messages
+    /// to the app, and each send makes one attempt before it returns. Whatever that leaves Sending, the
+    /// app sends at its next launch.
+    public convenience init(folder: URL = ChannelOutbox.defaultFolder, now: @escaping () -> Date = { .now },
+                            sendsOnce: Bool = false) {
+        self.init(folder: folder, retryWindow: 120, now: now, sendsOnce: sendsOnce)
     }
 
     /// `now` and `sleep` time retries. Tests pass a clock they move instead of waiting.
