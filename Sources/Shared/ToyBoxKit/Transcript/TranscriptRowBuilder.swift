@@ -201,11 +201,14 @@ public final class TranscriptRowBuilder {
     }
 }
 
+/// Joins merge, as do one actor's removals or artifact changes, as on the web.
 private func systemMessageGroup(_ message: ChannelMessage) -> String? {
     guard let system = message.system else { return nil }
-    if system.type == "member_joined" || system.type == "member_left" { return system.type }
-    if ["artifact_shared", "artifact_removed"].contains(system.type), let actor = system.actor {
+    switch system.type {
+    case "member_joined": return system.type
+    case "member_left", "artifact_shared", "artifact_removed":
+        guard let actor = system.actor else { return nil }
         return "\(system.type):\(actor.type):\(actor.agentId ?? "")"
+    default: return nil
     }
-    return nil
 }

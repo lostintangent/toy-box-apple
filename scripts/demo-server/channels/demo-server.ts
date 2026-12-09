@@ -255,6 +255,24 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       for (const listener of changeListeners) listener();
       return json(response, 200, catalogEntry({ ...snapshot, channel: { ...snapshot.channel, group } }));
     }
+    // Removes a member as the server does, recording the user as its remover and unassigning its tasks.
+    const memberPath = `${channelPath}/members/`;
+    if (request.method === 'DELETE' && pathname.startsWith(memberPath) && !pathname.slice(memberPath.length).includes('/')) {
+      const agentId = decodeURIComponent(pathname.slice(memberPath.length));
+      const member = snapshot.members.find((candidate: Snapshot) => candidate.id === agentId);
+      if (!member) return json(response, 404, { error: 'Channel member not found.' });
+      const unassign = (tasks: Snapshot[]): Snapshot[] => tasks.map(({ owner, children, ...task }) => ({
+        ...task,
+        ...(owner?.type === 'agent' && owner.agentId === agentId ? {} : owner ? { owner } : {}),
+        ...(children ? { children: unassign(children) } : {}),
+      }));
+      snapshot.members = snapshot.members.filter((candidate: Snapshot) => candidate.id !== agentId);
+      snapshot.channel.tasks = unassign(snapshot.channel.tasks);
+      delete snapshot.presence[agentId];
+      appendSystemMessage({ type: 'member_left', actor: { type: 'user' }, member });
+      response.writeHead(204);
+      return response.end();
+    }
     // Deleting the channel ends its streams with `deleted`, and from then on it's gone.
     if (request.method === 'DELETE' && pathname === channelPath) {
       deleted = true;

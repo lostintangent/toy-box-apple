@@ -1,5 +1,17 @@
 # Changelog
 
+## iPhone 0.1.66
+
+### Bugs/Polish
+
+- When someone removes a teammate from a channel, the conversation now says who did it, like "You removed Nova", instead of saying Nova left, so you can tell a removal from a departure.
+
+## Mac 0.1.66
+
+### Bugs/Polish
+
+- When someone removes a teammate from a channel, the conversation now says who did it, like "You removed Nova", instead of saying Nova left, so you can tell a removal from a departure.
+
 ## iPhone 0.1.65
 
 ### Features

@@ -240,12 +240,9 @@ struct CatchUpDescriber: Sendable {
         case "channel_purpose_changed":
             description = "\(actor) changed the channel purpose: \(system.purpose ?? "none")"
             priority = 2
-        case "member_joined":
-            guard let member = system.member else { return nil }
-            description = "\(member.name) joined the channel."
-        case "member_left":
-            guard let member = system.member else { return nil }
-            description = "\(member.name) left the channel."
+        case "member_joined", "member_left":
+            guard let membership = ChannelSystemContent.membership([system], agents: agents) else { return nil }
+            description = membership.sentence + "."
         case "preview_changed":
             description = "\(actor) changed the preview."
         case "routine_scheduled", "routine_edited", "routine_deleted":
