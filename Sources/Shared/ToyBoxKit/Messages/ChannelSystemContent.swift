@@ -41,8 +41,7 @@ public struct ChannelSystemContent: Codable, Equatable, Sendable {
         case "member_joined":
             member = try values.decode(ChannelAgent.self, forKey: .member)
         case "member_left":
-            // A removal from before the server named its remover has none.
-            actor = try values.decodeIfPresent(ChannelMessageSender.self, forKey: .actor)
+            actor = try values.decode(ChannelMessageSender.self, forKey: .actor)
             member = try values.decode(ChannelAgent.self, forKey: .member)
         case "channel_renamed":
             actor = try values.decode(ChannelMessageSender.self, forKey: .actor)
@@ -145,7 +144,6 @@ public struct ChannelSystemContent: Codable, Equatable, Sendable {
         let identities = names.count == 1 ? name
             : "\(name) and \(names.count - 1) \(names.count == 2 ? "other" : "others")"
         if first.type == "member_joined" { return Membership(prefix: "", names: identities, suffix: " joined the channel") }
-        guard first.actor != nil else { return Membership(prefix: "", names: identities, suffix: " left the channel") }
         return Membership(prefix: "\(first.actorName(agents: agents)) removed ", names: identities, suffix: "")
     }
 

@@ -106,12 +106,11 @@ struct CatchUpSelectionTests {
             T.message(9, from: "ada-engineer", "Handing off the release notes."),
             T.event(10, ChannelSystemContent(type: "member_left", actor: .user, member: nova)),
             T.event(11, ChannelSystemContent(type: "member_left", actor: .agent("studio-demo"), member: nova)),
-            T.event(12, ChannelSystemContent(type: "member_left", member: nova)),
         ])
         let request = try #require(CatchUpRequest(server: T.server, state: state, unreadAfter: 8,
                                                   minimumUnread: 1, minimumCharacters: 0))
         #expect(request.entries.filter { $0.sequence >= 10 }.map(\.line)
-            == ["[10] You removed Nova.", "[11] Lead removed Nova.", "[12] Nova left the channel."])
+            == ["[10] You removed Nova.", "[11] Lead removed Nova."])
     }
 
     @Test func avatarChangesReadLikeRenamesInCatchUp() throws {

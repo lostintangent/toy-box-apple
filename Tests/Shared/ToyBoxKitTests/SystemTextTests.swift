@@ -46,18 +46,12 @@ struct SystemTextTests {
         let removed = try #require(ChannelSystemContent.membership(members("member_left", actor: .agent("lead")), agents: agents))
         #expect(removed.prefix == "Lead removed " && removed.names == "Ada and 2 others" && removed.suffix.isEmpty)
         #expect(members("member_left", actor: .user)[0].rendered(agents: agents) == "You removed Ada")
-        #expect(sentence(Array(members("member_left").prefix(1))) == "Ada left the channel",
-                "A removal from before the server named its remover")
     }
 
-    @Test func aRemovalDecodesItsRemoverAndAnOlderOneDecodesWithout() throws {
-        func decoded(_ json: String) throws -> ChannelSystemContent {
-            try JSONDecoder().decode(ChannelSystemContent.self, from: Data(json.utf8))
-        }
-        let member = #""member":{"channelId":"c","id":"nova","name":"Nova"}"#
-        let removed = try decoded(#"{"type":"member_left","actor":{"type":"user"},"# + member + "}")
+    @Test func aRemovalDecodesItsRemover() throws {
+        let removed = try JSONDecoder().decode(ChannelSystemContent.self, from: Data(
+            #"{"type":"member_left","actor":{"type":"user"},"member":{"channelId":"c","id":"nova","name":"Nova"}}"#.utf8))
         #expect(removed.actor == .user && removed.member?.name == "Nova")
-        #expect(try decoded(#"{"type":"member_left","# + member + "}").actor == nil)
     }
 
     @Test func groupedArtifactsReadAsOneSentenceForEitherVerb() throws {

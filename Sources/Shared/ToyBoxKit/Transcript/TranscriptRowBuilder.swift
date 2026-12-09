@@ -207,7 +207,8 @@ private func systemMessageGroup(_ message: ChannelMessage) -> String? {
     switch system.type {
     case "member_joined": return system.type
     case "member_left", "artifact_shared", "artifact_removed":
-        return "\(system.type):\(system.actor?.type ?? ""):\(system.actor?.agentId ?? "")"
+        guard let actor = system.actor else { return nil }
+        return "\(system.type):\(actor.type):\(actor.agentId ?? "")"
     default: return nil
     }
 }
