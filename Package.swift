@@ -32,7 +32,7 @@ let package = Package(
         .library(name: "ToyBoxClient", targets: ["ToyBoxClient"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/lostintangent/thrush", from: "0.13.3"),
+        .package(url: "https://github.com/lostintangent/thrush", from: "0.14.0"),
     ] + (mobile ? [] : [
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0"),
     ]),

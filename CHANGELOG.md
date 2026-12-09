@@ -2,15 +2,28 @@
 
 ## iPhone 0.1.66
 
+### Features
+
+- Command-line tools that show images, like image viewers and file browsers with previews, now draw them right in the terminal.
+- Tapping in a command you're typing now moves the cursor there, so you can fix a typo without stepping through it with the arrow keys.
+- A command that fails now gets a mark beside its prompt, so you can spot what went wrong as you scroll back.
+
 ### Bugs/Polish
 
 - When someone removes a teammate from a channel, the conversation now says who did it, like "You removed Nova", instead of saying Nova left, so you can tell a removal from a departure.
 
 ## Mac 0.1.66
 
+### Features
+
+- Command-line tools that show images, like image viewers and file browsers with previews, now draw them right in the terminal.
+- Clicking in a command you're typing now moves the cursor there, so you can fix a typo without stepping through it with the arrow keys.
+- A command that fails now gets a mark beside its prompt, so you can spot what went wrong as you scroll back.
+
 ### Bugs/Polish
 
 - When someone removes a teammate from a channel, the conversation now says who did it, like "You removed Nova", instead of saying Nova left, so you can tell a removal from a departure.
+- Reopening a terminal window shows its last screen right away instead of a blank one, and resizing it is smoother.
 
 ## iPhone 0.1.65
 
