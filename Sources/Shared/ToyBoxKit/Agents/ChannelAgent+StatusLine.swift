@@ -1,16 +1,16 @@
 import Foundation
 
 extension ChannelAgent {
-    package struct StatusLine: Equatable, Sendable {
-        package enum Cue: Equatable, Sendable { case none, working, waiting, error }
+    public struct StatusLine: Equatable, Sendable {
+        public enum Cue: Equatable, Sendable { case none, working, waiting, error }
 
-        package let text: String
+        public let text: String
         package let spoken: String
-        package let cue: Cue
+        public let cue: Cue
 
         /// `isAvailable` is false only while the channel's phase `isUnavailable`. Through a reconnect the
         /// last reported presence stays, so statuses don't blink.
-        package init(presence: ChannelAgent.Status?, isAvailable: Bool) {
+        public init(presence: ChannelAgent.Status?, isAvailable: Bool) {
             guard isAvailable else {
                 text = "Status unavailable while disconnected"
                 spoken = text
