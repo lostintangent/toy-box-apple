@@ -38,7 +38,11 @@ public struct ChannelSystemContent: Codable, Equatable, Sendable {
         self.init(type: try values.decode(String.self, forKey: .type))
         switch type {
         case "tasks_completed": break
-        case "member_joined", "member_left":
+        case "member_joined":
+            member = try values.decode(ChannelAgent.self, forKey: .member)
+        case "member_left":
+            // A removal from before the server named its remover has none.
+            actor = try values.decodeIfPresent(ChannelMessageSender.self, forKey: .actor)
             member = try values.decode(ChannelAgent.self, forKey: .member)
         case "channel_renamed":
             actor = try values.decode(ChannelMessageSender.self, forKey: .actor)
@@ -120,31 +124,48 @@ public struct ChannelSystemContent: Codable, Equatable, Sendable {
         }
     }
 
-    public static func membership(_ contents: [ChannelSystemContent]) -> (names: String, action: String)? {
+    /// The phrase before a changed value, ended by a colon as on the web: "Channel renamed: Launch site".
+    public static func label(for system: ChannelSystemContent?) -> String {
+        phrase(for: system) + ":"
+    }
+
+    /// A run of joins, or of one actor's removals, as one sentence whose names show in primary ink:
+    /// "Ada and 1 other joined the channel", or "You removed Ada".
+    public struct Membership: Equatable, Sendable {
+        public let prefix: String
+        public let names: String
+        public let suffix: String
+
+        public var sentence: String { prefix + names + suffix }
+    }
+
+    public static func membership(_ contents: [ChannelSystemContent], agents: [ChannelAgent]) -> Membership? {
         let names = contents.compactMap { $0.member?.name }
-        guard let name = names.first else { return nil }
+        guard let name = names.first, let first = contents.first else { return nil }
         let identities = names.count == 1 ? name
             : "\(name) and \(names.count - 1) \(names.count == 2 ? "other" : "others")"
-        return (identities, membershipAction(contents.first?.type))
+        if first.type == "member_joined" { return Membership(prefix: "", names: identities, suffix: " joined the channel") }
+        guard first.actor != nil else { return Membership(prefix: "", names: identities, suffix: " left the channel") }
+        return Membership(prefix: "\(first.actorName(agents: agents)) removed ", names: identities, suffix: "")
     }
 
     public func rendered(agents: [ChannelAgent]) -> String {
         let phrase = Self.phrase(for: self)
+        let label = Self.label(for: self)
         func event(_ detail: String?) -> String {
-            detail.map { phrase + " " + Self.value($0) } ?? phrase
+            detail.map { label + " " + Self.value($0) } ?? phrase
         }
         switch type {
         case "tasks_completed", "channel_avatar_changed": return phrase
         case "member_joined", "member_left":
-            guard let name = member?.name else { return phrase }
-            return "\(name) \(Self.membershipAction(type))"
+            return Self.membership([self], agents: agents)?.sentence ?? phrase
         case "channel_renamed": return event(name)
         case "channel_purpose_changed": return event(purpose)
         case "channel_directory_changed":
-            return directory.map { phrase + " " + $0 } ?? phrase
+            return directory.map { label + " " + $0 } ?? phrase
         case "preview_changed":
             if let preview {
-                return preview.kind == "screen" ? phrase + " " + Self.screenPreview : event(preview.url)
+                return preview.kind == "screen" ? label + " " + Self.screenPreview : event(preview.url)
             }
             return phrase
         case "artifact_shared":
@@ -177,9 +198,5 @@ public struct ChannelSystemContent: Codable, Equatable, Sendable {
         }
         if let description = unknownFields?["description"]?.string { details.append(("Details", description)) }
         return details
-    }
-
-    private static func membershipAction(_ type: String?) -> String {
-        type == "member_joined" ? "joined the channel" : "left the channel"
     }
 }

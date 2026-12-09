@@ -167,15 +167,15 @@ struct TranscriptSystemMessages: View {
     }
 
     private var membershipLabel: (text: Text, spoken: String) {
-        guard let membership = ChannelSystemContent.membership(contents) else {
+        guard let membership = ChannelSystemContent.membership(contents, agents: agents) else {
             let phrase = ChannelSystemContent.phrase(for: first)
             return (Text(phrase), phrase)
         }
         var styledNames = AttributedString(membership.names)
         styledNames.foregroundColor = .primary
         styledNames.font = .system(size: 11 * textScale, weight: .medium)
-        let label = styledNames + AttributedString(" \(membership.action)")
-        return (Text(findHighlight?.applying(to: label) ?? label), "\(membership.names) \(membership.action)")
+        let label = AttributedString(membership.prefix) + styledNames + AttributedString(membership.suffix)
+        return (Text(findHighlight?.applying(to: label) ?? label), membership.sentence)
     }
 
     /// Every distinct full value the row's events carry, in order, with values for the same label

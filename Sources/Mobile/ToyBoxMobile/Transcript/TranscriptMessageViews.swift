@@ -552,8 +552,8 @@ struct TranscriptSystemMessages: View {
 
     private var text: String {
         let contents = messages.compactMap(\.system)
-        if contents.count > 1, let membership = ChannelSystemContent.membership(contents) {
-            return "\(membership.names) \(membership.action)"
+        if contents.count > 1, let membership = ChannelSystemContent.membership(contents, agents: agents) {
+            return membership.sentence
         }
         if let group = ChannelArtifactGroup(messages, agents: agents) { return group.sentence }
         return contents.first.map { $0.rendered(agents: agents) } ?? ""

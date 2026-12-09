@@ -4,33 +4,60 @@ import Testing
 
 struct SystemTextTests {
     @Test func renderedDetailsKeepTheirFormatting() {
-        #expect(text(.init(type: "channel_purpose_changed", purpose: " New\n purpose ")) == "Purpose updated New purpose")
-        #expect(text(.init(type: "channel_directory_changed", directory: "/a  b\nc")) == "Working directory changed /a  b\nc")
+        #expect(text(.init(type: "channel_purpose_changed", purpose: " New\n purpose ")) == "Purpose updated: New purpose")
+        #expect(text(.init(type: "channel_directory_changed", directory: "/a  b\nc")) == "Working directory changed: /a  b\nc")
         #expect(text(.init(type: "channel_avatar_changed", avatar: .mark(.init(mark: "M4 12H20", color: "#123456"))))
                 == "Avatar updated")
         #expect(text(.init(type: "preview_changed", preview: .init(kind: "url", url: "/preview")))
-                == "Preview updated /preview")
+                == "Preview updated: /preview")
         #expect(text(.init(type: "preview_changed", preview: .init(kind: "screen", screenId: "screen")))
-                == "Preview updated Screen preview")
+                == "Preview updated: Screen preview")
         #expect(text(.init(type: "artifact_shared", actor: .user, artifact: .init(
             file: .init(kind: "session", path: "plan.md"), title: "Workshop plan")))
                 == "You shared Workshop plan")
         #expect(text(.init(type: "artifact_removed", actor: .user, artifact: .init(
             file: .init(kind: "session", path: "plan.md"), title: "Workshop plan")))
                 == "You removed Workshop plan")
+        #expect(text(.init(type: "channel_renamed", actor: .user, name: "Launch site")) == "Channel renamed: Launch site")
+        #expect(text(.init(type: "routine_scheduled", routine: .init(id: "r", title: "Daily review", schedule: "0 9 * * 1-5",
+                                                                     prompt: "Review")))
+                == "New routine scheduled: Daily review")
+        #expect(text(.init(type: "channel_purpose_changed")) == "Purpose cleared", "Only a value takes a colon")
     }
 
-    @Test func groupedMembershipKeepsTheSameCountAndActionWords() throws {
-        let joined = ["Ada", "Moss", "Finch"].enumerated().map {
-            ChannelSystemContent(type: "member_joined", member: .init(id: "\($0.offset)", name: $0.element))
+    @Test func joinsNameTheMembersAndRemovalsNameWhoRemovedThem() throws {
+        let agents = [ChannelAgent(id: "lead", name: "Lead")]
+        func members(_ type: String, actor: ChannelMessageSender? = nil) -> [ChannelSystemContent] {
+            ["Ada", "Moss", "Finch"].enumerated().map {
+                ChannelSystemContent(type: type, actor: actor, member: .init(id: "\($0.offset)", name: $0.element))
+            }
         }
-        #expect(ChannelSystemContent.membership([.init(type: "member_joined")]) == nil)
-        #expect(ChannelSystemContent.membership(Array(joined.prefix(1)))?.names == "Ada")
-        #expect(ChannelSystemContent.membership(Array(joined.prefix(2)))?.names == "Ada and 1 other")
-        let group = try #require(ChannelSystemContent.membership(joined + [.init(type: "member_joined")]))
-        #expect(group.names == "Ada and 2 others" && group.action == "joined the channel")
-        #expect(ChannelSystemContent.membership([.init(type: "member_left", member: .init(id: "a", name: "Ada"))])?.action
-                == "left the channel")
+        func sentence(_ contents: [ChannelSystemContent]) -> String? {
+            ChannelSystemContent.membership(contents, agents: agents)?.sentence
+        }
+        let joined = members("member_joined")
+        #expect(ChannelSystemContent.membership([.init(type: "member_joined")], agents: agents) == nil)
+        #expect(sentence(Array(joined.prefix(1))) == "Ada joined the channel")
+        #expect(sentence(Array(joined.prefix(2))) == "Ada and 1 other joined the channel")
+        let group = try #require(ChannelSystemContent.membership(joined + [.init(type: "member_joined")], agents: agents))
+        #expect(group.names == "Ada and 2 others" && group.sentence == "Ada and 2 others joined the channel")
+
+        #expect(sentence(Array(members("member_left", actor: .user).prefix(1))) == "You removed Ada")
+        let removed = try #require(ChannelSystemContent.membership(members("member_left", actor: .agent("lead")), agents: agents))
+        #expect(removed.prefix == "Lead removed " && removed.names == "Ada and 2 others" && removed.suffix.isEmpty)
+        #expect(members("member_left", actor: .user)[0].rendered(agents: agents) == "You removed Ada")
+        #expect(sentence(Array(members("member_left").prefix(1))) == "Ada left the channel",
+                "A removal from before the server named its remover")
+    }
+
+    @Test func aRemovalDecodesItsRemoverAndAnOlderOneDecodesWithout() throws {
+        func decoded(_ json: String) throws -> ChannelSystemContent {
+            try JSONDecoder().decode(ChannelSystemContent.self, from: Data(json.utf8))
+        }
+        let member = #""member":{"channelId":"c","id":"nova","name":"Nova"}"#
+        let removed = try decoded(#"{"type":"member_left","actor":{"type":"user"},"# + member + "}")
+        #expect(removed.actor == .user && removed.member?.name == "Nova")
+        #expect(try decoded(#"{"type":"member_left","# + member + "}").actor == nil)
     }
 
     @Test func groupedArtifactsReadAsOneSentenceForEitherVerb() throws {

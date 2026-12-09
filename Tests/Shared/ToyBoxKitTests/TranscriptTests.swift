@@ -115,6 +115,10 @@ struct TranscriptTests {
             ("artifact_removed", .user), ("artifact_removed", .user),
             ("artifact_removed", .agent("lead")),
         ], rowSizes: [2, 1, 2, 2, 1]),
+        SystemEvents(testDescription: "Member removals split by actor, and joins by any", events: [
+            ("member_left", .user), ("member_left", .user), ("member_left", .agent("lead")),
+            ("member_joined", nil), ("member_joined", nil), ("member_left", .agent("lead")),
+        ], rowSizes: [2, 1, 2, 1]),
     ])
     private func systemRowsGroupOnlyConsecutiveEventsOfOneKindByOneActor(_ history: SystemEvents) {
         let messages = history.events.enumerated().map { index, event in
