@@ -206,12 +206,24 @@ struct ComposerDraftTests {
         #expect(restored.text == "Keep this text")
     }
 
+    @Test func aBurstOfKeysWritesOnceItsPauseEnds() async throws {
+        try await withDraft { draft, url in
+            let typed = "Each key changes only memory"
+            for character in typed { draft.text.append(character) }
+            #expect(draft.isSaving && draft.saveGeneration == 0)
+            try await saved(draft)
+            #expect(draft.saveGeneration == 1)
+            #expect(makeDraft(fileURL: url).text == typed)
+        }
+    }
+
     @Test func aBurstOfKeysEndsWithTheNewestDraftOnDiskWhenTheAppLeaves() async throws {
         try await withDraft { draft, url in
             let typed = "Typing while the disk is busy"
             for character in typed { draft.text.append(character) }
             #expect(draft.isSaving)
             ComposerDraft.finishSaving()
+            #expect(draft.saveGeneration == 1, "Leaving writes the pause's keys at once")
             #expect(makeDraft(fileURL: url).text == typed)
             try await saved(draft)
             #expect(draft.isSavedLocally)
@@ -224,7 +236,9 @@ struct ComposerDraftTests {
             draft.append(try sampleImage())
             draft.text = "Sent"
             draft.text += " just now"
+            let handed = draft.saveGeneration
             draft.clear(ifUnchanged: draft.revision)
+            #expect(draft.saveGeneration == handed + 1, "A send's clear writes without waiting out the pause")
             try await saved(draft)
             #expect(!makeDraft(fileURL: url).hasContent)
             #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingPathExtension().path).isEmpty)

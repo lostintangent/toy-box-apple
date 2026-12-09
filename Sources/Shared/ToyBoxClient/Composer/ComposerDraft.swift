@@ -94,7 +94,7 @@ public final class ComposerDraft {
         didSet {
             if text != oldValue {
                 revision = UUID()
-                save()
+                saveAfterPause()
             }
         }
     }
@@ -106,13 +106,20 @@ public final class ComposerDraft {
     private var reattachments: [UUID: UUID] = [:]
     /// False once a write fails, and true again only when the newest draft is on disk.
     public private(set) var isSavedLocally = true
-    /// Whether a write of this draft is still running or waiting.
+    /// Whether a write of this draft is still running or waiting, including typing's pause.
     private(set) var isSaving = false
     public private(set) var isNew = true
     public var error: String?
     private let fileURL: URL?
     private let writer: Writer?
-    @ObservationIgnored private var saveGeneration = 0
+    /// How many saves this draft has handed its writer, which writes each at most once.
+    @ObservationIgnored private(set) var saveGeneration = 0
+    @ObservationIgnored private var pause: Task<Void, Never>?
+    /// Drafts whose typing waits out its pause, which `finishSaving` writes at once.
+    private static var pausing: [ObjectIdentifier: ComposerDraft] = [:]
+    /// Typing writes at most once in this long, from its first key. A burst writes once, and a crash
+    /// loses at most the last second of typing.
+    static let savePause = Duration.seconds(1)
     private let imageIsReadable: @MainActor (Data) -> Bool
     // AppKit also renders SVG sources for which ImageIO reports zero images.
     private let rasterizeImage: (@Sendable (Data, Int) async -> CGImage?)?
@@ -571,14 +578,31 @@ public final class ComposerDraft {
         save()
     }
 
-    /// Waits for every draft's writes, for an app that's quitting or leaving the foreground. It
-    /// returns at once when nothing is waiting, and typing never calls it.
-    public nonisolated static func finishSaving() {
+    /// Writes every draft's typing at once and waits for every write, for an app that's quitting or
+    /// leaving the foreground. It returns at once when nothing is waiting, and typing never calls it.
+    public static func finishSaving() {
+        for draft in pausing.values { draft.save() }
         Writer.queue.sync {}
     }
 
+    /// Typing saves once its pause ends, so each key changes only memory.
+    private func saveAfterPause() {
+        isNew = false
+        guard !restoring, writer != nil, pause == nil else { return }
+        isSaving = true
+        Self.pausing[ObjectIdentifier(self)] = self
+        pause = Task {
+            try? await Task.sleep(for: Self.savePause)
+            if !Task.isCancelled { save() }
+        }
+    }
+
+    /// Writes at once, ending typing's pause, as a send's clear, an attachment and a retry do.
     private func save() {
         isNew = false
+        pause?.cancel()
+        pause = nil
+        Self.pausing[ObjectIdentifier(self)] = nil
         guard !restoring, let writer else { return }
         saveGeneration += 1
         if !isSaving { isSaving = true }
@@ -601,7 +625,7 @@ public final class ComposerDraft {
         } else if isNewest, !isSavedLocally {
             isSavedLocally = true
         }
-        if isNewest { isSaving = false }
+        if isNewest, pause == nil { isSaving = false }
     }
 
     private struct Snapshot: Sendable {
@@ -611,23 +635,29 @@ public final class ComposerDraft {
         /// Images whose bytes changed since they were last written, so a file of the same ID is stale.
         var changedAttachmentIDs: Set<UUID>
 
-        func write(to fileURL: URL) throws {
+        /// `written` is the attachments the last write left on disk. When they're unchanged, only the
+        /// text is written, since the folders exist and every image file is current.
+        func write(to fileURL: URL, written: Set<UUID>?) throws {
             let files = FileManager.default
             let imagesURL = fileURL.deletingPathExtension()
-            try files.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try files.createDirectory(at: imagesURL, withIntermediateDirectories: true,
-                                      attributes: [.posixPermissions: 0o700])
-            for image in attachments where !image.data.isEmpty {
-                let imageURL = imagesURL.appendingPathComponent(image.id.uuidString)
-                if changedAttachmentIDs.contains(image.id) || !files.fileExists(atPath: imageURL.path) {
-                    try image.data.write(to: imageURL, options: .atomic)
-                    try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: imageURL.path)
+            let imagesChanged = written != Set(attachments.map(\.id)) || !changedAttachmentIDs.isEmpty
+            if imagesChanged {
+                try files.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try files.createDirectory(at: imagesURL, withIntermediateDirectories: true,
+                                          attributes: [.posixPermissions: 0o700])
+                for image in attachments where !image.data.isEmpty {
+                    let imageURL = imagesURL.appendingPathComponent(image.id.uuidString)
+                    if changedAttachmentIDs.contains(image.id) || !files.fileExists(atPath: imageURL.path) {
+                        try image.data.write(to: imageURL, options: .atomic)
+                        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: imageURL.path)
+                    }
                 }
             }
             let metadata = attachments.map { SavedImage(id: $0.id, name: $0.name, mimeType: $0.mimeType) }
             let encoded = try JSONEncoder().encode(Saved(text: text, images: metadata))
             try encoded.write(to: fileURL, options: .atomic)
             try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+            guard imagesChanged else { return }
             let retained = Set(attachments.map { $0.id.uuidString })
             for url in try files.contentsOfDirectory(at: imagesURL, includingPropertiesForKeys: nil)
                 where !retained.contains(url.lastPathComponent) {
@@ -644,6 +674,8 @@ public final class ComposerDraft {
             var waiting: Snapshot?
             /// Images from a failed write, which the next write must still save.
             var unwritten: Set<UUID> = []
+            /// The attachments the last write left on disk, or nil after a failure.
+            var written: Set<UUID>?
         }
 
         static let queue = DispatchQueue(label: "dev.toybox.composer-drafts", qos: .userInitiated)
@@ -669,15 +701,17 @@ public final class ComposerDraft {
         }
 
         private func writeWaiting(finished: @Sendable (Int, String?) -> Void) {
-            guard let snapshot = pending.withLock({ pending in
+            guard let (snapshot, written) = pending.withLock({ pending in
                 defer { pending.waiting = nil }
-                return pending.waiting
+                return pending.waiting.map { ($0, pending.written) }
             }) else { return }
             do {
-                try snapshot.write(to: fileURL)
+                try snapshot.write(to: fileURL, written: written)
+                pending.withLock { $0.written = Set(snapshot.attachments.map(\.id)) }
                 finished(snapshot.generation, nil)
             } catch {
                 pending.withLock { pending in
+                    pending.written = nil
                     if pending.waiting == nil { pending.unwritten.formUnion(snapshot.changedAttachmentIDs) }
                     else { pending.waiting?.changedAttachmentIDs.formUnion(snapshot.changedAttachmentIDs) }
                 }
