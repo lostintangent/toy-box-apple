@@ -55,6 +55,9 @@ final class AppModel {
     @ObservationIgnored let connections = ChannelConnections()
     @ObservationIgnored private let launchChannel = LaunchChannel()
     @ObservationIgnored private var launchChannelID: String?
+    /// The search for Toy Box on this Mac that a launch with no server starts. Connecting a server
+    /// yourself stops it, so it can't add one ahead of yours.
+    @ObservationIgnored private var discovery: Task<Void, Never>?
     /// The channel `--channel` names, on the first server in Settings order whose catalog lists it,
     /// like any reference that doesn't name its server. It resolves to nil once every server has
     /// answered without it.
@@ -103,6 +106,10 @@ final class AppModel {
         if servers.catalogs.isEmpty, let address {
             do { _ = try ChannelAPI(serverURL: address) }
             catch { configurationError = error.localizedDescription }
+        }
+        let thisMac = launchOptions.thisMac()
+        if address == nil, !thisMac.isEmpty {
+            discovery = Task { [servers] in _ = await servers.connectFirst(of: thisMac) }
         }
         servers.onChange = { [weak self] in
             self?.configurationError = nil
@@ -207,6 +214,12 @@ final class AppModel {
         return session
     }
 
+    /// Connects a server the person entered, which stops looking for one on this Mac.
+    func connect(_ address: String) async throws {
+        discovery?.cancel()
+        _ = try await servers.connect(address)
+    }
+
     /// The key window's channel, or the one the main window last showed.
     var lastUsedChannel: ChannelTarget? {
         activeChannel ?? launchChannel.channelID(serverURL: serverURL).flatMap { target($0) }
@@ -278,14 +291,23 @@ final class AppModel {
 
     // MARK: Launch
 
-    /// The channel you were last in on this server, for the launch's first new window. Only that
-    /// window takes it, so restored windows keep their own and File > New Window still opens
-    /// without a channel. Launch doesn't connect it early: the snapshot already arrives while the
-    /// window is built, and a channel that's loaded first holds the window back until its whole
-    /// transcript renders.
+    /// The channel you were last in on this server, for the launch's first new window, which shows
+    /// it before the server answers. Only that window takes it, so restored windows keep their own.
+    /// Launch doesn't connect it early: the snapshot already arrives while the window is built, and
+    /// a channel that's loaded first holds the window back until its whole transcript renders.
     func takeLaunchChannel() -> ChannelTarget? {
         defer { launchChannelID = nil }
         return launchChannelID.flatMap { target($0) }
+    }
+
+    /// Where a window showing `channel`, or nothing, settles once the first server's channels arrive:
+    /// on `channel` while that server lists it, else on the one you were last in there, else on its
+    /// top channel. A channel on another server stays. Nil until those channels arrive.
+    func openingChannel(for channel: ChannelTarget?) -> ChannelTarget? {
+        guard let catalog, catalog.isLoaded else { return nil }
+        if let channel, catalogs.first(at: channel.serverURL) !== catalog { return channel }
+        return launchChannel.channelID(preferring: channel?.channelID, serverURL: catalog.api.baseURL.absoluteString,
+                                       in: catalog.channels).flatMap(catalog.target)
     }
 
     func catalogDidChange() {

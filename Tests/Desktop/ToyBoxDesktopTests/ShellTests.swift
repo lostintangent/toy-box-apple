@@ -686,6 +686,11 @@ struct ShellTests {
         let allowed = arguments.isEmpty && environment.isEmpty
         #expect(options.allowsUserIntegrations(environment: environment) == allowed)
         #expect(options.isProduction(bundleID: "dev.toybox.desktop", environment: environment) == allowed)
+        #expect(options.thisMac(bundleID: "dev.toybox.desktop", environment: environment)
+                == (allowed ? ChannelServers.thisMac : []))
+        let demo = environment.merging(["TOY_BOX_THIS_MAC": "http://127.0.0.1:1,http://127.0.0.1:3210"]) { $1 }
+        #expect(options.thisMac(bundleID: "dev.toybox.desktop.test", environment: demo)
+                == (allowed ? ["http://127.0.0.1:1", "http://127.0.0.1:3210"] : []))
     }
 
     /// Toy Box Test, the benchmark and any other bundle never touch the user's login items, Dock, digest or Spotlight.
@@ -693,6 +698,8 @@ struct ShellTests {
                                  "dev.toybox.channels.mac", "dev.toybox.desktop.other"])
     func userIntegrationsBelongOnlyToTheProductionBundle(_ bundleID: String?) {
         #expect(!LaunchOptions().isProduction(bundleID: bundleID, environment: [:]))
+        #expect(LaunchOptions().thisMac(bundleID: bundleID, environment: [:]).isEmpty,
+                "Only the user's own app looks for this Mac's servers.")
     }
 
     @MainActor @Test(arguments: [false, true])
@@ -1649,6 +1656,26 @@ final class LaunchChannelTests {
         #expect(relaunched.channelID(serverURL: "http://a.test/") == "docs")
         #expect(relaunched.channelID(serverURL: "http://b.test/") == "launch")
         #expect(relaunched.channelID(serverURL: "http://c.test/") == nil)
+    }
+
+    /// A window never opens empty while its server has a channel, and never on one that's gone.
+    @Test func aWindowOpensOnTheLastChannelStillListedElseTheTopOne() {
+        func channel(_ id: String, _ group: Channel.Group? = nil) -> Channel {
+            Channel(id: id, name: id, model: .init(provider: "test", name: "test"), group: group,
+                    updatedAt: "2026-12-09T08:00:00Z")
+        }
+        let memory = LaunchChannel(defaults: defaults)
+        let server = "http://a.test/"
+        let listed = [channel("archived", .archived), channel("newest"), channel("pinned", .pinned), channel("last")]
+        #expect(memory.channelID(serverURL: server, in: listed) == "pinned")
+        #expect(memory.channelID(serverURL: server, in: listed.filter { $0.group == nil }) == "newest")
+        #expect(memory.channelID(serverURL: server, in: []) == nil)
+        memory.remember("last", serverURL: server)
+        #expect(memory.channelID(serverURL: server, in: listed) == "last")
+        #expect(memory.channelID(preferring: "newest", serverURL: server, in: listed) == "newest")
+        #expect(memory.channelID(preferring: "deleted", serverURL: server, in: listed) == "last")
+        memory.remember("deleted", serverURL: server)
+        #expect(memory.channelID(serverURL: server, in: listed) == "pinned")
     }
 }
 

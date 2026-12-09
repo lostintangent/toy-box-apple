@@ -45,7 +45,7 @@ struct SidebarWelcome: View {
         guard !isConnecting, !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         isConnecting = true
         Task {
-            do { _ = try await model.servers.connect(address) } catch { failure = error.localizedDescription }
+            do { try await model.connect(address) } catch { failure = error.localizedDescription }
             isConnecting = false
         }
     }

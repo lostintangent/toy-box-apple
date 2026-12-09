@@ -1,4 +1,5 @@
 import Foundation
+import ToyBoxClient
 import ToyBoxUI
 
 /// How this launch was started. Toy Box Test, snapshots, benchmarks and a session server run beside
@@ -44,6 +45,16 @@ struct LaunchOptions: Equatable, Sendable {
     /// Isolated launches never change the user's integrations with the saved server.
     func allowsUserIntegrations(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         !isAutomated && server == nil && environment["TOY_BOX_SERVER_URL"] == nil
+    }
+
+    /// Where a launch with no server looks for Toy Box on this Mac. Only the user's own app looks at
+    /// this Mac's servers, so Toy Box Test finds one only where `TOY_BOX_THIS_MAC` points it, such as
+    /// a demo.
+    func thisMac(bundleID: String? = Bundle.main.bundleIdentifier,
+                 environment: [String: String] = ProcessInfo.processInfo.environment) -> [String] {
+        guard allowsUserIntegrations(environment: environment) else { return [] }
+        if let addresses = environment["TOY_BOX_THIS_MAC"] { return addresses.split(separator: ",").map(String.init) }
+        return isProduction(bundleID: bundleID, environment: environment) ? ChannelServers.thisMac : []
     }
 
     /// The user's own app, launched as they launch it. Only it touches their login items, Dock,
