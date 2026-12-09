@@ -382,8 +382,10 @@ public struct ChannelAPI: Sendable {
     }
 
     /// The server: its identity, name, accent, releases and peers.
-    public func server() async throws -> ServerInfo {
-        try await get(Self.serverPath)
+    /// `timeout` shortens how long a server that accepts but never answers is waited for, from
+    /// URLSession's minute.
+    public func server(timeout: TimeInterval? = nil) async throws -> ServerInfo {
+        try await get(Self.serverPath, timeout: timeout)
     }
 
     /// Renames the server for every device and lead, and answers the server. An empty name gives it
@@ -420,8 +422,10 @@ public struct ChannelAPI: Sendable {
 
     func channelPath(_ id: String) -> [String] { ["api", "v1", "channels", id] }
 
-    private func get<Result: Decodable>(_ path: [String], query: [URLQueryItem] = []) async throws -> Result {
-        let request = URLRequest(url: endpoint(path, query: query), cachePolicy: .reloadIgnoringLocalCacheData)
+    private func get<Result: Decodable>(_ path: [String], query: [URLQueryItem] = [],
+                                        timeout: TimeInterval? = nil) async throws -> Result {
+        var request = URLRequest(url: endpoint(path, query: query), cachePolicy: .reloadIgnoringLocalCacheData)
+        if let timeout { request.timeoutInterval = timeout }
         return try await JSONDecoder().decode(Result.self, from: data(for: request))
     }
 
