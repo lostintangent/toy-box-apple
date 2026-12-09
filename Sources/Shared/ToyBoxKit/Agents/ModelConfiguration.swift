@@ -60,7 +60,7 @@ extension ModelConfiguration {
     }
 
     /// A reasoning effort or context tier name in Edit Agent's words.
-    package static func reasoningLabel(_ value: String) -> String {
+    public static func reasoningLabel(_ value: String) -> String {
         let value = value.lowercased() == "xhigh" ? "Extra High" : value
         return value.split { $0.isWhitespace || $0 == "_" || $0 == "-" }
             .map { $0.prefix(1).uppercased() + $0.dropFirst() }
