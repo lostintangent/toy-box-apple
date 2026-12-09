@@ -176,4 +176,13 @@ struct MarkdownBlockTests {
         #expect(projection.offsets[.init(block: 0, column: 1)] == 2)
         #expect(projection.offsets[.init(block: 1, column: 1)] == 9)
     }
+
+    @Test func mentionsSkipCodeAndLinksOnlyOnceParsed() {
+        let source = "@Ada, `@moss` [@kit](https://example.com) a@b @nova-2"
+        #expect(source.mentions.map(\.handle) == ["ada", "moss", "kit", "nova-2"])
+        #expect(source.mentions.map { String(source[$0.range]) }.first == "@Ada")
+        let parsed = MarkdownBlock.parsedInlineMarkdown(source)
+        #expect(parsed.mentions.map(\.handle) == ["ada", "nova-2"])
+        #expect(parsed.mentions.map { String(parsed[$0.range].characters) } == ["@Ada", "@nova-2"])
+    }
 }

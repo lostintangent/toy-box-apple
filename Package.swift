@@ -41,7 +41,7 @@ let package = Package(
         .target(name: "TranscriptKit", path: "Sources/Shared/TranscriptKit"),
         .target(name: "ToyBoxKit", dependencies: ["TranscriptKit"], path: "Sources/Shared/ToyBoxKit"),
         .target(name: "ToyBoxClient", dependencies: ["ToyBoxKit", "TranscriptKit"], path: "Sources/Shared/ToyBoxClient"),
-        .target(name: "ToyBoxIntelligence", dependencies: ["ToyBoxKit", "ToyBoxClient"],
+        .target(name: "ToyBoxIntelligence", dependencies: ["ToyBoxKit", "ToyBoxClient", "TranscriptKit"],
                 path: "Sources/Shared/ToyBoxIntelligence"),
         .target(name: "ToyBoxUI", dependencies: ["ToyBoxKit", "ToyBoxClient", "TranscriptKit"], path: "Sources/Shared/ToyBoxUI"),
         .target(name: "ToyBoxWidgetViews", dependencies: ["ToyBoxKit"], path: "Sources/Shared/ToyBoxWidgetViews",

@@ -369,8 +369,29 @@ private struct TranscriptCopyCodeButtonStyle: ButtonStyle {
     }
 }
 
-// Hoisted so rendering a row doesn't compile its patterns again for every line or message.
-nonisolated(unsafe) private let inlineMentionPattern = /(?:^|[^a-zA-Z0-9-])@([a-zA-Z0-9][a-zA-Z0-9-]*)/
+// Hoisted so rendering a row doesn't compile its pattern again for every line or message.
+nonisolated(unsafe) private let mentionPattern = /(?:^|[^a-zA-Z0-9-])@([a-zA-Z0-9][a-zA-Z0-9-]*)/
+
+extension String {
+    /// Each @mention, from its @ through its handle, with the handle lowercased.
+    public var mentions: [(range: Range<Index>, handle: String)] {
+        guard utf8.contains(UInt8(ascii: "@")) else { return [] }
+        return matches(of: mentionPattern).map { (index(before: $0.1.startIndex)..<$0.1.endIndex, $0.1.lowercased()) }
+    }
+}
+
+extension AttributedString {
+    /// The mentions in parsed inline Markdown, skipping any in code or a link.
+    public var mentions: [(range: Range<Index>, handle: String)] {
+        String(characters).mentions.compactMap { mention in
+            guard let lower = Index(mention.range.lowerBound, within: self),
+                  let upper = Index(mention.range.upperBound, within: self),
+                  self[lower..<upper].runs.allSatisfy({ $0.inlinePresentationIntent?.contains(.code) != true && $0.link == nil })
+            else { return nil }
+            return (lower..<upper, mention.handle)
+        }
+    }
+}
 
 /// `mention` takes a lowercased handle and returns its ink, or nil when it names no one.
 public func transcriptInlineMarkdown(_ text: String, textScale: CGFloat = 1,
@@ -383,16 +404,9 @@ public func transcriptInlineMarkdown(_ text: String, textScale: CGFloat = 1,
             result[run.range].backgroundColor = .primary.opacity(0.06)
         }
     }
-    let plain = String(result.characters)
-    guard plain.contains("@") else { return result }
-    for match in plain.matches(of: inlineMentionPattern) {
-        let start = plain.index(before: match.1.startIndex)
-        guard let lower = AttributedString.Index(start, within: result),
-              let upper = AttributedString.Index(match.1.endIndex, within: result),
-              result[lower..<upper].runs.allSatisfy({
-                  $0.inlinePresentationIntent?.contains(.code) != true && $0.link == nil
-              }), let ink = mention(match.1.lowercased()) else { continue }
-        for run in result[lower..<upper].runs {
+    for found in result.mentions {
+        guard let ink = mention(found.handle) else { continue }
+        for run in result[found.range].runs {
             let intent = run.inlinePresentationIntent ?? []
             let font = Font.system(size: fontSize * textScale,
                                    weight: intent.contains(.stronglyEmphasized) ? .bold : .semibold)
