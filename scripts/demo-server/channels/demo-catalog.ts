@@ -3,8 +3,10 @@
 // channel, so that channel stays first in the catalog.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { catalogEntry, createCatalogRoute, workingAgents } from "./catalog-stream.ts";
-import { createDemoServer, type DemoServer } from "./demo-server.ts";
+import { createDemoServer, readJSON, type DemoServer } from "./demo-server.ts";
 import { remapChannel, type Snapshot } from "./types.ts";
+
+type Handler = (request: IncomingMessage, response: ServerResponse) => void;
 
 const channels = [
     {
@@ -24,19 +26,19 @@ const channels = [
 ] as const;
 
 /** `source` is the demo fixture, and each grouped channel's ID is the demo's and its group, like
- *  `studio-demo-pinned`. The catalog streams every change to any of them. */
+ *  `studio-demo-pinned`. The catalog streams every change to any of them. Creating a channel adds
+ *  one more, empty and read, as the server's begins. */
 export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange" | "isDeleted">, source: Snapshot,
                                   now = Date.now()) {
     const base = demo.snapshot().channel.id;
-    const demos = channels.map(({ group, name, purpose, age, messages }) => {
-        const id = `${base}-${group}`;
+    const conversation = (id: string, channel: Record<string, unknown>, messages: readonly string[], at: number) => {
         const { lead: { status: _, ...lead }, ...snapshot } = remapChannel(source, id);
         const timestamp = (sequence: number) => new Date(Date.parse("2026-10-01T12:00:00Z") + sequence * 60_000).toISOString();
         return createDemoServer({
             ...snapshot, lead, members: [], presence: {}, request: null, artifacts: [], routines: [], bookmarks: [],
             revision: messages.length,
             channel: {
-                ...snapshot.channel, name, purpose, group, tasks: [], latestSequence: messages.length,
+                ...snapshot.channel, ...channel, tasks: [], latestSequence: messages.length,
                 seenThrough: messages.length, completedSequence: null, requestSequence: null,
                 updatedAt: timestamp(messages.length),
             },
@@ -44,32 +46,56 @@ export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange"
                 id: `${id}-${index + 1}`, sequence: index + 1, timestamp: timestamp(index + 1), content,
                 sender: index % 2 ? { type: "agent", agentId: id } : { type: "user" },
             })),
-        }, now - age);
-    });
-    const handlers = demos.map(demo => {
-        const handler = demo.server.listeners("request")[0] as (request: IncomingMessage, response: ServerResponse) => void;
-        return { path: `/api/v1/channels/${encodeURIComponent(demo.snapshot().channel.id)}`, handler };
-    });
+        }, at);
+    };
+    const demos = channels.map(({ group, name, purpose, age, messages }) =>
+        conversation(`${base}-${group}`, { name, purpose, group }, messages, now - age));
     const catalog = createCatalogRoute(() => {
-        const snapshot = demo.snapshot();
-        const { lead: { name, role, avatar }, members, presence } = snapshot;
-        const deleted = demo.isDeleted();
-        const grouped = demos.filter(grouped => !grouped.isDeleted()).map(grouped => catalogEntry(grouped.snapshot()));
+        const { lead: { name, role, avatar } } = demo.snapshot();
+        const live = [demo, ...demos].filter(channel => !channel.isDeleted()).map(channel => channel.snapshot());
         return {
             lead: { name, role, avatar },
-            channels: [...(deleted ? [] : [catalogEntry(snapshot)]), ...grouped],
-            members: deleted ? [] : members,
-            working: deleted ? [] : workingAgents(presence),
+            channels: live.map(catalogEntry),
+            members: live.flatMap(snapshot => snapshot.members),
+            working: workingAgents(Object.assign({}, ...live.map(snapshot => snapshot.presence))),
         };
     });
     for (const source of [demo, ...demos]) source.onChange(catalog.publish);
+
+    // Creates a channel as the server does, answering with its catalog entry.
+    async function create(request: IncomingMessage, response: ServerResponse) {
+        const body = await readJSON(request);
+        const valid = body && typeof body === "object" && !Array.isArray(body)
+            && Object.keys(body).every(key => ["name", "purpose", "directory", "model"].includes(key))
+            && typeof body.name === "string" && body.name.trim() && body.name.trim().length <= 100
+            && (body.purpose === undefined || (typeof body.purpose === "string" && body.purpose.trim()))
+            && (body.directory === undefined || typeof body.directory === "string")
+            && typeof body.model?.provider === "string" && typeof body.model?.name === "string";
+        response.writeHead(valid ? 201 : 400, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        if (!valid) return response.end(JSON.stringify({ error: "Invalid request." }));
+        const { name, purpose, directory, model } = body;
+        const created = conversation(crypto.randomUUID(),
+            { name: name.trim(), purpose: purpose?.trim(), directory, model, preview: undefined }, [], Date.now());
+        demos.push(created);
+        created.onChange(catalog.publish);
+        catalog.publish();
+        response.end(JSON.stringify(catalogEntry(created.snapshot())));
+    }
+
     return {
         serve: catalog.serve,
-        /** Serves either grouped channel's routes, and only those. */
+        /** Creates a channel, or serves a grouped or created channel's routes, and only those. */
         handle(request: IncomingMessage, response: ServerResponse, url: URL): boolean {
-            const route = handlers.find(({ path }) => url.pathname === path || url.pathname.startsWith(`${path}/`));
-            route?.handler(request, response);
-            return route !== undefined;
+            if (request.method === "POST" && url.pathname === "/api/v1/channels") {
+                void create(request, response);
+                return true;
+            }
+            const target = demos.find(channel => {
+                const path = `/api/v1/channels/${encodeURIComponent(channel.snapshot().channel.id)}`;
+                return url.pathname === path || url.pathname.startsWith(`${path}/`);
+            });
+            (target?.server.listeners("request")[0] as Handler | undefined)?.(request, response);
+            return target !== undefined;
         },
         close() {
             catalog.close();

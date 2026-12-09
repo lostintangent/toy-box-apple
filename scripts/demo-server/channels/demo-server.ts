@@ -1,5 +1,5 @@
 // An isolated public-API fixture for client tests and screenshots. No agents or model calls.
-import http, { type ServerResponse } from 'node:http';
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -73,6 +73,17 @@ const requestImages = new Map(['library-entrance.png', 'library-desks.png'].map(
 // The fixture stays the contract snapshot, so the demo adds the replies and floor plans its library
 // request would carry, any avatar, and bookmarks the lead's handoff to two agents, which only a
 // bookmark keeps in the Yours view, and the request.
+/** A request's JSON body, or undefined when it isn't JSON. */
+export async function readJSON(request: IncomingMessage): Promise<any> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk);
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return undefined; }
+}
+
+// An agent's @mention, as the server derives it from a name.
+const mention = (name: string) => name.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/g, '');
+
 export function loadDemoFixture(): FixtureSnapshot {
   const snapshot: FixtureSnapshot = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
   const replies = demoReplies();
@@ -226,10 +237,7 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
     // change is the user's activity, announced by a system message, and a model change is an event.
     // A group alone moves neither `updatedAt` nor the revision, so only the catalog hears it.
     if (request.method === 'PATCH' && pathname === channelPath) {
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(chunk);
-      let body: Snapshot | undefined;
-      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = undefined; }
+      const body: Snapshot | undefined = await readJSON(request);
       const valid = body && typeof body === 'object' && !Array.isArray(body)
         && Object.keys(body).every((key) => ['name', 'purpose', 'model', 'group'].includes(key))
         && (body.name === undefined || (typeof body.name === 'string' && body.name.trim() && body.name.length <= 100))
@@ -254,6 +262,28 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       }
       for (const listener of changeListeners) listener();
       return json(response, 200, catalogEntry({ ...snapshot, channel: { ...snapshot.channel, group } }));
+    }
+    // Adds a member as the server does, on the workspace's default model unless it names one, and
+    // announces it with a join. Its mention can't be the lead's, a reserved one or another member's.
+    if (request.method === 'POST' && pathname === `${channelPath}/members`) {
+      const body = await readJSON(request);
+      const valid = body && typeof body === 'object' && !Array.isArray(body)
+        && Object.keys(body).every((key) => ['name', 'role', 'model'].includes(key))
+        && typeof body.name === 'string' && body.name.trim() && body.name.trim().length <= 80
+        && (body.role === undefined || (typeof body.role === 'string' && body.role.trim()))
+        && (body.model === undefined || (typeof body.model?.provider === 'string' && typeof body.model?.name === 'string'));
+      if (!valid) return json(response, 400, { error: 'Invalid request.' });
+      const name = body.name.trim(), handle = mention(name);
+      const taken = snapshot.members.find((member: Snapshot) => mention(member.name) === handle);
+      if (taken || ['lead', 'user', 'everyone'].includes(handle)) {
+        return json(response, 422, { error: taken ? `${taken.name} already uses the @${handle} mention.`
+          : handle === 'lead' ? 'The intrinsic lead already uses the @lead mention.' : `The @${handle} mention is reserved.` });
+      }
+      const member = { channelId: snapshot.channel.id, id: crypto.randomUUID(), name, model: body.model ?? snapshot.channel.model,
+        ...(body.role ? { role: body.role.trim() } : {}) };
+      snapshot.members = [...snapshot.members, member].sort((a: Snapshot, b: Snapshot) => a.name.localeCompare(b.name));
+      appendSystemMessage({ type: 'member_joined', member });
+      return json(response, 201, member);
     }
     // Removes a member as the server does, recording the user as its remover and unassigning its tasks.
     const memberPath = `${channelPath}/members/`;

@@ -31,6 +31,47 @@ struct DemoIntegrationTests {
         #expect(refiled.group == .archived && refiled.updatedAt == archived.updatedAt)
     }
 
+    @Test(.enabled(if: demoURL != nil), .timeLimit(.minutes(1)))
+    func aCreatedChannelOpensEmptyAndTakesAMemberWithTheServersEvents() async throws {
+        let api = try ChannelAPI(serverURL: #require(Self.demoURL))
+        try #require(api.baseURL.port != 3100 && ["localhost", "127.0.0.1"].contains(api.baseURL.host))
+        var catalog = api.subscribeToCatalog().makeAsyncIterator()
+        guard case .event(.snapshot(let before)) = try await catalog.next() else {
+            Issue.record("The catalog stream opens with a snapshot")
+            return
+        }
+        let model = try #require(before.channels.first?.model)
+        let created = try await api.createChannel(.init(name: " Launch site ", purpose: "Ship it.", model: model))
+        #expect(created.name == "Launch site" && created.latestSequence == 0 && created.group == nil)
+        var listed: Channel?
+        while listed == nil, let item = try await catalog.next() {
+            if case .event(.channelUpserted(let channel)) = item, channel.id == created.id { listed = channel }
+        }
+        #expect(listed == created)
+
+        var channel = api.subscribe(channelId: created.id).makeAsyncIterator()
+        guard case .snapshot(let opened) = try await channel.next() else {
+            Issue.record("The new channel's stream opens with a snapshot")
+            return
+        }
+        #expect(opened.channel.purpose == "Ship it." && opened.members.isEmpty && opened.messages.isEmpty)
+        let member = try await api.createMember(channelId: created.id, input: .init(name: "Nova"))
+        #expect(member.channelId == created.id && member.model == model, "The workspace's default model")
+        guard case .change(.message(let joined), _) = try await channel.next() else {
+            Issue.record("The join comes back as a message event")
+            return
+        }
+        #expect(joined.system?.type == "member_joined" && joined.system?.member == member)
+        var added: ChannelAgent?
+        while added == nil, let item = try await catalog.next() {
+            if case .event(.memberUpserted(let agent)) = item { added = agent }
+        }
+        #expect(added == member)
+        await #expect(throws: ChannelAPIError.http(status: 422, message: "Nova already uses the @nova mention.")) {
+            try await api.createMember(channelId: created.id, input: .init(name: "nova"))
+        }
+    }
+
     @Test(.enabled(if: demoURL != nil))
     func catalogSnapshotPostRepeatReadAndResume() async throws {
         let api = try ChannelAPI(serverURL: #require(Self.demoURL))
