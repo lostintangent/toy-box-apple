@@ -26,9 +26,14 @@ struct DemoIntegrationTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let servers = ChannelServers(nil, savingTo: defaults, outbox: ChannelOutbox(folder: folder),
                                      connections: ChannelConnections(), isActive: false, streamsInBackground: false)
-        // Nothing listens on port 1, and a channel's own path answers, but not as Toy Box.
+        // Nothing listens on port 1, a silent port accepts and never answers, and a channel's own
+        // path answers, but not as Toy Box.
+        let silent = try SilentPort()
+        defer { silent.close() }
         let notToyBox = demo + "/api/v1/channels/studio-demo"
-        let connected = await servers.connectFirst(of: ["http://127.0.0.1:1", notToyBox, demo])
+        let started = ContinuousClock.now
+        let connected = await servers.connectFirst(of: ["http://127.0.0.1:1", silent.address, notToyBox, demo])
+        #expect(ContinuousClock.now - started < .seconds(5), "A silent port gets 2 s, not URLSession's minute")
         #expect(connected?.api.baseURL == (try ChannelAPI(serverURL: demo)).baseURL)
         #expect(servers.catalogs.count == 1 && ChannelServers.saved(in: defaults) == connected?.api.baseURL.absoluteString)
         #expect(await servers.connectFirst(of: ["http://127.0.0.1:1"]) == nil)
@@ -136,4 +141,28 @@ struct DemoIntegrationTests {
         }
         #expect(bookmarks == [[9, 12, 15], [9, 15]])
     }
+}
+
+/// A port that accepts connections and never answers: the kernel completes each handshake into the
+/// listen queue, and nothing ever reads it.
+private struct SilentPort {
+    let descriptor: Int32
+    let address: String
+
+    init() throws {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        var bound = sockaddr_in(sin_len: UInt8(MemoryLayout<sockaddr_in>.size), sin_family: sa_family_t(AF_INET),
+                                sin_port: 0, sin_addr: in_addr(s_addr: inet_addr("127.0.0.1")), sin_zero: (0, 0, 0, 0, 0, 0, 0, 0))
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let listening = withUnsafeMutablePointer(to: &bound) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(descriptor, $0, length) == 0 && listen(descriptor, 8) == 0 && getsockname(descriptor, $0, &length) == 0
+            }
+        }
+        guard descriptor >= 0, listening else { throw POSIXError(.EADDRNOTAVAIL) }
+        self.descriptor = descriptor
+        address = "http://127.0.0.1:\(UInt16(bigEndian: bound.sin_port))"
+    }
+
+    func close() { Darwin.close(descriptor) }
 }

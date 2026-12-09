@@ -71,10 +71,16 @@ public final class ChannelServers {
     }
 
     /// Reads the server at an address once, and if it answers, saves its address and opens its
-    /// peers. A failure throws, with nothing saved.
+    /// peers. A failure throws, with nothing saved, as does a cancellation, even after the answer.
     public func connect(_ address: String) async throws -> ChannelCatalogStore {
+        try await connect(address, timeout: nil)
+    }
+
+    private func connect(_ address: String, timeout: TimeInterval?) async throws -> ChannelCatalogStore {
         let api = try ChannelAPI(serverURL: address, session: session)
-        let server = try await api.server()
+        let server = try await api.server(timeout: timeout)
+        // A connect the user replaced while its answer was on the way saves nothing.
+        try Task.checkCancellation()
         let catalog = open(api, name: server.name)
         catalogs.append(catalog)
         save()
@@ -87,10 +93,11 @@ public final class ChannelServers {
 
     /// Connects the first of `addresses` that answers as Toy Box, or nil when none does. Anything else
     /// on a port, such as another app's development server, falls through to the next, as does a port
-    /// nothing listens on, which refuses at once.
+    /// nothing listens on, which refuses at once. Toy Box on this Mac answers in milliseconds, so a port
+    /// that accepts but stays silent gets 2 s, not a minute.
     public func connectFirst(of addresses: [String] = ChannelServers.thisMac) async -> ChannelCatalogStore? {
         for address in addresses {
-            if let catalog = try? await connect(address) { return catalog }
+            if let catalog = try? await connect(address, timeout: 2) { return catalog }
         }
         return nil
     }
