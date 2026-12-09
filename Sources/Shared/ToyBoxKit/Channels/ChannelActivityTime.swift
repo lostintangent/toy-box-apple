@@ -19,25 +19,33 @@ public enum ChannelActivityTime {
 
     public static func label(for date: Date, now: Date, calendar: Calendar = .current) -> String {
         switch day(of: date, now: now, calendar: calendar) {
-        case .today: date.formatted(date: .omitted, time: .shortened)
+        case .today: date.formatted(Date.FormatStyle(calendar, date: .omitted, time: .shortened))
         case .yesterday: String(localized: "Yesterday")
-        case .weekday: date.formatted(.dateTime.weekday(.wide))
-        case .older: date.formatted(.dateTime.month(.defaultDigits).day().year(.twoDigits))
+        case .weekday: date.formatted(Date.FormatStyle(calendar).weekday(.wide))
+        case .older: date.formatted(Date.FormatStyle(calendar).month(.defaultDigits).day().year(.twoDigits))
         }
     }
 
     /// The time as VoiceOver speaks it, such as "today at 4:55 PM", for labels that name it.
     public static func spokenLabel(for date: Date, now: Date, calendar: Calendar = .current) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
+        let time = date.formatted(Date.FormatStyle(calendar, date: .omitted, time: .shortened))
         switch day(of: date, now: now, calendar: calendar) {
         case .today: return "today at \(time)"
         case .yesterday: return "yesterday at \(time)"
-        case .weekday: return "\(date.formatted(.dateTime.weekday(.wide))) at \(time)"
-        case .older: return date.formatted(date: .long, time: .omitted)
+        case .weekday: return "\(date.formatted(Date.FormatStyle(calendar).weekday(.wide))) at \(time)"
+        case .older: return date.formatted(Date.FormatStyle(calendar, date: .long, time: .omitted))
         }
     }
 
     public static func accessibilityLabel(for date: Date, now: Date, calendar: Calendar = .current) -> String {
         "Last activity \(spokenLabel(for: date, now: now, calendar: calendar))"
+    }
+}
+
+extension Date.FormatStyle {
+    /// A format in `calendar`'s time zone and locale, so it shows the day that calendar picked.
+    init(_ calendar: Calendar, date: DateStyle? = nil, time: TimeStyle? = nil) {
+        self.init(date: date, time: time, locale: calendar.locale ?? .autoupdatingCurrent, calendar: calendar,
+                  timeZone: calendar.timeZone)
     }
 }

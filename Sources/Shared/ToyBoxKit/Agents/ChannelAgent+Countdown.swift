@@ -1,11 +1,11 @@
 import Foundation
 
 extension ChannelAgent {
-    package struct Countdown: Equatable, Sendable {
-        package let text: String
+    public struct Countdown: Equatable, Sendable {
+        public let text: String
         package let spoken: String
 
-        package init(wake: Date, now: Date, locale: Locale = .current) {
+        public init(wake: Date, now: Date, locale: Locale = .current) {
             let minutes = Int(ceil(wake.timeIntervalSince(now) / 60))
             guard minutes > 0 else {
                 text = "Due"
@@ -18,7 +18,7 @@ extension ChannelAgent {
             spoken = "checks again in " + duration.formatted(.units(allowed: units, width: .wide).locale(locale))
         }
 
-        package static func wake(for presence: ChannelAgent.Status?, isAvailable: Bool) -> Date? {
+        public static func wake(for presence: ChannelAgent.Status?, isAvailable: Bool) -> Date? {
             guard isAvailable, let presence, presence.state == "waiting", let raw = presence.wakeAt else { return nil }
             return (try? Date(raw, strategy: .iso8601))
         }

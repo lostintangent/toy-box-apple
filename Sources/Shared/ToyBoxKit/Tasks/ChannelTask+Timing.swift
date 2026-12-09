@@ -10,8 +10,8 @@ extension ChannelTask {
             self.checkInMinutes = checkInMinutes
         }
 
-        package var elapsedText: String { Self.duration(elapsedMinutes) }
-        package var checkInText: String? { checkInMinutes.map { Self.duration($0) } }
+        public var elapsedText: String { Self.duration(elapsedMinutes) }
+        public var checkInText: String? { checkInMinutes.map { Self.duration($0) } }
         package var elapsedHelp: String { "Elapsed: \(Self.duration(elapsedMinutes, spoken: true))" }
         package var checkInHelp: String? {
             checkInMinutes.map {
