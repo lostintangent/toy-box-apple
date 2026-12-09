@@ -183,9 +183,8 @@ public struct ChannelAPI: Sendable {
         parts.scheme = scheme ?? parts.scheme
         let suffix = components.map { $0.addingPercentEncoding(withAllowedCharacters: Self.unreserved)! }
             .joined(separator: "/")
-        parts.percentEncodedPath = parts.percentEncodedPath.replacingOccurrences(of: "/+$", with: "",
-                                                                                 options: .regularExpression)
-            + "/" + suffix
+        while parts.percentEncodedPath.hasSuffix("/") { parts.percentEncodedPath.removeLast() }
+        parts.percentEncodedPath += "/" + suffix
         parts.queryItems = query.isEmpty ? nil : query
         return parts.url!
     }
