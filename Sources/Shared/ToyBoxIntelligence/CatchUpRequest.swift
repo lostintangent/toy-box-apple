@@ -1,4 +1,5 @@
 import ToyBoxKit
+import TranscriptKit
 import Foundation
 import Synchronization
 
@@ -270,14 +271,10 @@ extension String {
         text = text.replacing(/(\*\*|__|~~)/, with: "")
         text = text.replacing(/(?m)^\s{0,3}(#{1,6}|>)\s*/, with: "")
         text = text.replacing(/(?m)^\s*([-*+]|\d+[.)])\s+/, with: "; ")
-        text = text.replacing(/(^|[^a-zA-Z0-9-])@([a-zA-Z0-9][a-zA-Z0-9-]*)/, with: { match in
-            let handle = match.2.lowercased()
-            if handle == "everyone" { return String(match.1) + mention(nil) }
-            guard let agent = agents.first(where: { $0.handle == handle }) else {
-                return String(match.0)
-            }
-            return String(match.1) + mention(agent)
-        })
+        for found in text.mentions.reversed() {
+            let agent = agents.first { $0.handle == found.handle }
+            if found.handle == "everyone" || agent != nil { text.replaceSubrange(found.range, with: mention(agent)) }
+        }
         text = text.replacing(/\s+/, with: " ")
         text = text.replacing(/^[;\s]+/, with: "")
         text = text.replacing(/\s+;/, with: ";")

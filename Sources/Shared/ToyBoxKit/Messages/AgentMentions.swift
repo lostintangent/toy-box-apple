@@ -1,4 +1,5 @@
 import Foundation
+import TranscriptKit
 
 public struct AgentMentions: Equatable, Sendable {
     public var handles: [String]
@@ -7,7 +8,6 @@ public struct AgentMentions: Equatable, Sendable {
 
 // Compiled once. A regex literal inside a function builds its program again on every call. A
 // Regex is immutable apart from compiling its program, which it publishes atomically on first use.
-nonisolated(unsafe) private let agentMentionPattern = /(?:^|[^a-zA-Z0-9-])@([a-zA-Z0-9][a-zA-Z0-9-]*)/
 nonisolated(unsafe) private let leadingMentionPattern = /^\s*@([a-zA-Z0-9][a-zA-Z0-9-]*)(?=[\s,:]|$)[\s,:]*/
 
 private func mayMention(_ content: String) -> Bool { content.utf8.contains(UInt8(ascii: "@")) }
@@ -16,12 +16,9 @@ extension AgentMentions {
     public init(parsing content: String) {
         var handles: [String] = []
         var mentionAll = false
-        if mayMention(content) {
-            for match in content.matches(of: agentMentionPattern) {
-                let handle = match.1.lowercased()
-                if handle == "everyone" { mentionAll = true }
-                else if !handles.contains(handle) { handles.append(handle) }
-            }
+        for mention in content.mentions {
+            if mention.handle == "everyone" { mentionAll = true }
+            else if !handles.contains(mention.handle) { handles.append(mention.handle) }
         }
         self.init(handles: handles, mentionAll: mentionAll)
     }
