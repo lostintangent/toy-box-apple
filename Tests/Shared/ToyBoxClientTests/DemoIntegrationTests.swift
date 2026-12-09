@@ -18,6 +18,22 @@ struct DemoIntegrationTests {
         #expect(selection.selected?.provider == channel.model.provider)
     }
 
+    @Test(.enabled(if: demoURL != nil), .timeLimit(.minutes(1)))
+    @MainActor func theFirstAddressThatAnswersAsToyBoxConnects() async throws {
+        let demo = try #require(Self.demoURL)
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let servers = ChannelServers(nil, savingTo: defaults, outbox: ChannelOutbox(folder: folder),
+                                     connections: ChannelConnections(), isActive: false, streamsInBackground: false)
+        // Nothing listens on port 1, and a channel's own path answers, but not as Toy Box.
+        let notToyBox = demo + "/api/v1/channels/studio-demo"
+        let connected = await servers.connectFirst(of: ["http://127.0.0.1:1", notToyBox, demo])
+        #expect(connected?.api.baseURL == (try ChannelAPI(serverURL: demo)).baseURL)
+        #expect(servers.catalogs.count == 1 && ChannelServers.saved(in: defaults) == connected?.api.baseURL.absoluteString)
+        #expect(await servers.connectFirst(of: ["http://127.0.0.1:1"]) == nil)
+    }
+
     @Test(.enabled(if: demoURL != nil))
     func theDemoFilesAPinnedAndAnArchivedChannelAndRefilesOneWithoutMovingIt() async throws {
         let api = try ChannelAPI(serverURL: #require(Self.demoURL))

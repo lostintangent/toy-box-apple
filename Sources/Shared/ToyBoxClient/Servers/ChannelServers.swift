@@ -82,6 +82,19 @@ public final class ChannelServers {
         return catalog
     }
 
+    /// Toy Box on this Mac: the app's own server, then a development build's.
+    nonisolated public static let thisMac = ["http://localhost:3000", "http://localhost:3100"]
+
+    /// Connects the first of `addresses` that answers as Toy Box, or nil when none does. Anything else
+    /// on a port, such as another app's development server, falls through to the next, as does a port
+    /// nothing listens on, which refuses at once.
+    public func connectFirst(of addresses: [String] = ChannelServers.thisMac) async -> ChannelCatalogStore? {
+        for address in addresses {
+            if let catalog = try? await connect(address) { return catalog }
+        }
+        return nil
+    }
+
     /// Disconnects every server and forgets the address, which leaves no servers.
     public func disconnect() {
         for catalog in catalogs {
