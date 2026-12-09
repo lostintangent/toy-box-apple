@@ -24,7 +24,7 @@ final class ChannelNotifications: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private let replyCategories = ReplyCategoryPublisher(base: ChannelNotifications.baseCategories())
 
     private struct Server {
-        var policy = Policy()
+        var policy = ChannelNotification.Policy()
         var current: Current?
         var withdrawn: Current?
     }
@@ -89,20 +89,20 @@ final class ChannelNotifications: NSObject, UNUserNotificationCenterDelegate {
     func update(channels: [Channel], activeChannelID: String?, serverURL: String) {
         var server = servers[serverURL] ?? Server()
         server.current = Current(channels: channels, activeChannelID: activeChannelID)
-        let events = server.policy.events(
+        let milestones = server.policy.milestones(
             channels: channels, activeChannelID: activeChannelID,
             enabled: UserDefaults.standard.bool(forKey: "notificationsEnabled"),
             requests: UserDefaults.standard.object(forKey: "requestNotifications") as? Bool != false,
             completions: UserDefaults.standard.bool(forKey: "completionNotifications")
         )
         servers[serverURL] = server
-        for event in events {
-            deliver(event, serverURL: serverURL)
+        for milestone in milestones {
+            deliver(milestone, serverURL: serverURL)
         }
         withdrawStale(serverURL)
     }
 
-    private func deliver(_ event: Event, serverURL: String) {
+    private func deliver(_ event: ChannelNotification.Milestone, serverURL: String) {
         let request = event.kind == .request ? resolveRequest?(event.channel, event.sequence, serverURL) : nil
         Task {
             if let labels = request?.message.suggestedReplies, !labels.isEmpty {
@@ -116,7 +116,8 @@ final class ChannelNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    static func content(for event: Event, serverURL: String, request: ChannelRequestMessage?) -> UNNotificationContent {
+    static func content(for event: ChannelNotification.Milestone, serverURL: String,
+                        request: ChannelRequestMessage?) -> UNNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = event.channel.name
         content.sound = .default
@@ -231,36 +232,6 @@ final class ChannelNotifications: NSObject, UNUserNotificationCenterDelegate {
                                sequence: sequence),
                 serverURL: server)
             await MainActor.run { onActivate?(activation) }
-        }
-    }
-
-    struct Event: Equatable {
-        let channel: Channel
-        let sequence: Int
-        let kind: ChannelPushPayload.Kind
-    }
-
-    struct Policy {
-        private var milestones: [String: (request: Int?, completion: Int?)] = [:]
-        private var hasBaseline = false
-
-        mutating func events(channels: [Channel], activeChannelID: String?, enabled: Bool,
-                             requests: Bool = true, completions: Bool = false) -> [Event] {
-            let shouldNotify = hasBaseline
-            hasBaseline = true
-            var result: [Event] = []
-            for channel in channels {
-                let old = milestones[channel.id]
-                milestones[channel.id] = (channel.requestSequence, channel.completedSequence)
-                guard shouldNotify, enabled, channel.id != activeChannelID else { continue }
-                if let sequence = channel.requestSequence, old?.request != sequence, requests {
-                    result.append(Event(channel: channel, sequence: sequence, kind: .request))
-                } else if let sequence = channel.completedSequence, sequence > channel.seenThrough,
-                          old?.completion != sequence, completions {
-                    result.append(Event(channel: channel, sequence: sequence, kind: .completion))
-                }
-            }
-            return result
         }
     }
 }

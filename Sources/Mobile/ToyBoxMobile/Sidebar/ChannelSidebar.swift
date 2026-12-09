@@ -552,21 +552,21 @@ private struct ChannelSidebarServerHeader: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let footer = SidebarFooter(catalog.connection)
+        let connection = catalog.connection
         let failure = catalog.phase.message
         let host = ChannelCatalogStore.name(of: catalog.api.baseURL.absoluteString)
         // Archived channels wait in the Archived row, so the count leaves them out.
         let channels = catalog.state.map { _ in catalog.channels.count { $0.group != .archived } }
         let value = [channels.map { "\($0) \($0 == 1 ? "channel" : "channels")" },
                      catalog.name == host ? nil : host,
-                     footer.accessibilityValue,
+                     connection.accessibilityValue,
                      waits ? "waiting for you" : nil].compactMap(\.self)
         Button {
             withAnimation { isExpanded.toggle() }
         } label: {
             HStack(spacing: 8) {
                 // A healthy server's name starts at the header's edge.
-                if footer.isFailing {
+                if connection.isFailing {
                     Color.clear.frame(width: SidebarFailureDot.size, height: SidebarFailureDot.size)
                 }
                 Text(catalog.name).lineLimit(1).truncationMode(.middle)
@@ -598,7 +598,7 @@ private struct ChannelSidebarServerHeader: View {
         .accessibilityAddTraits(.isHeader)
         .overlay(alignment: .leading) {
             if let failure {
-                SidebarFailureDot(footer: footer, server: host, failure: failure, openSettings: openSettings)
+                SidebarFailureDot(connection: connection, server: host, failure: failure, openSettings: openSettings)
             }
         }
     }

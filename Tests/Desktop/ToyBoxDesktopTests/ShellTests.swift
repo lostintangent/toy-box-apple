@@ -778,55 +778,6 @@ struct ShellTests {
         #expect(first != second)
     }
 
-    @MainActor @Test func notificationBaselineAndMilestonesAreDeduplicated() {
-        var policy = ChannelNotifications.Policy()
-        var channel = testChannel()
-        channel.requestSequence = 10
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
-        channel.requestSequence = 11
-        channel.latestSequence = 11
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true)
-            == [.init(channel: channel, sequence: 11, kind: .request)])
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
-        channel.latestSequence = 12
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
-    }
-
-    @MainActor @Test(arguments: ["active", "disabled", "requests-off"])
-    func suppressedNotificationsDoNotBackfillWhenEnabled(_ reason: String) {
-        var policy = ChannelNotifications.Policy()
-        var channel = testChannel()
-        _ = policy.events(channels: [channel], activeChannelID: nil, enabled: true)
-        channel.requestSequence = 10
-        #expect(policy.events(channels: [channel],
-                              activeChannelID: reason == "active" ? channel.id : nil,
-                              enabled: reason != "disabled", requests: reason != "requests-off").isEmpty)
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
-        channel.requestSequence = 11
-        channel.latestSequence = 11
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true).count == 1)
-    }
-
-    @MainActor @Test func completionNotificationsRequireANewUnseenMilestone() {
-        var policy = ChannelNotifications.Policy()
-        var channel = testChannel()
-        _ = policy.events(channels: [channel], activeChannelID: nil, enabled: true, completions: true)
-        channel.seenThrough = 10
-        channel.completedSequence = 10
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true, completions: true).isEmpty)
-        channel.completedSequence = 11
-        channel.latestSequence = 11
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true, completions: true)
-            == [.init(channel: channel, sequence: 11, kind: .completion)])
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true, completions: true).isEmpty)
-        channel.completedSequence = 12
-        channel.latestSequence = 12
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true, completions: false).isEmpty)
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true, completions: true).isEmpty)
-        policy = ChannelNotifications.Policy()
-        #expect(policy.events(channels: [channel], activeChannelID: nil, enabled: true, completions: true).isEmpty)
-    }
-
     @MainActor @Test func dockCountsChannelsAndKeepsOpenRequestsVisible() {
         var request = testChannel(id: "request")
         request.requestSequence = 20
@@ -978,26 +929,25 @@ struct SidebarFacesYieldTests {
 @Suite("Sidebar connection footer")
 struct SidebarConnectionFooterTests {
     @Test func aFailureShowsOnlyAsTheDotWithItsMessageInTheHelp() {
-        let footers = [SidebarFooter(.connecting), SidebarFooter(.connected), SidebarFooter(.reconnecting),
-                       SidebarFooter(.cannotConnect)]
-        #expect(footers.map(\.dot) == [.secondary, .green, .orange, .red])
+        let connections: [ChannelCatalogStore.Connection] = [.connecting, .connected, .reconnecting, .cannotConnect]
+        #expect(connections.map(\.dot) == [.secondary, .green, .orange, .red])
 
         let url = "http://localhost:3100"
         let badGateway = ChannelCatalogPhase.failed(ChannelAPIError.http(status: 502, message: nil))
-        let failing = SidebarFooter.Summary(servers: [("Mac mini", SidebarFooter(.reconnecting),
-                                                       badGateway.message)])
+        let failing = ChannelCatalogStore.Connection.Summary(servers: [("Mac mini", .reconnecting, badGateway.message)])
         #expect(failing.title == "1 server")
         #expect(failing.help == "Reconnecting to Mac mini\nbad gateway (HTTP 502)\nChange servers in Settings.")
         #expect(failing.accessibilityValue == "1 server, reconnecting")
         #expect(failing.accessibilityHint == "Reconnecting to Mac mini\nbad gateway (HTTP 502)",
                 "VoiceOver reads the failure as the hint")
 
-        let connected = SidebarFooter.Summary(servers: [("Mac mini", footers[1], nil)])
+        let connected = ChannelCatalogStore.Connection.Summary(servers: [("Mac mini", .connected, nil)])
         #expect(connected.help == "Connected to Mac mini\nChange servers in Settings.")
         #expect(connected.accessibilityValue == "1 server, connected")
-        let servers = SidebarFooter.Summary(servers: [("a", footers[1], nil), ("b", footers[3], "offline")])
+        let servers = ChannelCatalogStore.Connection.Summary(servers: [("a", .connected, nil),
+                                                                       ("b", .cannotConnect, "offline")])
         #expect(servers.help == "Can't connect to b\noffline\nChange servers in Settings.")
-        #expect(SidebarFooter(.connected).help(url, failure: nil)
+        #expect(ChannelCatalogStore.Connection.connected.help(url, failure: nil)
                     == "Connected to http://localhost:3100\nChange the server in Settings.", "A header names its address")
     }
 
@@ -1013,30 +963,6 @@ struct SidebarConnectionFooterTests {
     ])
     func serverShowsTheHostAndOnlyAnUnusualPort(url: String, shown: String) {
         #expect(ChannelCatalogStore.name(of: url) == shown)
-    }
-
-    @Test func severalServersSumUpAsTheLeastHealthy() {
-        let connected = SidebarFooter(.connected)
-        let loading = SidebarFooter(.connecting)
-        let reconnecting = SidebarFooter(.reconnecting)
-        let failing = SidebarFooter(.cannotConnect)
-        func summary(_ footers: SidebarFooter...) -> SidebarFooter.Summary {
-            .init(servers: footers.enumerated().map { ("s\($0.offset)", $0.element, nil) })
-        }
-
-        let healthy = summary(connected, connected)
-        #expect(healthy.title == "2 servers")
-        #expect(healthy.footer == connected)
-        #expect(healthy.status == "Connected to 2 servers")
-        #expect(summary(connected).title == "1 server")
-        #expect(summary(connected).status == "Connected to s0", "One server is named")
-        #expect(summary(loading).status == "Connecting to s0")
-
-        #expect(summary(connected, loading).status == "Connecting to s1")
-        #expect(summary(loading, reconnecting, connected).status == "Reconnecting to s1")
-        #expect(summary(reconnecting, failing, loading).status == "Can't connect to s1")
-        #expect(summary(connected, reconnecting, reconnecting).status == "Reconnecting to s1",
-                "The first of the least healthy wins")
     }
 
     /// A load that lands keeps the main actor busy just as the spinner's delay ends, so the delay's

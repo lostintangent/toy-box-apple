@@ -70,10 +70,9 @@ struct ChannelSidebar: View {
     }
 
     /// The footer's servers. A launch server the app can't use counts as one that can't connect.
-    private var summary: SidebarFooter.Summary {
+    private var summary: ChannelCatalogStore.Connection.Summary {
         guard let error = model.configurationError else { return .init(catalogs: model.servers.shown) }
-        let footer = SidebarFooter(.cannotConnect)
-        return .init(servers: [(ChannelCatalogStore.name(of: model.serverURL), footer, error)])
+        return .init(servers: [(ChannelCatalogStore.name(of: model.serverURL), .cannotConnect, error)])
     }
 
     /// The list's own selection, which follows `selection` except during a Command-click.
@@ -389,15 +388,15 @@ private struct SidebarServerHeader: View {
     private static let chevronSlot: CGFloat = 22
 
     var body: some View {
-        let footer = SidebarFooter(catalog.connection)
+        let connection = catalog.connection
         let failure = catalog.phase.message
         let address = catalog.api.baseURL.absoluteString
         let host = ChannelCatalogStore.name(of: address)
-        let value = catalog.name == host ? footer.accessibilityValue : "\(host), \(footer.accessibilityValue)"
+        let value = catalog.name == host ? connection.accessibilityValue : "\(host), \(connection.accessibilityValue)"
         HStack(spacing: 6) {
             // A healthy server's name starts at the header's edge.
-            if footer.isFailing || showsSpinner {
-                SidebarStatusDot(footer: footer, spinning: showsSpinner)
+            if connection.isFailing || showsSpinner {
+                SidebarStatusDot(connection: connection, spinning: showsSpinner)
             }
             // The footer's status line at rest.
             Text(catalog.name).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
@@ -412,7 +411,7 @@ private struct SidebarServerHeader: View {
             }
         }
         .modifier(SpinnerDelay(busy: busy, spinning: $showsSpinner))
-        .help(footer.help(address, failure: failure))
+        .help(connection.help(address, failure: failure))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(catalog.name)
         .accessibilityValue(waits ? "\(value), waiting for you" : value)

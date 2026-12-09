@@ -132,18 +132,18 @@ private struct ServerRow: View {
     let catalog: ChannelCatalogStore
 
     var body: some View {
-        let footer = SidebarFooter(catalog.connection)
+        let connection = catalog.connection
         let update = catalog.update
         let isConnected = catalog.phase.failure == nil
         // The dot already says it can't connect, so the row says so only when it shows nothing else.
         let cantConnect = !isConnected && update.phase != .checking && update.phase != .reconnecting
         HStack(spacing: 8) {
             HStack(spacing: 10) {
-                Circle().fill(footer.dot).frame(width: 8, height: 8)
+                Circle().fill(connection.dot).frame(width: 8, height: 8)
                     .accessibilityHidden(true)
                 Text(catalog.name).lineLimit(1)
                     // The dot's meaning, read once for the row.
-                    .accessibilityValue(footer.accessibilityValue)
+                    .accessibilityValue(connection.accessibilityValue)
             }
             Spacer(minLength: 0)
             if cantConnect {

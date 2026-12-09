@@ -53,4 +53,46 @@ public enum ChannelNotification {
             self.sequence = kind == .request ? sequence : nil
         }
     }
+
+    /// A channel's new request or completion, which this device notifies about.
+    public struct Milestone: Equatable, Sendable {
+        public let channel: Channel
+        public let sequence: Int
+        public let kind: ChannelPushPayload.Kind
+
+        public init(channel: Channel, sequence: Int, kind: ChannelPushPayload.Kind) {
+            self.channel = channel
+            self.sequence = sequence
+            self.kind = kind
+        }
+    }
+
+    /// Which of a server's catalog updates notify: each request or unseen completion once, never the
+    /// ones already there at the first update, and none for the active channel or while turned off,
+    /// which also don't come back once they're turned on.
+    public struct Policy: Sendable {
+        private var last: [String: (request: Int?, completion: Int?)] = [:]
+        private var hasBaseline = false
+
+        public init() {}
+
+        public mutating func milestones(channels: [Channel], activeChannelID: String?, enabled: Bool,
+                                        requests: Bool = true, completions: Bool = false) -> [Milestone] {
+            let shouldNotify = hasBaseline
+            hasBaseline = true
+            var result: [Milestone] = []
+            for channel in channels {
+                let old = last[channel.id]
+                last[channel.id] = (channel.requestSequence, channel.completedSequence)
+                guard shouldNotify, enabled, channel.id != activeChannelID else { continue }
+                if let sequence = channel.requestSequence, old?.request != sequence, requests {
+                    result.append(Milestone(channel: channel, sequence: sequence, kind: .request))
+                } else if let sequence = channel.completedSequence, sequence > channel.seenThrough,
+                          old?.completion != sequence, completions {
+                    result.append(Milestone(channel: channel, sequence: sequence, kind: .completion))
+                }
+            }
+            return result
+        }
+    }
 }
