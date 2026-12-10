@@ -94,6 +94,25 @@ struct DemoIntegrationTests {
     }
 
     @Test(.enabled(if: demoURL != nil))
+    func aPictureSentToAnyChannelLoadsAtTheLinkItEchoes() async throws {
+        let api = try ChannelAPI(serverURL: #require(Self.demoURL))
+        try #require(api.baseURL.port != 3100 && ["localhost", "127.0.0.1"].contains(api.baseURL.host))
+        let channels = try await api.catalog().channels
+        let main = try #require(channels.first { $0.id == "studio-demo" })
+        let pinned = try #require(channels.first { $0.group == .pinned })
+        let created = try await api.createChannel(.init(name: "Darkroom", model: main.model))
+        for channel in [main, pinned, created] {
+            let picture = Data(channel.id.utf8)
+            let sent = try await api.post(channelId: channel.id, content: "", attachments: [
+                ChannelAttachment(mimeType: "image/png", base64: picture.base64EncodedString()),
+            ])
+            let link = try #require(sent.attachments?.first?.url.flatMap(api.resourceURL))
+            let (data, response) = try await api.session.data(from: link)
+            #expect((response as? HTTPURLResponse)?.statusCode == 200 && data == picture, "\(channel.id)")
+        }
+    }
+
+    @Test(.enabled(if: demoURL != nil))
     func catalogSnapshotPostRepeatReadAndResume() async throws {
         let api = try ChannelAPI(serverURL: #require(Self.demoURL))
         // Any loopback demo, including one on its own TOY_BOX_DEMO_PORT, but never the live server.
