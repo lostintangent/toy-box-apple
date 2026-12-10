@@ -74,15 +74,17 @@ struct ChannelNotificationTests {
         #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
     }
 
-    @Test(arguments: ["active", "disabled", "requests-off"])
+    @Test(arguments: ["active", "archived", "disabled", "requests-off"])
     func suppressedNotificationsDoNotBackfillWhenEnabled(_ reason: String) {
         var policy = ChannelNotification.Policy()
         var channel = self.channel("test")
         _ = policy.milestones(channels: [channel], activeChannelID: nil, enabled: true)
         channel.requestSequence = 10
+        channel.group = reason == "archived" ? .archived : nil
         #expect(policy.milestones(channels: [channel],
                               activeChannelID: reason == "active" ? channel.id : nil,
                               enabled: reason != "disabled", requests: reason != "requests-off").isEmpty)
+        channel.group = nil
         #expect(policy.milestones(channels: [channel], activeChannelID: nil, enabled: true).isEmpty)
         channel.requestSequence = 11
         channel.latestSequence = 11

@@ -47,6 +47,18 @@ struct ChannelWaitingRequestsTests {
         #expect(catalog.existingChannel(id: "a") == nil, "Reading a request never opens its channel")
     }
 
+    @Test func anArchivedChannelsRequestIsLeftOutLikeTheServersBadge() async throws {
+        var archived = listed("old", request: asked(8, in: "old", "Still need this?", at: "12:00"))
+        archived.group = .archived
+        let list = ChannelCatalog(lead: testLeadProfile, channels: [
+            listed("a", request: asked(4, in: "a", "Ship it?", at: "09:00")), archived,
+        ])
+        let transport = MockTransport { _, _ in try .json(list) }
+        let catalog = ChannelCatalogStore(api: try transport.api())
+        await catalog.refresh()
+        #expect(catalog.waitingRequests().map(\.channel.id) == ["a"])
+    }
+
     @Test func everyServersRequestsMergeNewestFirstEachOnItsOwnServer() async throws {
         let workList = ChannelCatalog(lead: testLeadProfile, channels: [
             listed("test", request: asked(3, in: "test", "Work's?", at: "09:00")),
