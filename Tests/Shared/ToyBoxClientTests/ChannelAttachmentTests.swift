@@ -56,6 +56,15 @@ struct ChannelAttachmentTests {
         #expect(try await ChannelThumbnails.image(at: smallFile, for: small, api: api, scale: 2) === whole)
     }
 
+    @Test func aServedAttachmentDownloadsThroughItsAPIsSession() async throws {
+        let png = try #require(Data(base64Encoded: try encodedImage(width: 2, height: 2, type: .png)))
+        let mock = MockTransport { _, _ in MockResponse(contentType: "image/png", body: png) }
+        let attachment = ChannelAttachment(name: "served.png", url: "/api/serve/\(UUID()).png", mimeType: "image/png")
+        let file = try await ChannelAttachmentCache.shared.file(for: attachment, api: try mock.api())
+        #expect(try Data(contentsOf: file) == png)
+        #expect(mock.requests.map(\.url?.path) == [attachment.url])
+    }
+
     @Test func aSharpRememberedThumbnailLoadsWithItsFileAndAMissingFileIsFetchedAgain() async throws {
         let attachment = ChannelAttachment(name: "remembered.png", mimeType: "image/png",
                                            base64: try encodedImage(width: 1000, height: 500, type: .png))

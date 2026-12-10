@@ -76,7 +76,7 @@ public actor ChannelAttachmentCache {
             try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
             if !reload && FileManager.default.fileExists(atPath: destination.path) { return destination }
             if let remote {
-                let (temporary, response) = try await URLSession.shared.download(from: remote)
+                let (temporary, response) = try await api.session.download(from: remote)
                 guard let response = response as? HTTPURLResponse else { throw ChannelAttachmentError.invalidData }
                 guard (200..<300).contains(response.statusCode) else {
                     throw ChannelAttachmentError.response(response.statusCode)
