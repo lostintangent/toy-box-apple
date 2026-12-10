@@ -8,8 +8,8 @@ import Observation
 /// at once, and a reply that ends Not sent brings its request back as a waiting row. It holds the
 /// cards' rules, and the app draws them and supplies their motion.
 @MainActor @Observable
-package final class NeedsYouCards {
-    package enum Phase: Equatable {
+public final class NeedsYouCards {
+    public enum Phase: Equatable {
         /// The card lifted above the list, with the field for a typed reply.
         case composing
         /// The outbox is saving the reply, which holds the card for that moment.
@@ -36,9 +36,9 @@ package final class NeedsYouCards {
 
     private var answer: Answer?
     /// The typed reply, kept while its card lands, or the chosen reply once it's sending.
-    package var words = ""
+    public var words = ""
     /// The card the person opened, which stays open while its request waits.
-    package private(set) var opened: ChannelWaitingRequest.ID?
+    public private(set) var opened: ChannelWaitingRequest.ID?
     /// A sent typed reply's card while it shrinks from above the list back into its row.
     package private(set) var landing: ChannelWaitingRequest?
     @ObservationIgnored private let checks: CardChecks
@@ -49,7 +49,7 @@ package final class NeedsYouCards {
     ///   - checks: The list's done checks, which a row wears once its reply sends, and the cards' motion.
     ///   - draft: The channel's composer draft, which keeps a typed reply left mid-way.
     ///   - announce: Speaks a VoiceOver announcement.
-    package init(checks: CardChecks, draft: @escaping @MainActor (ChannelStore) -> ComposerDraft,
+    public init(checks: CardChecks, draft: @escaping @MainActor (ChannelStore) -> ComposerDraft,
                  announce: @escaping @MainActor (String) -> Void = CardMotion.announce) {
         self.checks = checks
         self.draft = draft
@@ -58,14 +58,14 @@ package final class NeedsYouCards {
 
     /// The request being answered, as it was when the answer began, since the waiting requests drop
     /// it once the outbox has the answer.
-    package var replying: ChannelWaitingRequest? { answer?.entry }
-    package var phase: Phase? { answer?.phase }
+    public var replying: ChannelWaitingRequest? { answer?.entry }
+    public var phase: Phase? { answer?.phase }
     /// True while a typed reply holds the list, with its card lifted and every other row dimmed.
-    package var isLifted: Bool { answer?.isLifted == true }
+    public var isLifted: Bool { answer?.isLifted == true }
 
     /// The open card among every server's waiting requests: the one being answered, otherwise the
     /// one the person opened while it waits. A request opens only once its words are known.
-    package func card(in waiting: [ChannelWaitingRequest]) -> ChannelWaitingRequest? {
+    public func card(in waiting: [ChannelWaitingRequest]) -> ChannelWaitingRequest? {
         if let replying { return waiting.first { $0.id == replying.id } ?? replying }
         return waiting.first { $0.id == opened && $0.request != nil }
     }
@@ -87,19 +87,19 @@ package final class NeedsYouCards {
     }
 
     /// Opens a waiting row's card, closing any other.
-    package func open(_ request: ChannelWaitingRequest.ID) {
+    public func open(_ request: ChannelWaitingRequest.ID) {
         guard answer == nil, opened != request else { return }
         checks.animate(.open) { opened = request }
     }
 
     /// Folds the open card back into its row. A reply holds its card until the reply ends.
-    package func fold() {
+    public func fold() {
         guard opened != nil else { return }
         checks.animate(.open) { opened = nil }
     }
 
     /// Sends a choice at once as written.
-    package func send(_ choice: String, to entry: ChannelWaitingRequest, on store: ChannelStore) async {
+    public func send(_ choice: String, to entry: ChannelWaitingRequest, on store: ChannelStore) async {
         guard answer == nil, store.outbox != nil else { return }
         opened = entry.id
         answer = Answer(entry: entry, isLifted: false, store: store, handle: nil, phase: .sending)
@@ -109,7 +109,7 @@ package final class NeedsYouCards {
 
     /// Lifts the card above the list with an empty field for a typed reply, which goes to the
     /// requester by leading with their handle.
-    package func reply(to entry: ChannelWaitingRequest, on store: ChannelStore) {
+    public func reply(to entry: ChannelWaitingRequest, on store: ChannelStore) {
         guard answer == nil else { return }
         checks.animate(.open) {
             landing = nil
@@ -121,13 +121,13 @@ package final class NeedsYouCards {
     }
 
     /// True when the typed reply has words to send.
-    package var canSend: Bool {
+    public var canSend: Bool {
         phase == .composing && answer?.store.outbox != nil
             && ChannelNotification.Reply(words, to: answer?.handle) != nil
     }
 
     /// Sends the typed reply.
-    package func send() async {
+    public func send() async {
         guard canSend, let content = ChannelNotification.Reply(words, to: answer?.handle)?.content else { return }
         await deliver(content)
     }
@@ -163,14 +163,14 @@ package final class NeedsYouCards {
     }
 
     /// Lowers a typed reply back into its row and discards its words.
-    package func cancel() {
+    public func cancel() {
         guard phase == .composing else { return }
         checks.animate(.open) { close() }
     }
 
     /// Ends the reply when something takes the person away from the list. A typed reply's words
     /// become the channel's draft, after any draft already there.
-    package func leave() {
+    public func leave() {
         if phase == .composing, let store = answer?.store { draft(store).append(words) }
         if phase != .sending { close() }
     }
