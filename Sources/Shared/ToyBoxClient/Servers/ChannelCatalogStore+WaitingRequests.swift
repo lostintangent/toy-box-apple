@@ -3,13 +3,13 @@ import Foundation
 
 extension ChannelCatalogStore {
     /// Waiting channels as the sidebar shows them, newest request first, so the menu bar, Dock,
-    /// notifications and both widgets agree. One without its message sorts by its channel's last
-    /// activity. A request the outbox answers isn't waiting. Each channel is from its own store when
-    /// it's open and the channel list otherwise.
+    /// notifications, widgets and Siri agree. Like the server's badge, it leaves out archived channels.
+    /// One without its message sorts by its channel's last activity. A request the outbox answers isn't
+    /// waiting. Each channel is from its own store when it's open and the channel list otherwise.
     public func waitingRequests(openChannelIDs: Set<String> = []) -> [ChannelWaitingRequest] {
         let sidebar = ChannelListing(catalog: self, openChannelIDs: openChannelIDs)
         let server = ChannelTarget.normalizedServer(api.baseURL)
-        return channels.compactMap { listed -> ChannelWaitingRequest? in
+        return channels.filter { $0.group != .archived }.compactMap { listed -> ChannelWaitingRequest? in
             let channel = sidebar.channel(listed)
             guard let sequence = channel.requestSequence,
                   outbox?.answers(sequence, in: channel.id, on: api.baseURL) != true else { return nil }

@@ -68,8 +68,8 @@ public enum ChannelNotification {
     }
 
     /// Which of a server's catalog updates notify: each request or unseen completion once, never the
-    /// ones already there at the first update, and none for the active channel or while turned off,
-    /// which also don't come back once they're turned on.
+    /// ones already there at the first update, and none for the active channel, an archived one or
+    /// while turned off, which also don't come back once they're turned on or it's unarchived.
     public struct Policy: Sendable {
         private var last: [String: (request: Int?, completion: Int?)] = [:]
         private var hasBaseline = false
@@ -84,7 +84,7 @@ public enum ChannelNotification {
             for channel in channels {
                 let old = last[channel.id]
                 last[channel.id] = (channel.requestSequence, channel.completedSequence)
-                guard shouldNotify, enabled, channel.id != activeChannelID else { continue }
+                guard shouldNotify, enabled, channel.id != activeChannelID, channel.group != .archived else { continue }
                 if let sequence = channel.requestSequence, old?.request != sequence, requests {
                     result.append(Milestone(channel: channel, sequence: sequence, kind: .request))
                 } else if let sequence = channel.completedSequence, sequence > channel.seenThrough,

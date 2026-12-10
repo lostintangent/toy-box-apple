@@ -70,10 +70,9 @@ struct ChannelSidebar: View {
         })
     }
 
-    /// Whether any of the server's channels waits for the person, as the Needs You cards count
-    /// them, leaving out the archived ones.
+    /// Whether any of the server's channels waits for the person, as the Needs You cards count them.
     private func waits(_ catalog: ChannelCatalogStore) -> Bool {
-        [catalog].waitingRequests(open: model.openChannels).contains { $0.channel.group != .archived }
+        ![catalog].waitingRequests(open: model.openChannels).isEmpty
     }
 
     /// A server's channels that match the search, pinned first.
@@ -113,12 +112,10 @@ struct ChannelSidebar: View {
     }
 
     /// Waiting requests in the expanded sections, newest first, except the one the unfolded detail
-    /// column already shows and the archived ones.
+    /// column already shows.
     private var waiting: [ChannelWaitingRequest] {
         let shown = isCollapsed ? nil : model.selection
-        return model.servers.shown.filter(isExpanded).waitingRequests(open: model.openChannels).filter {
-            $0.target != shown && $0.channel.group != .archived
-        }
+        return model.servers.shown.filter(isExpanded).waitingRequests(open: model.openChannels).filter { $0.target != shown }
     }
 
     private func channelList(now: Date) -> some View {

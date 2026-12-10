@@ -1,5 +1,17 @@
 # Changelog
 
+## iPhone 0.1.67
+
+### Bugs/Polish
+
+- Requests in channels you've archived no longer count in the Needs You widget, so archiving a channel really takes it out of your way.
+
+## Mac 0.1.67
+
+### Bugs/Polish
+
+- Requests in channels you've archived no longer count in the menu bar, the Dock or the Needs You widget, or send you a notification, so archiving a channel really takes it out of your way.
+
 ## iPhone 0.1.66
 
 ### Features

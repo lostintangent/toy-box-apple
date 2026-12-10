@@ -175,10 +175,9 @@ struct ChannelSidebar: View {
         })
     }
 
-    /// Whether any of the server's channels waits for the person, as the menu bar and widgets count
-    /// them, leaving out the archived ones.
+    /// Whether any of the server's channels waits for the person, as the menu bar and widgets count them.
     private func waits(_ catalog: ChannelCatalogStore) -> Bool {
-        catalog.waitingRequests(openChannelIDs: model.openChannelIDs(on: catalog)).contains { $0.channel.group != .archived }
+        !catalog.waitingRequests(openChannelIDs: model.openChannelIDs(on: catalog)).isEmpty
     }
 
     /// A server's section: its placeholders or channels, and never its failure, which its header's
