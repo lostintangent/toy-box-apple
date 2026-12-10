@@ -84,7 +84,9 @@ export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange"
 
     return {
         serve: catalog.serve,
-        /** Creates a channel, or serves a grouped or created channel's routes, and only those. */
+        /** Creates a channel, or serves a grouped or created channel's routes and the attachments sent
+         *  to it, and only those. Like the server's, an attachment's link names its message, not its
+         *  channel. */
         handle(request: IncomingMessage, response: ServerResponse, url: URL): boolean {
             if (request.method === "POST" && url.pathname === "/api/v1/channels") {
                 void create(request, response);
@@ -92,7 +94,9 @@ export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange"
             }
             const target = demos.find(channel => {
                 const path = `/api/v1/channels/${encodeURIComponent(channel.snapshot().channel.id)}`;
-                return url.pathname === path || url.pathname.startsWith(`${path}/`);
+                return url.pathname === path || url.pathname.startsWith(`${path}/`)
+                    || (request.method === "GET" && url.pathname.startsWith("/api/serve/attachments/")
+                        && channel.serves(url.pathname));
             });
             (target?.server.listeners("request")[0] as Handler | undefined)?.(request, response);
             return target !== undefined;

@@ -484,6 +484,8 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
     },
     setResource(url: string, content: string, type = 'text/markdown; charset=utf-8') { resources.set(url, { type, content }); publishResource(url); },
     deleteResource(url: string) { resources.delete(url); publishResource(url); },
+    /** Whether a GET for `pathname` answers with one of this channel's files. */
+    serves(pathname: string) { return resources.has(pathname); },
     async close() {
       clearInterval(heartbeat);
       for (const client of [...clients, ...[...watchers.values()].flatMap((set) => [...set])]) client.end();
