@@ -8,11 +8,11 @@ import Observation
 
 /// A card's beats, which the app animates. A card that closes without
 /// sending plays `open` in reverse.
-package enum CardMotion: Sendable {
+public enum CardMotion: Sendable {
     case open, sent, settle
 
     /// Tells VoiceOver a card sent, ahead of whatever speech its close brings.
-    @MainActor package static func announce(_ announcement: String) {
+    @MainActor public static func announce(_ announcement: String) {
         var announcement = AttributedString(announcement)
         announcement.accessibilitySpeechAnnouncementPriority = .high
         AccessibilityNotification.Announcement(announcement).post()
@@ -42,8 +42,8 @@ package struct CardPlacement: Equatable, Sendable {
 /// more, then it settles back to the channel's mark. The list owns one for both of its cards, and
 /// each row's check settles on its own. Both cards play their beats through its motion.
 @MainActor @Observable
-package final class CardChecks {
-    package enum Check: Equatable, Sendable {
+public final class CardChecks {
+    public enum Check: Equatable, Sendable {
         /// The card has shrunk back into its row, which wears the check.
         case sent
         /// The check swaps back to the channel's mark.
@@ -58,13 +58,13 @@ package final class CardChecks {
     /// Waits while a beat's motion plays, before the next beat.
     @ObservationIgnored package let pause: @MainActor (Duration) async -> Void
 
-    package init(animate: @escaping @MainActor (CardMotion, () -> Void) -> Void,
+    public init(animate: @escaping @MainActor (CardMotion, () -> Void) -> Void,
                  pause: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.animate = animate
         self.pause = pause
     }
 
-    package subscript(target: ChannelTarget) -> Check? { rows[target] }
+    public subscript(target: ChannelTarget) -> Check? { rows[target] }
 
     /// Puts the check on the row as its card starts closing, and settles it `hold` later, two
     /// seconds after the card lands. Needs You's card lands in 0.35 seconds.
