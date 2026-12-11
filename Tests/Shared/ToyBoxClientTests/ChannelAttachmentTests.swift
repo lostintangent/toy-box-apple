@@ -28,6 +28,15 @@ struct ChannelAttachmentTests {
         #expect(ChannelImageDecoder.headerPixelSize(base64: "%%%") == nil)
     }
 
+    @Test func aRemoteImageNeverLoadedTakesTheServersSize() throws {
+        let api = try ChannelAPI(serverURL: "http://localhost:3210")
+        let address = "/files/\(UUID().uuidString).jpg"
+        let portrait = ChannelAttachment(url: address, mimeType: "image/jpeg", width: 3024, height: 4032)
+        #expect(ChannelImageDecoder.pixelSize(for: portrait, api: api) == CGSize(width: 3024, height: 4032))
+        #expect(ChannelImageDecoder.pixelSize(for: ChannelAttachment(url: address, mimeType: "image/jpeg"),
+                                              api: api) == nil)
+    }
+
     @Test func thumbnailsFromDataAreBoundedAndOriented() throws {
         let rotated = try #require(Data(base64Encoded: try encodedImage(width: 800, height: 400, type: .jpeg, orientation: 6)))
         let thumbnail = try #require(ChannelImageDecoder.thumbnail(data: rotated, maxPixelSize: 224))
