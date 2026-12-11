@@ -3,6 +3,8 @@ import Foundation
 import Testing
 @testable import ToyBoxClient
 
+// One demo serves every test, and several post to studio-demo and wait for their own echo.
+@Suite(.serialized)
 struct DemoIntegrationTests {
     static var demoURL: String? { ProcessInfo.processInfo.environment["TOY_BOX_DEMO_URL"] }
 
