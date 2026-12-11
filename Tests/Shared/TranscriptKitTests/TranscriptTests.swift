@@ -379,4 +379,12 @@ struct TranscriptTests {
         #expect(transcript.items(in: CGRect(x: 0, y: 250, width: 390, height: 300)).map(\.id) == [2, 3, 4, 5])
         #expect(transcript.items(in: CGRect(x: 0, y: 5000, width: 390, height: 300)).isEmpty)
     }
+
+    @Test func anItemsIndexFollowsAnEarlierPage() {
+        var transcript = Self.landed()
+        #expect(transcript.index(of: 12) == 12)
+        transcript.apply(Self.items(-10..<40))
+        #expect(transcript.index(of: 12) == 22)
+        #expect(transcript.index(of: 40) == nil)
+    }
 }

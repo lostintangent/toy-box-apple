@@ -252,6 +252,9 @@ public struct Transcript<ID: Hashable>: Equatable {
         return items[first..<max(first, end)]
     }
 
+    /// An item's position in `items`, or the first one's when ids repeat, without a scan.
+    public func index(of id: ID) -> Int? { indexes[id] }
+
     /// Whether the band is within `scrollEndThreshold` of the end.
     public var isAtEnd: Bool { isAtEnd(height: visibleSize.height) }
 
