@@ -6,13 +6,19 @@ public struct ChannelAttachment: Codable, Equatable, Sendable {
     public var url: String?
     public var mimeType: String?
     public var base64: String?
+    /// An image's pixel size as it shows, after its EXIF orientation, which the server sends for
+    /// images only.
+    public var width: Int?
+    public var height: Int?
 
     public init(name: String? = nil, url: String? = nil, mimeType: String? = nil,
-                base64: String? = nil) {
+                base64: String? = nil, width: Int? = nil, height: Int? = nil) {
         self.name = name
         self.url = url
         self.mimeType = mimeType
         self.base64 = base64
+        self.width = width
+        self.height = height
     }
 }
 
