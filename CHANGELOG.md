@@ -2,15 +2,29 @@
 
 ## iPhone 0.1.67
 
+### Features
+
+- With a hardware keyboard, ⌘← and ⌘→ in the terminal now jump to the start and end of the line you're typing, so you can fix a command without holding an arrow key.
+
 ### Bugs/Polish
 
 - Requests in channels you've archived no longer count in the Needs You widget, so archiving a channel really takes it out of your way.
+- Pictures in the terminal no longer blink when you scroll back to them or close a full-screen program over them.
+- Reopening a terminal that's still running catches up faster, so you're back at your prompt sooner.
 
 ## Mac 0.1.67
+
+### Features
+
+- In the terminal, ⌘← and ⌘→ now jump to the start and end of the line you're typing, like everywhere else on your Mac.
+- Terminal programs can now change the pointer's shape, like a hand over something you can click, so they feel the way their authors meant.
 
 ### Bugs/Polish
 
 - Requests in channels you've archived no longer count in the menu bar, the Dock or the Needs You widget, or send you a notification, so archiving a channel really takes it out of your way.
+- Pictures in the terminal no longer blink when you scroll back to them or close a full-screen program over them.
+- Reopening a terminal that's still running catches up faster, so you're back at your prompt sooner.
+- Quitting Toy Box right after closing a terminal no longer leaves its shell running on your server.
 
 ## iPhone 0.1.66
 
