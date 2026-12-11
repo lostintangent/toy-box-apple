@@ -1,5 +1,17 @@
 # Changelog
 
+## iPhone 0.1.68
+
+### Bugs/Polish
+
+- Pictures in a conversation now hold their place while they load, so the text around them no longer jumps as they arrive.
+
+## Mac 0.1.68
+
+### Bugs/Polish
+
+- Pictures in a conversation now hold their place while they load, so the text around them no longer jumps as they arrive.
+
 ## iPhone 0.1.67
 
 ### Features

@@ -131,14 +131,17 @@ public enum ChannelImageDecoder {
         return cache
     }()
 
-    /// An image's oriented pixel size without decoding it, from the start of an inline payload or
-    /// from the header of a remote image an earlier load cached. A row built again then lays out at
-    /// its final size instead of growing when its decode lands.
+    /// An image's oriented pixel size without decoding it: the server's, or else from the start of
+    /// an inline payload or the header of a remote image an earlier load cached. A row then lays out
+    /// at its final size instead of growing when its decode lands.
     ///
     /// Sizes are keyed by the address or inline payload itself rather than its digest, because
     /// hashing a multi-megabyte payload in `body` costs milliseconds, while an `NSString` lookup
     /// samples the string and compares the payload's storage.
     public static func pixelSize(for attachment: ChannelAttachment, api: ChannelAPI) -> CGSize? {
+        if let width = attachment.width, let height = attachment.height, width > 0, height > 0 {
+            return CGSize(width: width, height: height)
+        }
         if let remote = attachment.url.flatMap(api.resourceURL) {
             let key = remote.absoluteString as NSString
             if let size = pixelSizes.object(forKey: key)?.value { return size }
