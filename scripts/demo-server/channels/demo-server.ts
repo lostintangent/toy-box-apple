@@ -91,9 +91,11 @@ export function loadDemoFixture(): FixtureSnapshot {
     if (message?.id !== 'fixture-request') continue;
     if (replies) message.replies = replies;
     else delete message.replies;
-    message.attachments = [...requestImages.keys()].map(name => ({
+    // Like the server, each picture carries its size, which a PNG keeps in its header.
+    message.attachments = [...requestImages].map(([name, image]) => ({
       name, mimeType: 'image/png',
       url: `/api/serve/machine/demo/.toy-box/channels/${snapshot.channel.id}/attachments/${message.id}/${name}`,
+      width: image.readUInt32BE(16), height: image.readUInt32BE(20),
     }));
   }
   snapshot.bookmarks = demoBookmarks([9, 15]);

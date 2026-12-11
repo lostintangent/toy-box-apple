@@ -29,6 +29,13 @@ struct ChannelMessageTests {
         #expect(ChannelAttachment(name: " ").filename == " ")
     }
 
+    @Test func anImageCarriesTheServersSizeAndAVideoNone() throws {
+        let served = #"[{"name":"photo.jpg","url":"/api/serve/photo.jpg","mimeType":"image/jpeg","width":3024,"height":4032},"#
+            + #"{"name":"clip.mp4","url":"/api/serve/clip.mp4","mimeType":"video/mp4"}]"#
+        let attachments = try JSONDecoder().decode([ChannelAttachment].self, from: Data(served.utf8))
+        #expect(attachments.map(\.width) == [3024, nil] && attachments.map(\.height) == [4032, nil])
+    }
+
     @Test func attachmentTypesPreferMIMEThenFilenameAndRecognizeSVG() {
         let pdf = ChannelAttachment(name: "misleading.png", mimeType: "application/pdf")
         #expect(pdf.contentType == .pdf)
