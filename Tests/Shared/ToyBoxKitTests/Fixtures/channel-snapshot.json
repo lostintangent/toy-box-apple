@@ -547,19 +547,6 @@
       "request": true
     }
   ],
-  "requests": [
-    {
-      "id": "fixture-request",
-      "sequence": 15,
-      "timestamp": "2026-10-03T20:00:00.000Z",
-      "sender": {
-        "type": "agent",
-        "agentId": "studio-demo"
-      },
-      "content": "Where should the shared library sit: near the entrance or beside the team desks? Reply with your preference and any constraints.",
-      "request": true
-    }
-  ],
   "artifacts": [
     {
       "id": "machine:/demo/Interaction notes.md",

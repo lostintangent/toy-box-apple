@@ -54,9 +54,9 @@ public struct ChannelWaitingRequest: Equatable, Identifiable, Sendable {
 }
 
 extension ChannelState {
-    /// The message at a sequence, from the channel's open requests first.
+    /// The loaded message at a sequence.
     public func message(at sequence: Int) -> ChannelMessage? {
-        requests.last { $0.sequence == sequence } ?? messages.first { $0.sequence == sequence }
+        messages.first { $0.sequence == sequence }
     }
 
     /// Who a reply to the message at a sequence goes to, by name, unless they're gone.

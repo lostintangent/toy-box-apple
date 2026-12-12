@@ -11,7 +11,7 @@ export const historyMessageCount = 480;
 // Builds the channel's snapshot and full history from the fixture snapshot.
 export function createHistoryFixture(source: Snapshot, { now, origin }: { now: number; origin: string }) {
     const snapshot = remapChannel(source, historyChannelID);
-    const [asked] = snapshot.requests;
+    const asked = snapshot.messages.find(message => message.request);
     if (!asked) throw new Error("The history fixture requires a request message.");
     const agents = [snapshot.lead, ...snapshot.members];
     const history = Array.from({ length: historyMessageCount }, (_, index) => {
@@ -41,7 +41,6 @@ export function createHistoryFixture(source: Snapshot, { now, origin }: { now: n
     });
     snapshot.revision = historyMessageCount;
     snapshot.messages = history.slice(-historyPageSize);
-    snapshot.requests = [request];
     // 250 is an agent message two pages back, and 466 is in the snapshot.
     snapshot.bookmarks = demoBookmarks([250, 466]);
     if (snapshot.lead.status?.wakeAt) snapshot.lead.status.wakeAt = new Date(now + 10 * 60_000).toISOString();

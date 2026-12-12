@@ -97,7 +97,6 @@ extension ChannelState {
             upsertMember(&next, member)
         case .reaction(let sequence, let agentId, let reaction):
             next.messages = next.messages.map { reduceReaction($0, sequence: sequence, agentId: agentId, reaction: reaction) }
-            next.requests = next.requests.map { reduceReaction($0, sequence: sequence, agentId: agentId, reaction: reaction) }
         case .message(let message):
             next.messages = upsertMessage(previous.messages, message)
             next.channel.latestSequence = max(previous.channel.latestSequence, message.sequence)
@@ -107,11 +106,7 @@ extension ChannelState {
                     // A user message reads its channel through itself, however it was posted.
                     next.channel.seenThrough = max(previous.channel.seenThrough, message.sequence)
                     next.channel.requestSequence = nil
-                    next.requests = []
-                } else if message.request == true {
-                    next.channel.requestSequence = message.sequence
-                    next.requests = upsertMessage(previous.requests, message)
-                }
+                } else if message.request == true { next.channel.requestSequence = message.sequence }
             } else if let content = message.system {
                 switch content.type {
                 case "channel_renamed":

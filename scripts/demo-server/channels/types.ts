@@ -12,9 +12,9 @@ export type Message = {
     sender: { type: string; agentId?: string }; content: string; request?: boolean; replies?: string[];
     attachments?: { name: string; url: string; mimeType?: string }[];
 };
-export type Snapshot = Omit<typeof fixture, "lead" | "members" | "messages" | "requests" | "channel" | "presence"
+export type Snapshot = Omit<typeof fixture, "lead" | "members" | "messages" | "channel" | "presence"
     | "bookmarks"> & {
-    lead: Agent; members: Agent[]; messages: Message[]; requests: Message[];
+    lead: Agent; members: Agent[]; messages: Message[];
     presence: Record<string, Status>;
     bookmarks: number[];
     channel: Omit<typeof fixture.channel, "requestSequence" | "completedSequence"> & {

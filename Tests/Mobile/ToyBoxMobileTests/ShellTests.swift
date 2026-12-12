@@ -1855,7 +1855,7 @@ struct ShellTests {
         let store = try siriStore(channel, messages: [
             ChannelMessage(id: "m1", sequence: 1, timestamp: "2026-11-05T12:00:00Z", sender: .user,
                            content: .text("Can you check the build?")),
-        ], request: nil)
+        ])
         let catalogs = try await siriCatalogs()
         let query = ChannelQuery(intents: ChannelIntents(onScreen: { .channel(store) }, catalogs: { catalogs }))
 
@@ -2006,14 +2006,14 @@ struct ShellTests {
         return catalogs
     }
 
-    private func siriStore(_ channel: Channel, messages: [ChannelMessage], request: ChannelMessage?) throws -> ChannelStore {
+    private func siriStore(_ channel: Channel, messages: [ChannelMessage]) throws -> ChannelStore {
         let store = ChannelStore(id: channel.id, api: try ChannelAPI(serverURL: "https://fixture.example"))
         _ = try store.apply(.snapshot(ChannelState(
             revision: 1, channel: channel,
             lead: .lead(id: "lead", profile: .init(name: "Lead", role: "Coordinator",
                                                   avatar: .init(mark: "M4 12H20", color: "#123456"))),
             members: [ChannelAgent(id: "core", name: "Core")],
-            messages: messages, requests: request.map { [$0] } ?? [])))
+            messages: messages)))
         return store
     }
 

@@ -29,8 +29,7 @@ struct TranscriptRequestChoicesTests {
         let store = ChannelStore(id: "test", api: try MockTransport { _, _ in .init() }.api())
         let older = request(replies: ["Left", "Right"], sequence: 14)
         _ = try store.apply(.snapshot(ChannelState(revision: 1, channel: testState().channel, lead: .lead(id: "channel"),
-                                                   messages: [older, request(replies: replies)],
-                                                   requests: [older, request(replies: replies)])))
+                                                   messages: [older, request(replies: replies)])))
         let choices = try #require(TranscriptRequestChoices(store: store, isConnected: true))
         #expect(choices.labels(for: 14) == ["Left", "Right"])
         #expect(choices.labels(for: 15) == replies)
@@ -41,8 +40,7 @@ struct TranscriptRequestChoicesTests {
         #expect(interaction.replyAddition?.words == "Left")
 
         _ = try store.apply(.snapshot(ChannelState(revision: 2, channel: testState().channel, lead: .lead(id: "channel"),
-                                                   messages: [request(replies: replies)],
-                                                   requests: [request(replies: replies)])))
+                                                   messages: [request(replies: replies)])))
         #expect(try #require(TranscriptRequestChoices(store: store, isConnected: true)).sends)
         let token = interaction.replyAddition?.token
         interaction.choose("Ship it", store: store)

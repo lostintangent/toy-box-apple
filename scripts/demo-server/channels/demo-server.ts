@@ -96,7 +96,7 @@ const mention = (name: string) => name.normalize('NFKD').replace(/\p{M}+/gu, '')
 export function loadDemoFixture(): FixtureSnapshot {
   const snapshot: FixtureSnapshot = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
   const replies = demoReplies();
-  for (const message of [...snapshot.requests, ...snapshot.messages]) {
+  for (const message of snapshot.messages) {
     if (message?.id !== 'fixture-request') continue;
     if (replies) message.replies = replies;
     else delete message.replies;
@@ -108,7 +108,7 @@ export function loadDemoFixture(): FixtureSnapshot {
     }));
   }
   if (demoInbox()) {
-    const asked = snapshot.requests.at(-1)!;
+    const asked = snapshot.messages.find((message: Snapshot) => message.id === 'fixture-request')!;
     const sequence = snapshot.channel.latestSequence + 1;
     const second = {
       id: 'fixture-second-request', sequence, sender: asked.sender, request: true, replies: ['Inter', 'SF Pro'],
@@ -116,7 +116,6 @@ export function loadDemoFixture(): FixtureSnapshot {
       content: 'And which typeface should the signage use?',
     };
     snapshot.messages.push(second);
-    snapshot.requests.push(second);
     Object.assign(snapshot.channel, { latestSequence: sequence, requestSequence: sequence, updatedAt: second.timestamp });
     snapshot.revision++;
   }
@@ -403,8 +402,6 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
         // Like Toy Box 0.4.5, the user's message reads the channel through itself.
         Object.assign(snapshot.channel, { latestSequence: sequence, seenThrough: sequence, requestSequence: null,
           updatedAt: timestamp });
-        // Like the server, the user's message answers every open request.
-        snapshot.requests = [];
         publish({ type: 'message', revision: snapshot.revision, message });
         json(response, 201, message);
       } catch { json(response, 400, { error: 'Invalid JSON message.' }); }
@@ -457,10 +454,7 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       snapshot.messages = [...snapshot.messages, message].slice(-100);
       snapshot.revision++;
       Object.assign(snapshot.channel, { latestSequence: sequence, updatedAt: timestamp });
-      if (message.request) {
-        snapshot.channel.requestSequence = sequence;
-        snapshot.requests = [...snapshot.requests, message];
-      }
+      if (message.request) snapshot.channel.requestSequence = sequence;
       publish({ type: 'message', revision: snapshot.revision, message });
       json(response, 201, message);
       return;
@@ -470,8 +464,7 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       const sequence = Number(url.searchParams.get('sequence') ?? snapshot.channel.latestSequence);
       const agentId = url.searchParams.get('agentId') ?? snapshot.lead.id;
       const reaction = url.searchParams.get('reaction');
-      // An open request is its own copy of its message, so it changes with it.
-      const copies = [...snapshot.requests, ...snapshot.messages].filter((candidate: Snapshot) => candidate?.sequence === sequence);
+      const copies = snapshot.messages.filter((candidate: Snapshot) => candidate.sequence === sequence);
       if (!copies.length || copies[0].sender.type === 'system') {
         json(response, 422, { error: 'React to a loaded user or agent message.' }); return;
       }

@@ -6,9 +6,6 @@ public struct ChannelState: Codable, Equatable, Sendable {
     public var lead: ChannelAgent
     public var members: [ChannelAgent]
     public var messages: [ChannelMessage]
-    /// The lead's requests since the user's latest message, oldest first, including ones outside the
-    /// message window. The user's next message answers them all.
-    public var requests: [ChannelMessage]
     public var artifacts: [ChannelArtifact]
     public var routines: [ChannelRoutine]
     /// The sequences of the messages the user bookmarked, oldest first and private to them.
@@ -18,14 +15,13 @@ public struct ChannelState: Codable, Equatable, Sendable {
 
     public init(revision: Int, channel: Channel, lead: ChannelAgent,
                 members: [ChannelAgent] = [], messages: [ChannelMessage] = [],
-                requests: [ChannelMessage] = [], artifacts: [ChannelArtifact] = [],
+                artifacts: [ChannelArtifact] = [],
                 routines: [ChannelRoutine] = [], bookmarks: [Int] = []) {
         self.revision = revision
         self.channel = channel
         self.lead = lead
         self.members = members
         self.messages = messages
-        self.requests = requests
         self.artifacts = artifacts
         self.routines = routines
         self.bookmarks = bookmarks

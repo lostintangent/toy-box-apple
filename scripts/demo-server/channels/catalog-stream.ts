@@ -25,13 +25,17 @@ export function isForUser(message: Message, leadID: string) {
 
 /** A channel as the catalog lists it, without the tasks only its snapshot carries, with the revision
  *  that orders its rows, its group or null, and its inbox, oldest first and without reactions. */
-export function catalogEntry({ channel, requests, messages, lead, revision }: Record<string, any>) {
+export function catalogEntry({ channel, messages = [], lead, revision }: Record<string, any>) {
     const { tasks: _tasks, ...rest } = channel as Entity & { tasks?: unknown; group?: string | null; seenThrough: number };
-    const unread = (messages as Message[] ?? [])
+    // A request stays open until the user's next message.
+    const answered = Math.max(0, ...(messages as Message[]).filter(message => message.sender.type === "user")
+        .map(message => message.sequence));
+    const requests = (messages as Message[]).filter(message => message.request && message.sequence > answered);
+    const unread = (messages as Message[])
         .filter(message => message.sequence > rest.seenThrough && !message.request && isForUser(message, lead?.id))
         // The server reads the newest unread first, so the inbox keeps those.
         .slice(-(inboxLimit + 1));
-    const inbox = [...(requests as Message[] ?? []), ...unread]
+    const inbox = [...requests, ...unread]
         .sort((left, right) => left.sequence - right.sequence)
         .map(({ reactions: _, ...listed }: Message & { reactions?: unknown }) => listed);
     return { ...rest, revision, group: rest.group ?? null, inbox };

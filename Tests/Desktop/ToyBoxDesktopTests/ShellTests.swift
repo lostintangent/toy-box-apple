@@ -1781,8 +1781,7 @@ struct SiriOnScreenTests {
         _ = try store.apply(.snapshot(ChannelState(
             revision: 1, channel: launch, lead: .lead(id: "lead", profile: Self.lead), members: [],
             messages: [ChannelMessage(id: "m1", sequence: 1, timestamp: "2026-11-05T12:00:00Z", sender: .user,
-                                      content: .text("Can you **check** the build?")), request],
-            requests: [request])))
+                                      content: .text("Can you **check** the build?")), request])))
         var shown: ChannelIntents.OnScreen? = .channel(store)
         let context = intents(channels: [launch, channel("other", "Other")]) { shown }
         let text = store.readableText(name: "Launch")

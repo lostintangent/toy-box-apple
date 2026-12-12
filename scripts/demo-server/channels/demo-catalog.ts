@@ -57,7 +57,7 @@ export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange"
         }));
         const posted = [...read, ...unread.map(content => ({ content, sender: { type: "agent", agentId: id } }))];
         return createDemoServer({
-            ...snapshot, lead, members: [], presence: {}, requests: [], artifacts: [], routines: [], bookmarks: [],
+            ...snapshot, lead, members: [], presence: {}, artifacts: [], routines: [], bookmarks: [],
             revision: posted.length,
             channel: {
                 ...snapshot.channel, ...channel, tasks: [], latestSequence: posted.length,

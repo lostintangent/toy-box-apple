@@ -148,12 +148,12 @@ struct DemoIntegrationTests {
             Issue.record("The channel's stream opens with a snapshot")
             return
         }
-        #expect(state.requests.suffix(2).map(\.id) == [first.id, second.id] && state.channel.requestSequence == second.sequence)
+        #expect(state.channel.requestSequence == second.sequence)
         _ = try await api.post(channelId: "studio-demo", content: "Blue, and Inter.")
         while state.channel.requestSequence != nil, let event = try await channel.next() {
             state = state.applying(event)
         }
-        #expect(state.requests.isEmpty, "One reply settles every open request")
+        #expect(state.channel.requestSequence == nil, "One reply settles every open request")
         while inbox?.contains(where: { $0.request == true }) != false, let item = try await catalog.next() {
             if case .event(.channelInbox("studio-demo", let next)) = item { inbox = next }
         }

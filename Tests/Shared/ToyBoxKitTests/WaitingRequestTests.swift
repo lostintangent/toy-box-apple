@@ -93,26 +93,22 @@ struct WaitingRequestTests {
         #expect(![ChannelMessage]().answers(0))
     }
 
-    @Test func requestLookupPrefersTheDedicatedMessageAndPreservesDeletedRequesterRules() {
+    @Test func requestLookupPreservesDeletedRequesterRules() {
         let historical = message(8)
-        var dedicated = historical
-        dedicated.content = .text("The dedicated question")
         var state = ChannelState(revision: 1,
                                  channel: .init(id: "studio", name: "Studio", model: .init(provider: "test", name: "test"),
                                                 updatedAt: historical.timestamp),
                                  lead: .init(id: "lead", name: "Renamed Lead"),
-                                 messages: [historical, message(9, sender: .user)], requests: [dedicated])
-        #expect(state.message(at: 8) == dedicated)
+                                 messages: [historical, message(9, sender: .user)])
+        #expect(state.message(at: 8) == historical)
         #expect(state.recipient(of: 8) == "Renamed Lead")
         #expect(state.recipient(of: 9) == nil)
         #expect(state.message(at: 10) == nil)
-        #expect(ChannelRequestMessage(message: dedicated, agents: state.agents).requester == state.lead)
+        #expect(ChannelRequestMessage(message: historical, agents: state.agents).requester == state.lead)
 
         state.lead.deleted = true
         #expect(state.recipient(of: 8) == nil)
-        #expect(ChannelRequestMessage(message: dedicated, agents: state.agents).requester?.deleted == true)
-        state.requests = []
-        #expect(state.message(at: 8) == historical)
+        #expect(ChannelRequestMessage(message: historical, agents: state.agents).requester?.deleted == true)
         state.messages[0].sender = .agent("missing")
         #expect(state.recipient(of: 8) == nil)
         #expect(ChannelRequestMessage(message: state.messages[0], agents: state.agents).requester == nil)

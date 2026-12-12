@@ -674,7 +674,7 @@ extension IntentsTests {
             let context = host.context
             _ = try await context.catchUp(channel: target("studio-demo", on: host.server))
             let before = try #require(host.store("studio-demo")?.state)
-            let request = try #require(before.requests.last)
+            let request = try #require(host.store("studio-demo")?.requests.last)
             let agent = try #require(([before.lead] + before.members).first { $0.id == request.sender.agentId })
             let waiting = ChannelWaitingRequest(serverURL: api.baseURL.absoluteString, channel: before.channel,
                                                 sequence: request.sequence,
@@ -861,8 +861,7 @@ private func state(_ channel: Channel, _ messages: [ChannelMessage]) -> ChannelS
             .init(id: "ada", name: "Ada"), .init(id: "moss", name: "Moss"), .init(id: "finch", name: "Finch"),
             .init(id: "iris", name: "Iris"), .init(id: "kit", name: "Kit"),
         ],
-        messages: messages,
-        requests: Array(messages.filter { $0.request == true }.suffix(1))
+        messages: messages
     )
 }
 
