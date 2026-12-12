@@ -104,6 +104,10 @@ struct ComposerSurface: View {
             guard let reply = interaction.replyRequest else { return }
             session.reply(to: reply.agent)
         }
+        .onChange(of: interaction.replyAddition?.token) { _, _ in
+            guard let addition = interaction.replyAddition else { return }
+            session.addToReply(addition.words)
+        }
         .onChange(of: draft.revision) { _, revision in
             dictation.draftChanged(to: revision)
         }

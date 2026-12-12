@@ -181,6 +181,12 @@ private struct ChannelComposer: View {
             if inserted > 0 { caretRequest = .init(id: UUID(), location: inserted) }
             focusRequest = UUID()
         }
+        .onChange(of: interaction.replyAddition?.token) { _, _ in
+            guard let addition = interaction.replyAddition else { return }
+            dictation.commitNow()
+            if session.addToReply(addition.words) { caretRequest = .init(id: UUID(), location: draft.text.utf16.count) }
+            focusRequest = UUID()
+        }
         .onAppear {
             adoptDraft()
             dictation.activate()
