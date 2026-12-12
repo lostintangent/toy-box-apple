@@ -25,13 +25,13 @@ const channels = [
     },
 ] as const;
 
-// With TOY_BOX_DEMO_INBOX=1, Release checklist's lead posts 12 updates you haven't read, so its count
-// reads "10+", and Launch notes has two beside a handoff, which stays out of the inbox.
+// With TOY_BOX_DEMO_INBOX=1, Release checklist's lead posts 7 updates you haven't read, so its inbox
+// holds 6 and its count reads "5+", and Launch notes has two beside a handoff, which stays out.
 const inboxChannels = [
     {
         group: "pinned", name: "Release checklist", purpose: "Track what each release needs before it ships.",
         age: 3 * 60 * 60_000, messages: ["Post each step as it lands, please."],
-        unread: Array.from({ length: 12 }, (_, index) => `Step ${index + 1} of 12 is done.`),
+        unread: Array.from({ length: 7 }, (_, index) => `Step ${index + 1} of 7 is done.`),
     },
     {
         group: null, name: "Launch notes", purpose: "Collect what changed for the launch post.",

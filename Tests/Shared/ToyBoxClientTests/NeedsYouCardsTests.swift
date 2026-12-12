@@ -52,8 +52,8 @@ struct NeedsYouCardsTests {
         #expect(server.posts.map(\.content) == ["Near the entrance"], "A choice goes as written")
         server.mock.finishPendingResponses()
         try await eventually { server.outbox.messages(in: "b", on: server.catalog.api.baseURL).isEmpty }
-        await server.catalog.refresh()
-        #expect(server.catalog.waitingRequests() == [a], "Once the reply lands, the server settles its request")
+        #expect(server.catalog.waitingRequests() == [a],
+                "A confirmed answer never reopens while the catalog catches up")
 
         cards.open(a.id)
         await cards.send("Beside the desks", to: a, on: server.catalog.channel(id: "a"))

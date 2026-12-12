@@ -15,9 +15,9 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     public var completedSequence: Int?
     /// The newest open request, or nil.
     public var requestSequence: Int?
-    /// The lead's open requests and unread messages for the user, oldest first and without
-    /// reactions, as the channel list carries them. It holds at most 11 unread messages, so a count
-    /// can say "10+". A channel's snapshot keeps its requests beside the channel instead.
+    /// The channel's open requests and unread messages for the user, oldest first and without
+    /// reactions, as the channel list carries them. A channel's snapshot keeps its requests beside the
+    /// channel instead.
     public var inbox: [ChannelMessage]
     /// Nil for a channel in neither group. The server keeps it on the catalog's entry only, so a
     /// channel's own snapshot leaves it out.

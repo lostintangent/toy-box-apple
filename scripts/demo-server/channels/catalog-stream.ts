@@ -9,9 +9,9 @@ type Catalog = { channels: Entity[]; members: Entity[]; working: string[] };
 // The perf fixture's channels share members, so a member is one agent in one channel.
 const memberKey = (member: Entity) => JSON.stringify([member.channelId, member.id]);
 
-// Like the server, an inbox holds every open request and the newest 11 unread lead messages for the
-// user, so a count can say "10+".
-const inboxLimit = 10;
+// Like the server, an inbox holds every open request and the newest 6 unread messages for the user,
+// so a count can say "5+".
+const inboxLimit = 5;
 const leadingMention = /^\s*@([a-z0-9][a-z0-9-]*)(?=[\s,:]|$)/i;
 const userMention = /(?:^|[^a-z0-9-])@user(?![a-z0-9-])/i;
 

@@ -363,7 +363,7 @@ struct ChannelOutboxTests {
         }
     }
 
-    @Test func aSendingReplyAnswersEveryRequestThroughTheNewestItSawUntilItIsNotSent() async throws {
+    @Test func aReplyAnswersEveryRequestThroughTheNewestItSawUntilItIsNotSentOrTheCatalogMovesOn() async throws {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let clock = TestClock()
@@ -384,13 +384,18 @@ struct ChannelOutboxTests {
         #expect(!outbox.answers(5, in: "test", on: catalog.api.baseURL))
         #expect(catalog.waitingRequests().map(\.sequence) == [5])
 
-        // Once the reply lands, the server stops listing what it answered.
-        served.catalog.withLock { $0 = Self.catalog([Self.channel(latest: 6)]) }
         outbox.sendAgain(id)
         try await eventually { outbox.message(id) == nil }
-        #expect(!outbox.answers(5, in: "test", on: catalog.api.baseURL))
-        await catalog.refresh()
+        #expect(outbox.answers(5, in: "test", on: catalog.api.baseURL) && outbox.answers(4, in: "test", on: catalog.api.baseURL))
         #expect(catalog.waitingRequests().isEmpty)
+
+        // A catalog from before the reply still lists the request, so nothing reopens.
+        await catalog.refresh()
+        #expect(outbox.answers(5, in: "test", on: catalog.api.baseURL))
+        served.catalog.withLock { $0 = Self.catalog([Self.channel(request: 7)]) }
+        await catalog.refresh()
+        #expect(!outbox.answers(5, in: "test", on: catalog.api.baseURL))
+        #expect(catalog.waitingRequests().map(\.sequence) == [7])
     }
 
     @Test func anotherServersMessageWaitsForItsCatalog() async throws {

@@ -50,6 +50,10 @@ public final class ChannelOutbox {
     public let folder: URL
     /// Every message not yet confirmed, on every server, in the order they were sent.
     private(set) var queue: [Message] = []
+    /// The newest request each confirmed reply answered, by server and channel, until the catalog's
+    /// `requestSequence` moves past it. The catalog and a reply's answer arrive on different
+    /// connections, so this keeps an answered request from reopening while the catalog catches up.
+    private(set) var answered: [Destination: Int] = [:]
     /// True while a message to a server with a catalog is still sending, so the phone's app delegate
     /// holds background time.
     public private(set) var isDelivering = false
@@ -151,11 +155,12 @@ public final class ChannelOutbox {
 
     // MARK: The waiting rule
 
-    /// Whether a request reads as answered outside its channel: a reply is sending that was sent
-    /// while it was open. Once the reply lands, the server stops listing it. A Not sent reply doesn't
-    /// count, so the request comes back where it was.
+    /// Whether a request reads as answered outside its channel: a reply that was sent while it was
+    /// open is sending, or was confirmed and the catalog still lists the request. A Not sent reply
+    /// doesn't count, so the request comes back where it was.
     public func answers(_ request: Int, in channelID: String, on server: URL) -> Bool {
         let server = ChannelTarget.normalizedServer(server)
+        if let through = answered[Destination(server: server, channelID: channelID)], through >= request { return true }
         return queue.contains {
             $0.server == server && $0.channelID == channelID && ($0.request ?? 0) >= request && $0.state == .sending
         }
@@ -195,13 +200,20 @@ public final class ChannelOutbox {
         changed()
     }
 
-    /// Each catalog drops the messages of channels it no longer lists. One that follows a failure means
-    /// the server is back.
+    /// Each catalog lets go of answers once its `requestSequence` moves past them, and drops the
+    /// messages of channels it no longer lists. One that follows a failure means the server is back.
     func catalogChanged(_ store: ChannelCatalogStore, recovered: Bool) {
         let server = ChannelTarget.normalizedServer(store.api.baseURL)
         guard catalog(on: server) === store, let catalog = store.state else { return }
         if recovered { wake(store) }
         let channels = Dictionary(catalog.channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (destination, request) in answered where destination.server == server {
+            // A catalog older than the request can't say it was answered.
+            let channel = channels[destination.channelID]
+            if channel.map({ $0.requestSequence == request || $0.latestSequence < request }) != true {
+                answered[destination] = nil
+            }
+        }
         let gone = queue.filter { $0.server == server && channels[$0.channelID] == nil }.map(\.id)
         guard !gone.isEmpty else { return }
         for id in gone { drop(id) }
@@ -321,6 +333,7 @@ public final class ChannelOutbox {
         let message = queue.remove(at: index)
         removed.insert(id)
         delete(id)
+        if let request = message.request { answered[message.destination] = max(answered[message.destination] ?? 0, request) }
         if let catalog = catalog(on: message.server) {
             if let sent {
                 ChannelAttachmentCache.handOff(message.attachments, to: sent.attachments ?? [], api: catalog.api)
