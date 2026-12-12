@@ -335,7 +335,7 @@ final class AppModel {
         // A refresh on any server, or a loaded one leaving, writes every server's waiting count.
         if context.refreshes != badgeRefreshes {
             badgeRefreshes = context.refreshes
-            notifications.updateBadge(catalogs.reduce(0) { $0 + $1.channels.count { $0.attention == .waiting } })
+            notifications.updateBadge(catalogs.reduce(0) { $0 + $1.channels.count { $0.countedAttention() == .waiting } })
             for catalog in catalogs where catalog.lastRefreshedAt != nil {
                 shareHistory?.prune(serverURL: catalog.api.baseURL.absoluteString, keeping: Set(catalog.channels.map(\.id)))
             }

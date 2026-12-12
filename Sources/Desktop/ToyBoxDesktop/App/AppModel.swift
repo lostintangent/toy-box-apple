@@ -433,7 +433,7 @@ final class AppModel {
 
     /// The channels on one server that the Dock's badge counts.
     static func attentionCount(channels: [Channel], openChannelIDs: Set<String>) -> Int {
-        channels.filter { $0.sidebarAttention(isOpen: openChannelIDs.contains($0.id)) != nil }.count
+        channels.count { $0.countedAttention(isOpen: openChannelIDs.contains($0.id)) != nil }
     }
 
     private func observeCatalog(generation: UUID) {

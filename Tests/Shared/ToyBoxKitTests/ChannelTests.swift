@@ -32,6 +32,22 @@ struct ChannelTests {
         #expect(ChannelAgent(id: "removed", in: [ada]).name == "Deleted agent")
     }
 
+    @Test func anArchivedChannelKeepsItsRowsAttentionButNothingCountsIt() {
+        var channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
+                              latestSequence: 10, seenThrough: 4, requestSequence: 8,
+                              updatedAt: "2026-10-01T00:00:00Z")
+        for group in [nil, Channel.Group.pinned] {
+            channel.group = group
+            #expect(channel.countedAttention() == .waiting)
+        }
+        channel.group = .archived
+        #expect(channel.sidebarAttention(isOpen: false) == .waiting)
+        #expect(channel.countedAttention() == nil)
+        channel.requestSequence = nil
+        #expect(channel.sidebarAttention(isOpen: false) == .unread)
+        #expect(channel.countedAttention() == nil)
+    }
+
     @Test func anAvatarDecodesAsAMarkOrAnImageAndIsAbsentWhenNeverSet() throws {
         func channel(_ avatar: String) throws -> Channel {
             try JSONDecoder().decode(Channel.self, from: Data("""

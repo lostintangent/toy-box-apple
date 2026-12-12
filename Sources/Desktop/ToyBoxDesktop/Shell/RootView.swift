@@ -442,15 +442,14 @@ struct RootView: View {
         return path
     }
 
-    /// Every server's channels in sidebar order, by `identifier`, with those needing attention,
-    /// which leave out the archived ones.
+    /// Every server's channels in sidebar order, by `identifier`, with those whose attention counts.
     private var channelOrder: (all: [String], attention: Set<String>) {
         var all: [String] = [], attention: Set<String> = []
         for catalog in model.catalogs {
             for channel in catalog.channels.listOrder(showingArchived: showsArchived) {
                 guard let id = catalog.target(channel.id)?.identifier else { continue }
                 all.append(id)
-                if channel.attention != nil, channel.group != .archived { attention.insert(id) }
+                if channel.countedAttention() != nil { attention.insert(id) }
             }
         }
         return (all, attention)
