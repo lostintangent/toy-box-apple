@@ -208,15 +208,35 @@ public final class ComposerDraft {
     public var isLoadingAttachments: Bool { loadingAttachmentCount > 0 }
     public var isOverLimit: Bool { text.utf16.count > ChannelMessage.maxLength }
 
-    /// Puts `incoming` after `existing`, a blank line apart. A side that's only whitespace adds
-    /// nothing, and `existing` drops its trailing whitespace first, so the gap is always one blank line.
+    /// Puts `incoming` after `existing`, a blank line apart, or on the same line when `existing` is only
+    /// @handles, like Reply's. A side that's only whitespace adds nothing, and `existing` drops its
+    /// trailing whitespace first, so the gap is always one blank line or one space.
     public nonisolated static func joined(_ existing: String, _ incoming: String) -> String {
-        guard incoming.contains(where: { !$0.isWhitespace }) else { return existing }
-        guard let end = existing.lastIndex(where: { !$0.isWhitespace }) else { return incoming }
-        return String(existing[...end]) + "\n\n" + incoming
+        guard let edit = joining(incoming, to: existing) else { return existing }
+        return (existing as NSString).replacingCharacters(in: edit.range, with: edit.text)
     }
 
-    /// Puts `words`, trimmed, after the text, a blank line apart.
+    /// The edit that makes `joined(existing, incoming)`: the range of `existing` it replaces, which is
+    /// its trailing whitespace, and the text that goes there. Nil when `incoming` adds nothing.
+    public nonisolated static func joining(_ incoming: String, to existing: String) -> (range: NSRange, text: String)? {
+        guard incoming.contains(where: { !$0.isWhitespace }) else { return nil }
+        let length = existing.utf16.count
+        guard let end = existing.lastIndex(where: { !$0.isWhitespace }) else {
+            return (NSRange(location: 0, length: length), incoming)
+        }
+        let start = existing.utf16.distance(from: existing.startIndex, to: existing.index(after: end))
+        let gap = isOnlyHandles(existing) ? " " : "\n\n"
+        return (NSRange(location: start, length: length - start), gap + incoming)
+    }
+
+    private nonisolated static func isOnlyHandles(_ text: String) -> Bool {
+        text.split(whereSeparator: \.isWhitespace).allSatisfy { word in
+            word.count > 1 && word.first == "@"
+                && word.dropFirst().allSatisfy { $0 == "-" || ($0.isASCII && ($0.isLetter || $0.isNumber)) }
+        }
+    }
+
+    /// Puts `words`, trimmed, after the text, as `joined` does.
     public func append(_ words: String) {
         text = Self.joined(text, words.trimmingCharacters(in: .whitespacesAndNewlines))
     }

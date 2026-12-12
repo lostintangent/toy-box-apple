@@ -57,4 +57,16 @@ public final class ChannelComposerSession {
         draft.text = prefix + draft.text
         return true
     }
+
+    /// Puts words, trimmed, after the reply, a blank line apart, the way a choice joins it while
+    /// several requests are open. `replacing` makes the edit through the text view, so Undo takes the
+    /// words back out. Without it, the draft changes directly. False when nothing was added.
+    @discardableResult
+    public func addToReply(_ words: String, replacing: ((NSRange, String) -> Bool)? = nil) -> Bool {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let edit = ComposerDraft.joining(words, to: draft.text) else { return false }
+        if let replacing { return replacing(edit.range, edit.text) }
+        draft.text = (draft.text as NSString).replacingCharacters(in: edit.range, with: edit.text)
+        return true
+    }
 }

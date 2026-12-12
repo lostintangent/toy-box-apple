@@ -4,9 +4,10 @@ import Observation
 
 /// The Needs You cards in the phone's channel list: a waiting channel's row shows its question, a tap
 /// opens its card, one at a time, and a choice or a typed reply answers it without opening the
-/// channel. Nothing opens on its own. A reply goes to the outbox, so the card closes with its check
-/// at once, and a reply that ends Not sent brings its request back as a waiting row. It holds the
-/// cards' rules, and the app draws them and supplies their motion.
+/// channel. A choice sends at once only while its request is the only one open. Nothing opens on its
+/// own. A reply goes to the outbox, so the card closes with its check at once, and a reply that ends
+/// Not sent brings its request back as a waiting row. It holds the cards' rules, and the app draws
+/// them and supplies their motion.
 @MainActor @Observable
 public final class NeedsYouCards {
     public enum Phase: Equatable {
@@ -98,9 +99,12 @@ public final class NeedsYouCards {
         checks.animate(.open) { opened = nil }
     }
 
-    /// Sends a choice at once as written.
+    /// Sends a choice at once as written while its request is the only one open. A reply answers every
+    /// open request, so with several, the choice lifts the card into a typed reply that starts with it.
     public func send(_ choice: String, to entry: ChannelWaitingRequest, on store: ChannelStore) async {
-        guard answer == nil, store.outbox != nil else { return }
+        guard answer == nil else { return }
+        guard entry.choiceSends else { return lift(entry, on: store, words: choice) }
+        guard store.outbox != nil else { return }
         opened = entry.id
         answer = Answer(entry: entry, isLifted: false, store: store, handle: nil, phase: .sending)
         words = choice
@@ -111,12 +115,16 @@ public final class NeedsYouCards {
     /// requester by leading with their handle.
     public func reply(to entry: ChannelWaitingRequest, on store: ChannelStore) {
         guard answer == nil else { return }
+        lift(entry, on: store, words: "")
+    }
+
+    private func lift(_ entry: ChannelWaitingRequest, on store: ChannelStore, words: String) {
         checks.animate(.open) {
             landing = nil
             opened = entry.id
             answer = Answer(entry: entry, isLifted: true, store: store, handle: entry.request?.requester?.handle,
                             phase: .composing)
-            words = ""
+            self.words = words
         }
     }
 
