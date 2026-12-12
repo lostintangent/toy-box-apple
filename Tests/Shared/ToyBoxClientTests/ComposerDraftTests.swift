@@ -29,6 +29,13 @@ struct ComposerDraftTests {
         #expect(ComposerDraft.joined("Draft \n", " \n") == "Draft \n")
     }
 
+    @Test func keptWordsJoinADraftOfOnlyHandlesOnItsLine() {
+        #expect(ComposerDraft.joined("@lead ", "16 px") == "@lead 16 px")
+        #expect(ComposerDraft.joined("@lead @ada-lovelace\n", "16 px") == "@lead @ada-lovelace 16 px")
+        #expect(ComposerDraft.joined("@lead thanks", "16 px") == "@lead thanks\n\n16 px")
+        #expect(ComposerDraft.joined("@", "16 px") == "@\n\n16 px")
+    }
+
     @Test func anOldCompletionCannotEraseANewerDraft() async throws {
         try await withDraft { draft, _ in
             draft.text = "Original"
