@@ -5,9 +5,9 @@ import ToyBoxUI
 
 /// Every channel's inbox on every server in one page, those waiting for a reply first. Each group is
 /// that channel's own inbox, with its own reply going to that channel's draft, under a header that
-/// names its server and opens it. Showing the page reads nothing. It waits for every server, so
-/// its order is settled before it holds still, and keeps a group you're reading in place as others
-/// above it grow.
+/// names its server and opens it. Showing the page reads nothing. It waits for every server and its
+/// peers before it shows, so its order holds still, and keeps a group you're reading in place as
+/// others above it grow.
 struct InboxPage: View {
     @Environment(AppModel.self) private var model
     /// Kept by whoever shows the page until the person leaves it.
@@ -15,16 +15,11 @@ struct InboxPage: View {
     let open: (ChannelTarget) -> Void
     @ViewState private var position: ChannelTarget?
 
-    /// Every server in the list has answered or given up, so the page's order won't move once it
-    /// shows. A peer that joins the list later is something new, so its channels join below.
-    private var isSettled: Bool {
-        model.servers.shown.allSatisfy { $0.isLoaded || $0.connection == .cannotConnect }
-    }
-
     var body: some View {
         Group {
-            if isSettled {
-                page(inbox.groups(in: model.servers.shown, open: model.openChannels))
+            if let groups = inbox.groups(in: model.servers.shown, readingPeers: model.servers.isReadingPeers,
+                                         open: model.openChannels) {
+                page(groups)
             } else {
                 Text("Connecting…")
                     .foregroundStyle(.secondary)
@@ -53,7 +48,7 @@ struct InboxPage: View {
         .scrollPosition(id: $position, anchor: .top)
         .overlay {
             if groups.isEmpty {
-                ContentUnavailableView("You're caught up", systemImage: "tray",
+                ContentUnavailableView("You’re caught up", systemImage: "tray",
                                        description: Text("Requests and news for you from every channel show up here."))
             }
         }
@@ -129,7 +124,7 @@ private struct InboxGroupStandIn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if group.isCaughtUp {
-                Text("You're caught up").foregroundStyle(.secondary)
+                Text("You’re caught up").foregroundStyle(.secondary)
             }
             ForEach(group.channel.inbox, id: \.sequence) { message in
                 Text(message.text)

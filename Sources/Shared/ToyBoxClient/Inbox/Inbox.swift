@@ -55,7 +55,7 @@ public final class Inbox {
         /// One or two channels by name, then a count, like "Pixels needs you, and 3 channels have news".
         public var text: String {
             guard !waiting.isEmpty else {
-                return news.isEmpty ? "You're caught up" : Self.naming(news, "has news", "have news")
+                return news.isEmpty ? "You’re caught up" : Self.naming(news, "has news", "have news")
             }
             let asked = Self.naming(waiting, "needs you", "need you")
             switch news.count {
@@ -80,9 +80,14 @@ public final class Inbox {
 
     public init() {}
 
-    /// The groups in the page's order. `open` is the channels open in a window, whose own stores are
-    /// newer than the channel list.
-    public func groups(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> [Group] {
+    /// The groups in the page's order, or nil while that order could still move: until every server
+    /// has answered or given up, and so have the peers they list, so none lands late and pushes in.
+    /// Once listed, the order holds, and a server that joins later is something new, so its channels
+    /// join below. `open` is the channels open in a window, whose own stores are newer than the list.
+    public func groups(in catalogs: [ChannelCatalogStore], readingPeers: Bool,
+                       open: Set<ChannelTarget> = []) -> [Group]? {
+        guard shown != nil || !readingPeers && catalogs.allSatisfy({ $0.isLoaded || $0.connection == .cannotConnect })
+        else { return nil }
         let listed = Self.listed(in: catalogs, open: open)
         let order = Self.order(listed.filter { !$0.isCaughtUp }, holding: shown, among: Set(listed.map(\.target)))
         shown = order

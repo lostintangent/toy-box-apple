@@ -19,7 +19,7 @@ extension ChannelCatalogStore {
     /// Reads the server's name, accent, releases and peers together. A failure keeps the last
     /// answer, since the server's connection status already says it's unreachable.
     public func refreshServer() async {
-        if let server = try? await api.server() { apply(server) }
+        if let server = try? await api.server() { apply(server) } else { servers?.unanswered(self) }
     }
 
     /// Renames the server for every device and lead. An empty name gives it back its computer's

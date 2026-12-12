@@ -47,7 +47,7 @@ struct InboxTests {
             listed("older", inbox: [message(2, at: "07:00")]),
         ])
 
-        let groups = Inbox().groups(in: [work, home])
+        let groups = try #require(Inbox().groups(in: [work, home], readingPeers: false))
 
         // A request sorts by when it asked, so "newest" ranks by its 08:00 request, not its 11:00 news.
         #expect(groups.map(\.channel.id) == ["asked", "newest", "news", "older"])
@@ -62,22 +62,42 @@ struct InboxTests {
             listed("later"),
         ])
         let inbox = Inbox()
-        #expect(inbox.groups(in: [catalog]).map(\.channel.id) == ["asked", "news"])
+        #expect(inbox.groups(in: [catalog], readingPeers: false)?.map(\.channel.id) == ["asked", "news"])
 
         // The request is answered, and a newer request arrives elsewhere.
         list.channels.withLock { $0 = [listed("asked"), listed("news", inbox: [message(4, at: "10:00")]),
                               listed("later", inbox: [message(8, at: "11:00", request: true)])] }
         await catalog.refresh()
-        let held = inbox.groups(in: [catalog])
+        let held = try #require(inbox.groups(in: [catalog], readingPeers: false))
         #expect(held.map(\.channel.id) == ["asked", "news", "later"])
         #expect(held.map(\.isCaughtUp) == [true, false, false])
 
         // A channel archived or deleted while the page shows leaves it.
         list.channels.withLock { $0.removeAll { $0.id == "news" } }
         await catalog.refresh()
-        #expect(inbox.groups(in: [catalog]).map(\.channel.id) == ["asked", "later"])
+        #expect(inbox.groups(in: [catalog], readingPeers: false)?.map(\.channel.id) == ["asked", "later"])
 
-        #expect(Inbox().groups(in: [catalog]).map(\.channel.id) == ["later"])
+        #expect(Inbox().groups(in: [catalog], readingPeers: false)?.map(\.channel.id) == ["later"])
+    }
+
+    @Test func thePageWaitsForEveryServerAndItsPeersThenHoldsWhenOneJoinsLate() async throws {
+        let (catalog, _) = try await server([listed("asked", inbox: [message(6, at: "09:00", request: true)])])
+        let silent = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in
+            throw URLError(.cannotConnectToHost)
+        }.api())
+        let inbox = Inbox()
+        #expect(inbox.groups(in: [catalog, silent], readingPeers: false) == nil)
+
+        await silent.refresh()
+        #expect(silent.connection == .cannotConnect)
+        #expect(inbox.groups(in: [catalog, silent], readingPeers: true) == nil)
+        #expect(inbox.groups(in: [catalog, silent], readingPeers: false)?.map(\.channel.id) == ["asked"])
+
+        // A peer that answers after the page shows is new, so the page stays and its channels join below.
+        let (late, _) = try await server([listed("later", inbox: [message(8, at: "11:00", request: true)])])
+        let joining = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in try .json([String]()) }.api())
+        #expect(inbox.groups(in: [catalog, silent, joining], readingPeers: true)?.map(\.channel.id) == ["asked"])
+        #expect(inbox.groups(in: [catalog, silent, late], readingPeers: false)?.map(\.channel.id) == ["asked", "later"])
     }
 
     @Test func theRowsSummaryCountsChannelsRightNowAndNamesOneOrTwo() async throws {
@@ -93,7 +113,7 @@ struct InboxTests {
         #expect(summary.text == "Pixels needs you, and 2 channels have news")
         #expect(summary.channelCount == 3 && summary.needsYou)
 
-        #expect(Inbox.Summary(waiting: [], news: []).text == "You're caught up")
+        #expect(Inbox.Summary(waiting: [], news: []).text == "You’re caught up")
         #expect(Inbox.Summary(waiting: [], news: ["GistPad"]).text == "GistPad has news")
         #expect(Inbox.Summary(waiting: ["Pixels", "Thrush"], news: []).text == "Pixels and Thrush need you")
         #expect(Inbox.Summary(waiting: ["Pixels"], news: ["GistPad"]).text == "Pixels needs you, and 1 channel has news")
