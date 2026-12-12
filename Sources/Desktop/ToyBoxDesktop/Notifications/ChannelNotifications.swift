@@ -14,9 +14,10 @@ final class ChannelNotifications: NSObject, UNUserNotificationCenterDelegate {
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
     private(set) var error: String?
     @ObservationIgnored var onActivate: ((Activation) -> Void)?
-    /// Finds a request's message in its server's channel list.
-    @ObservationIgnored var resolveRequest: ((Channel, Int, String) -> ChannelRequestMessage?)?
+    /// Finds the waiting channel whose newest request is at a sequence, in its server's channel list.
+    @ObservationIgnored var resolveRequest: ((Channel, Int, String) -> ChannelWaitingRequest?)?
     /// Saves a reply to the outbox, which delivers it to its server now or once that's current again.
+    /// A choice that no longer sends opens its channel with the choice in the draft instead.
     @ObservationIgnored var send: ((NotificationReply) async -> Void)?
     /// Each server's state, by its address as the app saved it.
     @ObservationIgnored private var servers: [String: Server] = [:]
@@ -103,21 +104,26 @@ final class ChannelNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func deliver(_ event: ChannelNotification.Milestone, serverURL: String) {
-        let request = event.kind == .request ? resolveRequest?(event.channel, event.sequence, serverURL) : nil
+        let waiting = event.kind == .request ? resolveRequest?(event.channel, event.sequence, serverURL) : nil
+        let content = Self.content(for: event, serverURL: serverURL, waiting: waiting)
         Task {
-            if let labels = request?.message.suggestedReplies, !labels.isEmpty {
+            if let labels = content.userInfo["replies"] as? [String] {
                 await replyCategories.publish(adding: ReplyCategories.category(labels: labels))
             }
             await add(UNNotificationRequest(
                 identifier: "\(serverURL):\(event.channel.id):\(event.kind.rawValue):\(event.sequence)",
-                content: Self.content(for: event, serverURL: serverURL, request: request), trigger: nil))
+                content: content, trigger: nil))
             // A request answered while it was being added is withdrawn as soon as it lands.
             withdrawStale(serverURL, force: true)
         }
     }
 
+    /// A request offers its choices only while it's the one open, since a choice sends at once and a
+    /// reply answers every open request. A newer one withdraws this notification, so it never keeps
+    /// choices that have stopped sending.
     static func content(for event: ChannelNotification.Milestone, serverURL: String,
-                        request: ChannelRequestMessage?) -> UNNotificationContent {
+                        waiting: ChannelWaitingRequest?) -> UNNotificationContent {
+        let request = waiting?.request
         let content = UNMutableNotificationContent()
         content.title = event.channel.name
         content.sound = .default
@@ -133,7 +139,7 @@ final class ChannelNotifications: NSObject, UNUserNotificationCenterDelegate {
                     info["handle"] = requester.handle
                 }
                 let labels = request.message.suggestedReplies
-                if !labels.isEmpty {
+                if !labels.isEmpty, waiting?.choiceSends == true {
                     content.categoryIdentifier = ReplyCategories.identifier(labels: labels)
                     info["replies"] = labels
                 }
@@ -195,7 +201,7 @@ final class ChannelNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Saves a reply or choice without bringing the app forward, then clears its notification, since
-    /// the outbox owns it from there.
+    /// the outbox or the channel's draft owns it from there.
     private func save(_ reply: NotificationReply, from identifier: String) async {
         guard let send else { return }
         await send(reply)

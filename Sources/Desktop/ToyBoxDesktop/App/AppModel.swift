@@ -134,11 +134,18 @@ final class AppModel {
                            sequence: activation.channel.sequence)
         }
         notifications.send = { [weak self] reply in
-            await self?.outbox.send(reply.content, to: reply.channelID, on: reply.server, answering: reply.request)
+            guard let self else { return }
+            let catalog = catalogs.first(at: reply.server.absoluteString)
+            if !reply.sends(waiting: waiting(in: reply.channelID, on: catalog)),
+               let catalog, let target = catalog.target(reply.channelID) {
+                composerSession(for: catalog.channel(id: reply.channelID)).addToReply(reply.content)
+                return activate(target)
+            }
+            await outbox.send(reply.content, to: reply.channelID, on: reply.server, answering: reply.request)
         }
         notifications.resolveRequest = { [weak self] channel, sequence, server in
-            self?.catalogs.first(at: server)?.waitingRequests()
-                .first { $0.channel.id == channel.id && $0.sequence == sequence }?.request
+            guard let self else { return nil }
+            return waiting(in: channel.id, on: catalogs.first(at: server)).flatMap { $0.sequence == sequence ? $0 : nil }
         }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             applicationObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
@@ -186,6 +193,11 @@ final class AppModel {
     func openChannelIDs(on catalog: ChannelCatalogStore?) -> Set<String> {
         let server = Self.address(of: catalog)
         return Set(openChannels.compactMap { $0.serverURL == server ? $0.channelID : nil })
+    }
+
+    /// A channel waiting on its server, read from its window when one has it open.
+    private func waiting(in channelID: String, on catalog: ChannelCatalogStore?) -> ChannelWaitingRequest? {
+        catalog?.waitingRequests(openChannelIDs: openChannelIDs(on: catalog)).first { $0.channel.id == channelID }
     }
 
     /// A channel on the first server, for a reference that doesn't name its server.

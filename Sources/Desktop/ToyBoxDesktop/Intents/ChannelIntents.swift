@@ -371,7 +371,10 @@ extension ChannelIntents {
                 return model.menuBarStatus.waiting.compactMap(WaitingRequestEntry.init)
             },
             isWaiting: { channel, request in
-                model.menuBarStatus.waiting.contains { $0.target == channel && $0.sequence == request }
+                model.menuBarStatus.waiting.contains { waiting in
+                    waiting.target == channel
+                        && (waiting.sequence == request || waiting.requests.contains { $0.message.sequence == request })
+                }
             },
             revealRequest: { model.activate($0, sequence: $1) },
             onScreen: { model.onScreen }

@@ -48,6 +48,11 @@ final class AuxiliaryComposerSession {
         draft.text = "@\(requester.handle) "
     }
 
+    /// Puts a choice after the reply, the way it joins the channel's own reply while several requests are open.
+    func addToReply(_ words: String) {
+        composer.addToReply(words)
+    }
+
     func invalidateRequest(replacementSequence: Int? = nil) {
         requestInvalidated = true
         replacementRequestSequence = replacementSequence

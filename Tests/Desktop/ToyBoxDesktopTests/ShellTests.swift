@@ -1273,7 +1273,7 @@ struct NotificationTests {
         let content = ChannelNotifications.content(
             for: .init(channel: channel("Workshop"), sequence: 12, kind: .request),
             serverURL: "https://example.test",
-            request: ChannelRequestMessage(message: message("Which entrance should we ship?"), agents: agents)
+            waiting: waiting([ChannelRequestMessage(message: message("Which entrance should we ship?"), agents: agents)])
         )
         #expect(content.title == "Workshop")
         #expect(content.subtitle.isEmpty)
@@ -1297,10 +1297,15 @@ struct NotificationTests {
         return ChannelRequestMessage(message: text, agents: agents)
     }
 
-    private func requestContent(_ replies: [String]?) -> UNNotificationContent {
+    private func waiting(_ requests: [ChannelRequestMessage]) -> ChannelWaitingRequest? {
+        ChannelWaitingRequest(serverURL: "https://example.test", channel: channel("Workshop"),
+                              sequence: requests.last?.message.sequence ?? 12, requests: requests)
+    }
+
+    private func requestContent(_ replies: [String]?, after earlier: [ChannelRequestMessage] = []) -> UNNotificationContent {
         ChannelNotifications.content(
             for: .init(channel: channel("Workshop"), sequence: 12, kind: .request),
-            serverURL: "https://example.test", request: requestWithReplies(replies))
+            serverURL: "https://example.test", waiting: waiting(earlier + [requestWithReplies(replies)]))
     }
 
     /// Only two to four replies get a category of their own, whose actions `ReplyCategories` builds.
@@ -1311,6 +1316,25 @@ struct NotificationTests {
         let hasChoices = (2...4).contains(count)
         #expect(content.categoryIdentifier == (hasChoices ? ReplyCategories.identifier(labels: labels) : "request"))
         #expect(content.userInfo["replies"] as? [String] == (hasChoices ? labels : nil))
+    }
+
+    /// A choice sends at once and a reply answers every open request, so one offers its choices only
+    /// while it's the one open, and a choice tapped after another arrived goes to the draft instead.
+    @Test func choicesSendOnlyWhileOneRequestIsOpen() throws {
+        let labels = ["Yes", "No"]
+        let earlier = requestWithReplies(nil, sequence: 9)
+        let content = requestContent(labels, after: [earlier])
+        #expect(content.categoryIdentifier == "request")
+        #expect(content.userInfo["replies"] == nil)
+
+        let info: [AnyHashable: Any] = ["channelID": "Workshop", "serverURL": "https://example.test", "kind": "request",
+                                        "sequence": 12, "handle": "ada-lovelace", "replies": labels]
+        let choice = try #require(NotificationReply(action: "reply-choice.0", text: nil, info: info))
+        let typed = try #require(NotificationReply(action: ChannelNotificationCategory.reply, text: "Yes", info: info))
+        let one = waiting([requestWithReplies(labels)]), two = waiting([earlier, requestWithReplies(labels)])
+        #expect(choice.sends(waiting: one) && choice.sends(waiting: nil))
+        #expect(!choice.sends(waiting: two))
+        #expect(typed.sends(waiting: two))
     }
 
     @Test func aReplyOrChoiceSavesForItsOwnServerAndAnswersItsRequest() throws {

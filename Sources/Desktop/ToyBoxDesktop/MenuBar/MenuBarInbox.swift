@@ -205,20 +205,22 @@ struct MenuBarInbox: View {
         ChannelMark(channel.avatar, api: model.catalogs.first(at: target.serverURL)?.api, size: 24)
     }
 
-    /// A request's suggested replies as small bordered choices above Reply.
+    /// A request's suggested replies as small bordered choices above Reply. With several requests
+    /// open, a choice adds to the reply instead of sending, so it waits for no connection.
     private func choices(_ request: ChannelWaitingRequest, _ choices: TranscriptRequestChoices) -> some View {
         ChoiceFlowLayout(spacing: 6) {
             ForEach(Array(choices.labels.enumerated()), id: \.offset) { _, choice in
-                Button { sendChoice(choice, to: request) } label: {
+                Button { choose(choice, for: request) } label: {
                     Text(choice).lineLimit(nil).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .help("Send \(choice)")
-                .accessibilityLabel("Send \(choice) in \(request.channel.name)")
+                .help(request.choiceSends ? "Send \(choice)" : "Add “\(choice)” to Your Reply")
+                .accessibilityLabel(request.choiceSends ? "Send \(choice) in \(request.channel.name)"
+                    : "Add \(choice) to your reply in \(request.channel.name)")
             }
         }
-        .disabled(!choices.canSend)
+        .disabled(request.choiceSends && !choices.canSend)
     }
 
     private func working(_ section: MenuBarStatus.Section) -> some View {
@@ -356,8 +358,19 @@ struct MenuBarInbox: View {
         }
     }
 
-    /// Sends a choice the way a notification's choice does: its label, saved to the outbox, which
-    /// delivers it and keeps a failure in the channel. The row turns Replied at once.
+    /// Sends a choice the way a notification's choice does, or with several requests open, opens the
+    /// reply with the choice in it.
+    private func choose(_ choice: String, for request: ChannelWaitingRequest) {
+        guard request.choiceSends else {
+            expandReply(to: request)
+            if expandedChannel == request.target { replySession?.addToReply(choice) }
+            return
+        }
+        sendChoice(choice, to: request)
+    }
+
+    /// Sends a choice: its label, saved to the outbox, which delivers it and keeps a failure in the
+    /// channel. The row turns Replied at once.
     private func sendChoice(_ choice: String, to request: ChannelWaitingRequest) {
         guard let catalog = catalog(listing: request.target),
               let content = ChannelNotification.Reply(choice, to: nil)?.content else {
