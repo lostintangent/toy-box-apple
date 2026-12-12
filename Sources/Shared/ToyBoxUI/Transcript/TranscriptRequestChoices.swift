@@ -82,6 +82,8 @@ public struct TranscriptRequestActions: View {
     let choices: TranscriptRequestChoices?
     let replyHelp: String
     let readAloud: TranscriptReadAloud.Request?
+    /// The choices already in the reply, which show a check while several requests are open.
+    let drafted: Set<String>
     let onChoose: (String) -> Void
     let onReply: () -> Void
     /// Whether a chosen reply is being saved, which holds the choices as they were until it confirms.
@@ -90,13 +92,14 @@ public struct TranscriptRequestActions: View {
 
     /// `sequence` is the pending request's own message, which shows `choices` only when they're its own.
     public init(spacing: CGFloat, sequence: Int, choices: TranscriptRequestChoices?, replyHelp: String,
-                readAloud: TranscriptReadAloud.Request? = nil,
+                readAloud: TranscriptReadAloud.Request? = nil, drafted: Set<String> = [],
                 onChoose: @escaping (String) -> Void, onReply: @escaping () -> Void) {
         self.spacing = spacing
         self.sequence = sequence
         self.choices = choices
         self.replyHelp = replyHelp
         self.readAloud = readAloud
+        self.drafted = drafted
         self.onChoose = onChoose
         self.onReply = onReply
     }
@@ -121,6 +124,7 @@ public struct TranscriptRequestActions: View {
         ChoiceFlowLayout(spacing: spacing) {
             if !chosen || isHeld {
                 ForEach(Array((choices?.labels(for: sequence) ?? []).enumerated()), id: \.offset) { index, label in
+                    let isDrafted = !sends && drafted.contains(label)
                     Button {
                         if sends {
                             chosen = true
@@ -131,9 +135,19 @@ public struct TranscriptRequestActions: View {
                     } label: {
                         // A Mac bordered button keeps one line unless told otherwise, and would truncate. A
                         // label that wraps fills the row, rather than stopping at its widest line.
-                        Text(label).lineLimit(nil).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        Group {
+                            if isDrafted {
+                                Label { Text(label) } icon: { Image(systemName: "checkmark") }
+                            } else {
+                                Text(label)
+                            }
+                        }
+                        .lineLimit(nil).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .disabled(choices?.canSend != true)
+                    // Adding to the reply needs no connection.
+                    .disabled(sends && choices?.canSend != true)
+                    .tint(isDrafted ? .accentColor : nil)
+                    .accessibilityAddTraits(isDrafted ? .isSelected : [])
                     .help(sends ? "Send \u{201C}\(label)\u{201D}" : "Add \u{201C}\(label)\u{201D} to Your Reply")
                     .accessibilityHint(sends ? "Sends this reply" : "Adds this to your reply")
                     .accessibilityIdentifier("reply-\(sequence)-\(index + 1)")
