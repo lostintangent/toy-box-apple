@@ -39,6 +39,12 @@ extension AgentMentions {
         return body.isEmpty ? content : body
     }
 
+    /// The handle a message opens with, lowercased, like "ada" for "@Ada, take this", or nil.
+    static func openingHandle(of content: String) -> String? {
+        guard mayMention(content) else { return nil }
+        return content.prefixMatch(of: leadingMentionPattern).map { String($0.1).lowercased() }
+    }
+
     public static func ranges(of token: String, in text: String) -> [Range<String.Index>] {
         guard !token.isEmpty else { return [] }
         func isHandle(_ character: Character) -> Bool {

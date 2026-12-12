@@ -11,8 +11,8 @@ public struct ChannelListing {
         self.openChannelIDs = openChannelIDs
     }
 
-    /// An open channel's folder, preview and request come from its own stream, which can deliver them
-    /// before the channel list does. The rest is the list's row, so live state never reorders it.
+    /// An open channel's folder, preview and open requests come from its own stream, which can deliver
+    /// them before the channel list does. The rest is the list's row, so live state never reorders it.
     public func channel(_ channel: Channel) -> Channel {
         guard openChannelIDs.contains(channel.id), let store = catalog?.existingChannel(id: channel.id),
               let details = store.details else { return channel }
@@ -20,7 +20,12 @@ public struct ChannelListing {
         live.directory = details.directory
         live.preview = details.preview
         live.requestSequence = store.requestSequence
-        live.request = store.request
+        // The stream's requests carry reactions, which an inbox leaves out.
+        live.inbox = (store.requests.map { request in
+            var request = request
+            request.reactions = nil
+            return request
+        } + channel.inbox.filter { $0.request != true }).sorted { $0.sequence < $1.sequence }
         return live
     }
 

@@ -2,10 +2,11 @@ import ToyBoxKit
 import Foundation
 
 extension ChannelCatalogStore {
-    /// Waiting channels as the sidebar shows them, newest request first, so the menu bar, Dock,
-    /// notifications, widgets and Siri agree. Like the server's badge, it leaves out archived channels.
-    /// One without its message sorts by its channel's last activity. A request the outbox answers isn't
-    /// waiting. Each channel is from its own store when it's open and the channel list otherwise.
+    /// Waiting channels as the sidebar shows them, by their newest open request, newest first, so the
+    /// menu bar, Dock, notifications, widgets and Siri agree. Like the server's badge, it leaves out
+    /// archived channels. One without its message sorts by its channel's last activity. A channel the
+    /// outbox is answering isn't waiting. Each channel is from its own store when it's open and the
+    /// channel list otherwise.
     public func waitingRequests(openChannelIDs: Set<String> = []) -> [ChannelWaitingRequest] {
         let sidebar = ChannelListing(catalog: self, openChannelIDs: openChannelIDs)
         let server = ChannelTarget.normalizedServer(api.baseURL)
@@ -13,10 +14,9 @@ extension ChannelCatalogStore {
             let channel = sidebar.channel(listed)
             guard let sequence = channel.requestSequence,
                   outbox?.answers(sequence, in: channel.id, on: api.baseURL) != true else { return nil }
-            let request = channel.request.flatMap {
-                $0.sequence == sequence ? ChannelRequestMessage(message: $0, agents: sidebar.agents(channel)) : nil
-            }
-            return ChannelWaitingRequest(serverURL: server, channel: channel, sequence: sequence, request: request)
+            let agents = sidebar.agents(channel)
+            return ChannelWaitingRequest(serverURL: server, channel: channel, sequence: sequence,
+                                         requests: channel.requests.map { ChannelRequestMessage(message: $0, agents: agents) })
         }.sorted { $0.sortedAt > $1.sortedAt }
     }
 }

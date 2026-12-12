@@ -211,7 +211,7 @@ struct ComposerSurface: View {
                 acknowledgesRequest: store.requestSequence != nil,
                 showsLabel: showsAudienceLabel
             )
-            if let request = store.request {
+            if let request = store.requests.last {
                 ComposerRequestButton(
                     request: request,
                     store: store,

@@ -1,6 +1,7 @@
 import Foundation
 
-/// A request waiting for the user's reply, with its channel as the sidebar shows it.
+/// A channel waiting for the user's reply, by its newest open request, with the channel as the
+/// sidebar shows it.
 public struct ChannelWaitingRequest: Equatable, Identifiable, Sendable {
     /// A request by its server, its channel and its message's sequence, which outlives the channel's
     /// details. Its server is normalized, unlike `NeedsYouRequestLink`'s lossless one.
@@ -17,15 +18,21 @@ public struct ChannelWaitingRequest: Equatable, Identifiable, Sendable {
 
     public let id: ID
     public var channel: Channel
-    /// The request's message, missing only when the channel list leaves it out.
-    public var request: ChannelRequestMessage?
+    /// Every open request, oldest first. A reply answers them all.
+    public var requests: [ChannelRequestMessage]
 
-    public init?(serverURL: String, channel: Channel, sequence: Int, request: ChannelRequestMessage?) {
+    public init?(serverURL: String, channel: Channel, sequence: Int, requests: [ChannelRequestMessage]) {
         guard let id = ID(serverURL: serverURL, channelID: channel.id, sequence: sequence) else { return nil }
         self.id = id
         self.channel = channel
-        self.request = request
+        self.requests = requests
     }
+
+    /// The newest request's message, missing only when the channel list leaves it out.
+    public var request: ChannelRequestMessage? { requests.last { $0.message.sequence == sequence } }
+
+    /// Whether a tapped choice sends at once. See `SuggestedReplies.choiceSends(openRequests:)`.
+    public var choiceSends: Bool { SuggestedReplies.choiceSends(openRequests: requests.count) }
 
     public var target: ChannelTarget { id.target }
     public var sequence: Int { id.sequence }
@@ -47,9 +54,9 @@ public struct ChannelWaitingRequest: Equatable, Identifiable, Sendable {
 }
 
 extension ChannelState {
-    /// The message at a sequence, from the channel's dedicated request first.
+    /// The message at a sequence, from the channel's open requests first.
     public func message(at sequence: Int) -> ChannelMessage? {
-        request?.sequence == sequence ? request : messages.first { $0.sequence == sequence }
+        requests.last { $0.sequence == sequence } ?? messages.first { $0.sequence == sequence }
     }
 
     /// Who a reply to the message at a sequence goes to, by name, unless they're gone.

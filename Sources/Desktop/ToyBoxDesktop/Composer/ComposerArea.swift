@@ -354,7 +354,7 @@ private struct ChannelComposer: View {
             HStack(spacing: 8) {
                 AttachImagesButton { showPicker = true }
                 AudiencePill(text: draft.text, agents: store.roster, acknowledgesRequest: store.requestSequence != nil)
-                if let request = store.request { inputNeeded(request) }
+                if let request = store.requests.last { inputNeeded(request) }
                 Spacer(minLength: 0)
                 if draft.isLoadingAttachments {
                     ProgressView().controlSize(.small).help("Reading images")

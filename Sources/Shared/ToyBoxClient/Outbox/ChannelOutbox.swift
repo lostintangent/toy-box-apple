@@ -16,7 +16,7 @@ public final class ChannelOutbox {
         public let channelID: String
         public let text: String
         public let attachments: [ChannelAttachment]
-        /// The request it answers.
+        /// The newest open request when it was sent. It answers that one and every earlier one.
         public let request: Int?
         public let sentAt: Date
         public internal(set) var state: State
@@ -50,9 +50,6 @@ public final class ChannelOutbox {
     public let folder: URL
     /// Every message not yet confirmed, on every server, in the order they were sent.
     private(set) var queue: [Message] = []
-    /// The requests answered by a confirmed message, by server and channel, until the catalog stops
-    /// listing them as waiting.
-    private(set) var answered: [Destination: Set<Int>] = [:]
     /// True while a message to a server with a catalog is still sending, so the phone's app delegate
     /// holds background time.
     public private(set) var isDelivering = false
@@ -108,8 +105,8 @@ public final class ChannelOutbox {
     // MARK: Sending
 
     /// Shows the message in its channel at once and returns once it's saved. Never throws, and if
-    /// saving fails the message still sends from memory. `answering` is the request the caller acted
-    /// on. Without one, it's the request waiting in that channel now.
+    /// saving fails the message still sends from memory. `answering` is the newest request the caller
+    /// acted on. Without one, it's the newest open in that channel now.
     @discardableResult
     public func send(_ text: String, attachments: [ChannelAttachment] = [], to channelID: String, on server: URL,
                      answering request: Int? = nil) async -> UUID {
@@ -154,14 +151,13 @@ public final class ChannelOutbox {
 
     // MARK: The waiting rule
 
-    /// Whether a request reads as answered outside its channel: an answer is sending, or one was
-    /// confirmed and the catalog still lists the request. A Not sent answer doesn't count, so the
-    /// request comes back where it was.
+    /// Whether a request reads as answered outside its channel: a reply is sending that was sent
+    /// while it was open. Once the reply lands, the server stops listing it. A Not sent reply doesn't
+    /// count, so the request comes back where it was.
     public func answers(_ request: Int, in channelID: String, on server: URL) -> Bool {
         let server = ChannelTarget.normalizedServer(server)
-        let destination = Destination(server: server, channelID: channelID)
-        return answered[destination]?.contains(request) == true || queue.contains {
-            $0.server == server && $0.channelID == channelID && $0.request == request && $0.state == .sending
+        return queue.contains {
+            $0.server == server && $0.channelID == channelID && ($0.request ?? 0) >= request && $0.state == .sending
         }
     }
 
@@ -199,21 +195,13 @@ public final class ChannelOutbox {
         changed()
     }
 
-    /// Each catalog prunes answers the catalog no longer lists as waiting, and drops the messages of
-    /// channels it no longer lists. One that follows a failure means the server is back.
+    /// Each catalog drops the messages of channels it no longer lists. One that follows a failure means
+    /// the server is back.
     func catalogChanged(_ store: ChannelCatalogStore, recovered: Bool) {
         let server = ChannelTarget.normalizedServer(store.api.baseURL)
         guard catalog(on: server) === store, let catalog = store.state else { return }
         if recovered { wake(store) }
         let channels = Dictionary(catalog.channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for (destination, requests) in answered where destination.server == server {
-            // A catalog older than the request can't say it was answered.
-            let kept = requests.filter { request in
-                guard let channel = channels[destination.channelID] else { return false }
-                return channel.requestSequence == request || channel.latestSequence < request
-            }
-            answered[destination] = kept.isEmpty ? nil : kept
-        }
         let gone = queue.filter { $0.server == server && channels[$0.channelID] == nil }.map(\.id)
         guard !gone.isEmpty else { return }
         for id in gone { drop(id) }
@@ -333,7 +321,6 @@ public final class ChannelOutbox {
         let message = queue.remove(at: index)
         removed.insert(id)
         delete(id)
-        if let request = message.request { answered[message.destination, default: []].insert(request) }
         if let catalog = catalog(on: message.server) {
             if let sent {
                 ChannelAttachmentCache.handOff(message.attachments, to: sent.attachments ?? [], api: catalog.api)
@@ -357,7 +344,7 @@ public final class ChannelOutbox {
         delete(id)
     }
 
-    /// The request waiting in a channel: the open channel's, otherwise its catalog's.
+    /// The newest request open in a channel: the open channel's, otherwise its catalog's.
     private func waitingRequest(at destination: Destination) -> Int? {
         guard let catalog = catalog(on: destination.server) else { return nil }
         if let store = catalog.existingChannel(id: destination.channelID), store.isLoaded { return store.requestSequence }

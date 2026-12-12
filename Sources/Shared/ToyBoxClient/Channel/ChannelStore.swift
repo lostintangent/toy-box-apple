@@ -67,7 +67,9 @@ public final class ChannelStore {
         didSet { if working != oldValue, let state { syncPresence(state) } }
     }
     public private(set) var messages: [ChannelMessage] = []
-    public private(set) var request: ChannelMessage?
+    /// The lead's open requests, oldest first, including ones outside the loaded messages. The
+    /// user's next message answers them all, so the newest is `requests.last`.
+    public private(set) var requests: [ChannelMessage] = []
     public private(set) var requestSequence: Int?
     public private(set) var tasks: [ChannelTask] = []
     public private(set) var artifacts: [ChannelArtifact] = []
@@ -80,6 +82,9 @@ public final class ChannelStore {
     /// The bookmarks list, newest first, each with its message once that page of history loads.
     /// Opening the list pages back with `loadOlder(until:)` through its last entry, the oldest.
     public private(set) var bookmarkList: [ChannelBookmark] = []
+
+    /// Whether a tapped choice sends at once. See `SuggestedReplies.choiceSends(openRequests:)`.
+    public var choiceSends: Bool { SuggestedReplies.choiceSends(openRequests: requests.count) }
 
     /// Whether a snapshot has arrived, without observing anything that changes after it.
     public var isLoaded: Bool { details != nil }
@@ -488,7 +493,7 @@ public final class ChannelStore {
             messages = state.messages
             artifactShares = ChannelArtifact.Share.shares(in: state.messages)
         }
-        request = state.request
+        requests = state.requests
         requestSequence = state.channel.requestSequence
         tasks = state.channel.tasks
         artifacts = state.artifacts

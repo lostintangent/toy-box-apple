@@ -15,7 +15,7 @@ extension ChannelStore {
     static let readableTaskLimit = 2_000
 
     /// The channel as plain text for Siri: its name, purpose, tasks and the newest loaded messages
-    /// that fit, oldest first, with the waiting request always among them.
+    /// that fit, oldest first, with the open requests always among them.
     public func readableText(name: String) -> String {
         var header = "Channel: \(name)"
         let purpose = MarkdownBlock.plainText(details?.purpose ?? "")
@@ -54,13 +54,14 @@ extension ChannelStore {
         return kept.joined(separator: "\n")
     }
 
-    /// The newest messages that fit, oldest first, as "Name: text". The waiting request always
-    /// fits, since it's what the user most often asks about.
+    /// The newest messages that fit, oldest first, as "Name: text". The open requests always fit,
+    /// since they're what the user most often asks about.
     private func readableMessageLines(budget: Int) -> [String] {
-        let waiting = request.flatMap { request in readableLine(for: request).map { (request.sequence, $0) } }
-        var budget = budget - (waiting.map { $0.1.count + 2 } ?? 0)
-        var lines: [(sequence: Int, text: String)] = waiting.map { [$0] } ?? []
-        for message in messages.reversed() where !message.isSystem && message.id != request?.id {
+        let waiting = requests.compactMap { request in readableLine(for: request).map { (request.sequence, $0) } }
+        var budget = budget - waiting.reduce(0) { $0 + $1.1.count + 2 }
+        var lines: [(sequence: Int, text: String)] = waiting
+        let open = Set(requests.map(\.id))
+        for message in messages.reversed() where !message.isSystem && !open.contains(message.id) {
             guard let line = readableLine(for: message) else { continue }
             guard line.count + 2 <= budget else { break }
             lines.append((message.sequence, line))
@@ -78,7 +79,7 @@ extension ChannelStore {
         guard !text.isEmpty else { return nil }
         var speaker = message.sender.type == "user" ? "You"
             : roster.first { $0.id == message.sender.agentId }?.name ?? "An agent"
-        if message.id == request?.id { speaker += " (waiting for your reply)" }
+        if requests.contains(where: { $0.id == message.id }) { speaker += " (waiting for your reply)" }
         return "\(speaker): \(text.clipped(to: Self.readableMessageLimit))"
     }
 }

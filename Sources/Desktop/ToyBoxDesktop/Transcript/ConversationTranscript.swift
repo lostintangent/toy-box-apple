@@ -244,7 +244,7 @@ struct ConversationTranscript: View {
                     && scenePhase == .active && store.phase.isConnected
                 guard requestAnnouncements.receive(sequence, isEligible: eligible),
                       let sequence else { return }
-                if let request = store.request, request.sequence == sequence,
+                if let request = store.requests.last, request.sequence == sequence,
                    let agentID = request.sender.agentId {
                     let author = ChannelAgent(id: agentID, in: store.roster).name
                     window.announce("\(author) needs your reply.")
@@ -358,7 +358,7 @@ struct ConversationTranscript: View {
         let findHighlights = find.highlights(TranscriptFindHighlight.mac)
         let bookmarks = Set(store.bookmarks)
         let catchUp = interaction.messageView == .all ? catchUp : nil
-        let requestChoices = TranscriptRequestChoices(request: store.request, store: store,
+        let requestChoices = TranscriptRequestChoices(request: store.requests.last, store: store,
                                                       isConnected: store.phase.isConnected)
         return LazyVStack(alignment: .leading, spacing: 0) {
             historyHeader

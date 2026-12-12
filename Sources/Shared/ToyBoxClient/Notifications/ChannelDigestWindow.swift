@@ -23,14 +23,14 @@ public struct ChannelDigestWindow: Equatable, Sendable {
 
     public func selecting(_ state: ChannelState) -> ChannelState {
         var state = state
-        state.messages = state.messages.filter {
-            guard let date = try? Date($0.timestamp, strategy: .iso8601) else { return false }
+        let inWindow = { (message: ChannelMessage) -> Bool in
+            guard let date = try? Date(message.timestamp, strategy: .iso8601) else { return false }
             return date > since && date <= through
         }
-        if !state.messages.contains(where: { $0.sequence == state.channel.requestSequence }) {
-            state.channel.requestSequence = nil
-            state.request = nil
-        }
+        state.messages = state.messages.filter(inWindow)
+        // A request asked before the window isn't news, however long it has waited.
+        state.requests = state.requests.filter(inWindow)
+        state.channel.requestSequence = state.requests.last?.sequence
         return state
     }
 

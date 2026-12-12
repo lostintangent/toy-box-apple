@@ -47,7 +47,7 @@ struct ConversationView: View {
         let channel = TranscriptRowChannel(id: store.id, agents: store.roster, api: store.api)
         let statusReactions = store.statusReactions
         let card = interaction.messageView == .all ? catchUp.map { (session: $0, store: store) } : nil
-        let requestChoices = TranscriptRequestChoices(request: store.request, store: store,
+        let requestChoices = TranscriptRequestChoices(request: store.requests.last, store: store,
                                                       isConnected: store.phase.isConnected)
         let bookmarks = Set(store.bookmarks)
         let isConnected = store.phase.isConnected
