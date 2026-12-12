@@ -258,14 +258,16 @@ struct RootView: View {
             overview.isCompactSheetPresented || (sizeClass == .compact && $0.isInspectorPresented) ? nil : $0
         }
         // Every server's channels in list order, by identifier, since channel IDs repeat across
-        // servers, with those needing attention, which leave out the archived ones.
+        // servers, with those whose attention counts.
         var channels: [String] = [], attention: Set<String> = []
         for catalog in model.catalogs {
             let listing = model.listing(for: catalog)
             for channel in catalog.channels.listOrder(showingArchived: showsArchived) {
-                guard let id = catalog.target(channel.id)?.identifier else { continue }
-                channels.append(id)
-                if channel.group != .archived, listing.attention(channel) != nil { attention.insert(id) }
+                guard let target = catalog.target(channel.id) else { continue }
+                channels.append(target.identifier)
+                if listing.channel(channel).countedAttention(isOpen: model.openChannels.contains(target)) != nil {
+                    attention.insert(target.identifier)
+                }
             }
         }
         return WindowCommandActions(

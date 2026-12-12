@@ -5,12 +5,14 @@
 ### Bugs/Polish
 
 - Pictures in a conversation now hold their place while they load, so the text around them no longer jumps as they arrive.
+- Archived channels no longer count toward Toy Box's icon badge, so it matches your notifications instead of jumping when one arrives.
 
 ## Mac 0.1.68
 
 ### Bugs/Polish
 
 - Pictures in a conversation now hold their place while they load, so the text around them no longer jumps as they arrive.
+- Archived channels no longer count toward the Dock badge, so it shows only the channels you're keeping up with.
 
 ## iPhone 0.1.67
 

@@ -110,7 +110,8 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
 
 extension Channel {
     /// Where a channel is filed within its server. An archived channel keeps running and showing its
-    /// request, but like the server's push, it stops notifying and counting toward Needs You.
+    /// request, but like the server's push, it stops notifying and counting toward Needs You, the
+    /// badges and Next Channel Needing Attention.
     public enum Group: String, Codable, Sendable {
         case pinned, archived
     }
@@ -137,6 +138,13 @@ extension Channel {
     public func sidebarAttention(isOpen: Bool) -> Attention? {
         let attention = attention
         return attention == .waiting || !isOpen ? attention : nil
+    }
+
+    /// What the badges and Next Channel Needing Attention count: the row's attention, except an
+    /// archived channel's, since archiving takes it out of your way, like the server's push badge.
+    /// Its row still shows it.
+    public func countedAttention(isOpen: Bool = false) -> Attention? {
+        group == .archived ? nil : sidebarAttention(isOpen: isOpen)
     }
 
     /// Reads the channel through `sequence`. A read only ever moves forward.
