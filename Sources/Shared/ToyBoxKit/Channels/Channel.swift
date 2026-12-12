@@ -99,11 +99,6 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     /// The open requests in the inbox, oldest first.
     public var requests: [ChannelMessage] { inbox.filter { $0.request == true } }
 
-    /// Whether the request at a sequence is still open, so a reply would still answer it.
-    public func isOpen(request sequence: Int) -> Bool {
-        requestSequence == sequence || inbox.contains { $0.sequence == sequence && $0.request == true }
-    }
-
     public static func nameError(_ name: String) -> String? {
         name.utf16.count > 100 ? "Channel names are limited to 100 characters." : nil
     }

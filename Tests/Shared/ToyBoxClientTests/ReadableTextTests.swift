@@ -102,7 +102,7 @@ struct ReadableTextTests {
             lead: .lead(id: "lead", profile: .init(name: "Lead", role: "Coordinator",
                                                   avatar: .init(mark: "M4 12H20", color: "#123456"))),
             members: [ChannelAgent(id: "core", name: "Core")],
-            messages: messages, request: request)))
+            messages: messages, requests: request.map { [$0] } ?? [])))
         return store
     }
 }

@@ -29,7 +29,7 @@ struct RequestSpotlightTests {
 
     @Test func requestsWithoutAKnownRequesterAreLeftOut() throws {
         var unloaded = request(sequence: 11)
-        unloaded.request = nil
+        unloaded.requests = []
         let entries = [request(), request(sequence: 9, from: "gone"), unloaded].compactMap(WaitingRequestEntry.init)
         #expect(entries.map(\.id) == [try entry().id])
     }
@@ -189,7 +189,7 @@ struct RequestSpotlightTests {
         let channel = Channel(id: "studio", name: channelName, model: .init(provider: "test", name: "test"),
                               requestSequence: sequence, updatedAt: "2026-01-15T00:00:00.000Z")
         return ChannelWaitingRequest(serverURL: server, channel: channel, sequence: sequence,
-                                     request: .init(message: message, agents: [agent]))!
+                                     requests: [.init(message: message, agents: [agent])])!
     }
 
     private func entry(server: String = "https://server.test", sequence: Int = 8,

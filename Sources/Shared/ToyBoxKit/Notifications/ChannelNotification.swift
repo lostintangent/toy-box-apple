@@ -24,7 +24,8 @@ public enum ChannelNotification {
                       kind: payload.kind, sequence: payload.sequence)
         }
 
-        /// A request goes once it's no longer open, a completion once it's been seen, and everything once its channel is active in a key window. Another scope's
+        /// A request goes once its `requestSequence` changes or clears, a completion once it's been
+        /// seen, and everything once its channel is active in a key window. Another scope's
         /// notifications stay until that scope is current again.
         public static func stale(_ delivered: [Delivered], channels: [Channel], scope: String,
                                  activeChannelID: String?) -> [String] {
@@ -34,7 +35,7 @@ public enum ChannelNotification {
                 if item.channelID == activeChannelID { return true }
                 guard let channel = byID[item.channelID] else { return item.kind == .request }
                 switch item.kind {
-                case .request: return !channel.isOpen(request: item.sequence)
+                case .request: return channel.requestSequence != item.sequence
                 case .completion: return channel.seenThrough >= item.sequence
                 case nil: return false
                 }

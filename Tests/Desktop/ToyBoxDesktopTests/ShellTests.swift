@@ -1397,7 +1397,7 @@ struct MenuBarExtraTests {
     private func waiting(
         _ channel: Channel, _ request: ChannelRequestMessage? = nil, on server: String = server
     ) -> ChannelWaitingRequest {
-        .init(serverURL: server, channel: channel, sequence: channel.requestSequence!, request: request)!
+        .init(serverURL: server, channel: channel, sequence: channel.requestSequence!, requests: request.map { [$0] } ?? [])!
     }
 
     private func waitingItem(_ id: String, _ request: ChannelRequestMessage? = nil) -> ChannelWaitingRequest {
@@ -1782,7 +1782,7 @@ struct SiriOnScreenTests {
             revision: 1, channel: launch, lead: .lead(id: "lead", profile: Self.lead), members: [],
             messages: [ChannelMessage(id: "m1", sequence: 1, timestamp: "2026-11-05T12:00:00Z", sender: .user,
                                       content: .text("Can you **check** the build?")), request],
-            request: request)))
+            requests: [request])))
         var shown: ChannelIntents.OnScreen? = .channel(store)
         let context = intents(channels: [launch, channel("other", "Other")]) { shown }
         let text = store.readableText(name: "Launch")

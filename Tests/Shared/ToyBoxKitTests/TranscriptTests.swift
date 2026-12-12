@@ -36,6 +36,22 @@ struct TranscriptTests {
         #expect(pendingEntries[3].request == .pending)
     }
 
+    @Test func whatIsntForTheUserCollapsesAsOnTheWeb() throws {
+        let rows = TranscriptRowBuilder().rows([
+            message(1, text: "The guide is ready, thanks to @Ada"),
+            message(2, text: "@Ada: polish the guide", minute: 1),
+            message(3, sender: .agent("ada"), text: "Polished and pushed", minute: 2),
+            message(4, sender: .agent("ada"), text: "@user, the guide is live", minute: 3),
+        ], lead: lead, members: [ada])
+        let entries = rows.flatMap { row -> [AgentRunEntry] in
+            guard case .agent(_, let entries) = row.content else { return [] }
+            return entries
+        }
+        #expect(entries.map(\.collapsible) == [false, true, true, false],
+                "A lead's credit stays whole, its handoff collapses, and so does a member's, unless it mentions @user")
+        #expect(entries[0].addressee == "Ada", "A credit still says whom it wakes")
+    }
+
     @Test func exactRunWindowAndUnreadBoundary() {
         let rows = TranscriptRowBuilder().rows([
             message(1), message(2, minute: 10), message(3, minute: 21), message(4, minute: 22),

@@ -40,7 +40,7 @@ struct HistoryFixtureTests {
         #expect(store.state?.revision == revision)
         #expect(store.unreadAfter == 450)
         #expect(store.state?.channel.requestSequence == 480)
-        #expect(store.state?.request?.sequence == 480)
+        #expect(store.state?.requests.last?.sequence == 480)
         let dates = try messages.map {
             try Date($0.timestamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
         }
@@ -68,7 +68,7 @@ struct HistoryFixtureTests {
         #expect(store.state?.revision == revision + 1)
         #expect(store.unreadAfter == 450)
         #expect(store.state?.channel.requestSequence == 480)
-        #expect(store.state?.request?.sequence == 480)
+        #expect(store.state?.requests.last?.sequence == 480)
     }
 
     /// Opening a bookmark two pages back loads it, and changing it round-trips through the stream.

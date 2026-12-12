@@ -16,7 +16,7 @@ enum TestChannel {
         var state = try fixture("studio-demo")
         state.messages = messages
         state.channel.requestSequence = requestSequence
-        state.request = messages.last { $0.request == true }
+        state.requests = Array(messages.filter { $0.request == true }.suffix(1))
         return state
     }
 

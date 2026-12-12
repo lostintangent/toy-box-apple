@@ -194,7 +194,6 @@ struct CatalogTests {
         answer.revision = 2
         answer.latestSequence = 9
         answer.requestSequence = 9
-        answer.request = testMessage(9)
         let response = try refused ? MockResponse(status: 500) : MockResponse.json(answer)
         let (catalog, mock) = try await catalogHoldingWrites(answer: response)
         defer { catalog.disconnect() }
@@ -233,7 +232,6 @@ struct CatalogTests {
         if bringsRequest {
             later.latestSequence = 9
             later.requestSequence = 9
-            later.request = testMessage(9)
         } else {
             later.model = .init(provider: "test", name: "newer")
         }

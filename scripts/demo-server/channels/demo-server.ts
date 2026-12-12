@@ -37,6 +37,15 @@ function demoReplies(): string[] | undefined {
 }
 
 // TOY_BOX_DEMO_BOOKMARKS=empty starts with no bookmarks.
+/** TOY_BOX_DEMO_INBOX=1 fills the channel list's inboxes: studio-demo's request gains a second, and the
+ *  catalog adds channels at "10+" and with only news. */
+export function demoInbox(): boolean {
+  const value = process.env.TOY_BOX_DEMO_INBOX;
+  if (value === undefined) return false;
+  if (value === '1') return true;
+  throw new Error(`TOY_BOX_DEMO_INBOX must be 1, not "${value}"`);
+}
+
 export function demoBookmarks(seeded: number[]): number[] {
   const value = process.env.TOY_BOX_DEMO_BOOKMARKS;
   if (value === undefined) return seeded;
@@ -87,7 +96,7 @@ const mention = (name: string) => name.normalize('NFKD').replace(/\p{M}+/gu, '')
 export function loadDemoFixture(): FixtureSnapshot {
   const snapshot: FixtureSnapshot = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
   const replies = demoReplies();
-  for (const message of [snapshot.request, ...snapshot.messages]) {
+  for (const message of [...snapshot.requests, ...snapshot.messages]) {
     if (message?.id !== 'fixture-request') continue;
     if (replies) message.replies = replies;
     else delete message.replies;
@@ -97,6 +106,19 @@ export function loadDemoFixture(): FixtureSnapshot {
       url: `/api/serve/machine/demo/.toy-box/channels/${snapshot.channel.id}/attachments/${message.id}/${name}`,
       width: image.readUInt32BE(16), height: image.readUInt32BE(20),
     }));
+  }
+  if (demoInbox()) {
+    const asked = snapshot.requests.at(-1)!;
+    const sequence = snapshot.channel.latestSequence + 1;
+    const second = {
+      id: 'fixture-second-request', sequence, sender: asked.sender, request: true, replies: ['Inter', 'SF Pro'],
+      timestamp: new Date(Date.parse(asked.timestamp) + 60_000).toISOString(),
+      content: 'And which typeface should the signage use?',
+    };
+    snapshot.messages.push(second);
+    snapshot.requests.push(second);
+    Object.assign(snapshot.channel, { latestSequence: sequence, requestSequence: sequence, updatedAt: second.timestamp });
+    snapshot.revision++;
   }
   snapshot.bookmarks = demoBookmarks([9, 15]);
   const avatar = demoAvatar(snapshot.channel.id);
@@ -381,7 +403,8 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
         // Like Toy Box 0.4.5, the user's message reads the channel through itself.
         Object.assign(snapshot.channel, { latestSequence: sequence, seenThrough: sequence, requestSequence: null,
           updatedAt: timestamp });
-        snapshot.request = null;
+        // Like the server, the user's message answers every open request.
+        snapshot.requests = [];
         publish({ type: 'message', revision: snapshot.revision, message });
         json(response, 201, message);
       } catch { json(response, 400, { error: 'Invalid JSON message.' }); }
@@ -418,13 +441,37 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
       json(response, 201, appendSystemMessage({ type: 'channel_avatar_changed', actor: { type: 'agent', agentId: snapshot.lead.id }, avatar: next }));
       return;
     }
+    // The lead posts a message, as its reply does. With `request`, it asks the user, which stays open
+    // until their next message, and `replies` offers its choices.
+    if (request.method === 'POST' && pathname === '/demo/lead') {
+      const body = await readJSON(request);
+      const valid = body && typeof body.content === 'string' && body.content.trim()
+        && (body.request === undefined || typeof body.request === 'boolean')
+        && (body.replies === undefined || (Array.isArray(body.replies) && body.replies.every((reply: unknown) => typeof reply === 'string')));
+      if (!valid) { json(response, 400, { error: 'Expected the lead message\'s content.' }); return; }
+      const timestamp = new Date().toISOString();
+      const sequence = snapshot.channel.latestSequence + 1;
+      const message = { id: crypto.randomUUID(), sequence, timestamp, sender: { type: 'agent', agentId: snapshot.lead.id },
+        content: body.content.trim(), ...(body.request ? { request: true, ...(body.replies ? { replies: body.replies } : {}) } : {}) };
+      storedMessages.set(message.id, message);
+      snapshot.messages = [...snapshot.messages, message].slice(-100);
+      snapshot.revision++;
+      Object.assign(snapshot.channel, { latestSequence: sequence, updatedAt: timestamp });
+      if (message.request) {
+        snapshot.channel.requestSequence = sequence;
+        snapshot.requests = [...snapshot.requests, message];
+      }
+      publish({ type: 'message', revision: snapshot.revision, message });
+      json(response, 201, message);
+      return;
+    }
     // An agent reacts to a message, as a working agent's status does. Without `reaction`, it removes its reaction.
     if (request.method === 'POST' && pathname === '/demo/reaction') {
       const sequence = Number(url.searchParams.get('sequence') ?? snapshot.channel.latestSequence);
       const agentId = url.searchParams.get('agentId') ?? snapshot.lead.id;
       const reaction = url.searchParams.get('reaction');
-      // The open request is its own copy of its message, so it changes with it.
-      const copies = [snapshot.request, ...snapshot.messages].filter((candidate: Snapshot) => candidate?.sequence === sequence);
+      // An open request is its own copy of its message, so it changes with it.
+      const copies = [...snapshot.requests, ...snapshot.messages].filter((candidate: Snapshot) => candidate?.sequence === sequence);
       if (!copies.length || copies[0].sender.type === 'system') {
         json(response, 422, { error: 'React to a loaded user or agent message.' }); return;
       }

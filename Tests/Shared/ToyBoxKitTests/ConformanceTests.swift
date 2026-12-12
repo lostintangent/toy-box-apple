@@ -30,8 +30,8 @@ struct ConformanceTests {
         #expect(state.lead.avatar?.color == "#0891b2")
         #expect(state.lead.avatar?.ink == nil)
         #expect(state.members.map(\.name) == ["Ada", "Finch", "Iris", "Juniper", "Kit", "Moss", "Nova", "Pixel"])
-        #expect(state.request?.id == "fixture-request")
-        #expect(state.channel.requestSequence == state.request?.sequence)
+        #expect(state.requests.map(\.id) == ["fixture-request"])
+        #expect(state.channel.requestSequence == state.requests.last?.sequence)
         #expect(state.members.first?.status?.workingOn == 9)
         #expect(state.messages.first(where: { $0.id == "fixture-progress" })?.reactions?.count == 2)
         #expect(state.artifacts.count == 2)
@@ -63,7 +63,7 @@ struct ConformanceTests {
 
     @Test func canonicalTransitionConformance() throws {
         let trace = try JSONDecoder().decode(Trace.self, from: fixture("channel-transitions"))
-        #expect(trace.steps.count == 28)
+        #expect(trace.steps.count == 31)
         var current = trace.initial
         for step in trace.steps {
             current = current.applying(step.event)

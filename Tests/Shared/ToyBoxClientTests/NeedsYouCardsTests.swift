@@ -52,8 +52,8 @@ struct NeedsYouCardsTests {
         #expect(server.posts.map(\.content) == ["Near the entrance"], "A choice goes as written")
         server.mock.finishPendingResponses()
         try await eventually { server.outbox.messages(in: "b", on: server.catalog.api.baseURL).isEmpty }
-        #expect(server.catalog.waitingRequests() == [a],
-                "A confirmed answer never reopens while the catalog catches up")
+        await server.catalog.refresh()
+        #expect(server.catalog.waitingRequests() == [a], "Once the reply lands, the server settles its request")
 
         cards.open(a.id)
         await cards.send("Beside the desks", to: a, on: server.catalog.channel(id: "a"))
@@ -78,7 +78,7 @@ struct NeedsYouCardsTests {
         let known = server.catalog.waitingRequests()
         let (a, b) = (known[0], known[1])
         var arriving = known
-        arriving[0].request = nil
+        arriving[0].requests = []
         #expect(cards.rows(in: arriving) == [server.target("b"): .question(b)],
                 "A request's channel stays an ordinary row until its words are known")
         #expect(cards.card(in: arriving) == nil && cards.card(in: known) == nil,
@@ -249,9 +249,9 @@ struct NeedsYouCardsTests {
                                   latestSequence: request.sequence, updatedAt: time)
             channel.requestSequence = request.sequence
             // The Lead's ID is its channel's.
-            channel.request = ChannelMessage(id: "m\(request.sequence)", sequence: request.sequence, timestamp: time,
-                                             sender: .agent(request.channel),
-                                             content: .text("Where should the library sit?"), request: true)
+            channel.inbox = [ChannelMessage(id: "m\(request.sequence)", sequence: request.sequence, timestamp: time,
+                                            sender: .agent(request.channel),
+                                            content: .text("Where should the library sit?"), request: true)]
             listed.append(channel)
         }
         listed += channels.map {
@@ -261,7 +261,16 @@ struct NeedsYouCardsTests {
         let log = Log()
         let mock = MockTransport { request, _ in
             let path = request.url?.path ?? ""
-            if path == "/api/v1/channels" { return try .json(served) }
+            if path == "/api/v1/channels" {
+                // Like the server, a post settles its channel's requests.
+                let settled = Set(log.posts.withLock { $0.map(\.channel) })
+                var current = served
+                for index in current.channels.indices where settled.contains(current.channels[index].id) {
+                    current.channels[index].requestSequence = nil
+                    current.channels[index].inbox = []
+                }
+                return try .json(current)
+            }
             let parts = path.split(separator: "/").map(String.init)
             guard parts.count == 5, parts[4] == "messages", request.httpMethod == "POST" else {
                 throw URLError(.unsupportedURL)

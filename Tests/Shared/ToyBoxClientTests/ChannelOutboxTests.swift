@@ -363,7 +363,7 @@ struct ChannelOutboxTests {
         }
     }
 
-    @Test func aReplyAnswersItsRequestUntilItIsNotSentOrTheCatalogMovesOn() async throws {
+    @Test func aSendingReplyAnswersEveryRequestThroughTheNewestItSawUntilItIsNotSent() async throws {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let clock = TestClock()
@@ -375,7 +375,8 @@ struct ChannelOutboxTests {
 
         let id = await outbox.send("Yes", to: "test", on: catalog.api.baseURL)
         #expect(outbox.message(id)?.request == 5)
-        #expect(outbox.answers(5, in: "test", on: catalog.api.baseURL))
+        #expect(outbox.answers(5, in: "test", on: catalog.api.baseURL) && outbox.answers(4, in: "test", on: catalog.api.baseURL))
+        #expect(!outbox.answers(6, in: "test", on: catalog.api.baseURL), "A request asked after the reply stays open")
         #expect(!outbox.answers(5, in: "other", on: catalog.api.baseURL))
         #expect(catalog.waitingRequests().isEmpty)
 
@@ -383,18 +384,13 @@ struct ChannelOutboxTests {
         #expect(!outbox.answers(5, in: "test", on: catalog.api.baseURL))
         #expect(catalog.waitingRequests().map(\.sequence) == [5])
 
+        // Once the reply lands, the server stops listing what it answered.
+        served.catalog.withLock { $0 = Self.catalog([Self.channel(latest: 6)]) }
         outbox.sendAgain(id)
         try await eventually { outbox.message(id) == nil }
-        #expect(outbox.answers(5, in: "test", on: catalog.api.baseURL))
-        #expect(catalog.waitingRequests().isEmpty)
-
-        // A catalog from before the reply still lists the request, so it stays answered.
-        await catalog.refresh()
-        #expect(outbox.answers(5, in: "test", on: catalog.api.baseURL))
-        served.catalog.withLock { $0 = Self.catalog([Self.channel(request: 7)]) }
-        await catalog.refresh()
         #expect(!outbox.answers(5, in: "test", on: catalog.api.baseURL))
-        #expect(catalog.waitingRequests().map(\.sequence) == [7])
+        await catalog.refresh()
+        #expect(catalog.waitingRequests().isEmpty)
     }
 
     @Test func anotherServersMessageWaitsForItsCatalog() async throws {

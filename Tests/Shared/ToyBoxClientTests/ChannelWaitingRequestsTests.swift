@@ -9,7 +9,8 @@ import ToyBoxTesting
 struct ChannelWaitingRequestsTests {
     private func listed(_ id: String, request: ChannelMessage?, sequence: Int? = nil, updated: String = "08:00") -> Channel {
         Channel(id: id, name: id, model: .init(provider: "test", name: "test"),
-                requestSequence: sequence ?? request?.sequence, request: request, updatedAt: "2026-10-22T\(updated):00Z")
+                requestSequence: sequence ?? request?.sequence, inbox: request.map { [$0] } ?? [],
+                updatedAt: "2026-10-22T\(updated):00Z")
     }
 
     private func asked(_ sequence: Int, in channel: String, _ text: String, at time: String,
@@ -32,7 +33,7 @@ struct ChannelWaitingRequestsTests {
         let newer = asked(7, in: "test", "Where should it sit?", at: "09:00", replies: ["Near the entrance", "By the window"])
         var state = testState(revision: 1, messages: [newer])
         state.channel.requestSequence = newer.sequence
-        state.request = newer
+        state.requests = [newer]
         _ = try catalog.channel(id: "test").apply(.snapshot(state))
 
         let open = catalog.waitingRequests(openChannelIDs: ["test"])
@@ -57,6 +58,31 @@ struct ChannelWaitingRequestsTests {
         let catalog = ChannelCatalogStore(api: try transport.api())
         await catalog.refresh()
         #expect(catalog.waitingRequests().map(\.channel.id) == ["a"])
+    }
+
+    @Test func aChannelWaitsOnItsNewestRequestWithEveryOpenOneFromItsInboxOrItsOpenStore() async throws {
+        let news = ChannelMessage(id: "m5", sequence: 5, timestamp: "2026-10-22T08:05:00Z", sender: .agent("test"),
+                                  content: .text("The layout shipped."))
+        var channel = listed("test", request: asked(6, in: "test", "Ship it?", at: "08:06"))
+        channel.inbox = [asked(4, in: "test", "Which font?", at: "08:04"), news] + channel.inbox
+        let list = ChannelCatalog(lead: testLeadProfile, channels: [channel])
+        let transport = MockTransport { _, _ in try .json(list) }
+        let catalog = ChannelCatalogStore(api: try transport.api())
+        await catalog.refresh()
+        let waiting = try #require(catalog.waitingRequests().first)
+        #expect(waiting.sequence == 6 && waiting.question == "Ship it?")
+        #expect(waiting.requests.map(\.message.sequence) == [4, 6] && !waiting.choiceSends)
+
+        // The open channel's stream already has a third.
+        var state = testState(revision: 1, messages: [])
+        state.requests = [asked(4, in: "test", "Which font?", at: "08:04"), asked(6, in: "test", "Ship it?", at: "08:06"),
+                          asked(7, in: "test", "And the color?", at: "08:07")]
+        state.channel.requestSequence = 7
+        _ = try catalog.channel(id: "test").apply(.snapshot(state))
+        let open = try #require(catalog.waitingRequests(openChannelIDs: ["test"]).first)
+        #expect(open.sequence == 7 && open.requests.map(\.message.sequence) == [4, 6, 7])
+        #expect(ChannelListing(catalog: catalog, openChannelIDs: ["test"]).channel(channel).inbox.map(\.sequence)
+                == [4, 5, 6, 7], "The open channel's requests join the list's other news")
     }
 
     @Test func everyServersRequestsMergeNewestFirstEachOnItsOwnServer() async throws {

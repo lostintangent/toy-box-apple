@@ -1,21 +1,40 @@
 // The catalog route the way the server serves it. A plain GET gets the catalog as JSON. One that
-// accepts text/event-stream gets a stream that opens with the catalog, sends each channel, member
-// and working change after it, and keeps alive every 5 seconds.
+// accepts text/event-stream gets a stream that opens with the catalog, sends each channel, inbox,
+// member and working change after it, and keeps alive every 5 seconds.
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-type Entity = { id: string; channelId?: string };
+type Entity = { id: string; channelId?: string; inbox?: unknown[] };
+type Message = { sequence: number; sender: { type: string; agentId?: string }; content: unknown; request?: boolean };
 type Catalog = { channels: Entity[]; members: Entity[]; working: string[] };
 // The perf fixture's channels share members, so a member is one agent in one channel.
 const memberKey = (member: Entity) => JSON.stringify([member.channelId, member.id]);
 
+// Like the server, an inbox holds every open request and the newest 11 unread lead messages for the
+// user, so a count can say "10+".
+const inboxLimit = 10;
+const leadingMention = /^\s*@([a-z0-9][a-z0-9-]*)(?=[\s,:]|$)/i;
+const userMention = /(?:^|[^a-z0-9-])@user(?![a-z0-9-])/i;
+
+/** Whether a message is for the user, as the server's `isForUser` decides: any agent's that mentions
+ *  the reserved `@user`, and the lead's request or message that doesn't open with a mention. */
+export function isForUser(message: Message, leadID: string) {
+    if (message.sender.type !== "agent" || typeof message.content !== "string") return false;
+    if (userMention.test(message.content)) return true;
+    return message.sender.agentId === leadID && (message.request === true || !leadingMention.test(message.content));
+}
+
 /** A channel as the catalog lists it, without the tasks only its snapshot carries, with the revision
- *  that orders its rows, its group or null, and its pending request, which leaves out reactions. */
-export function catalogEntry({ channel, request, revision }: Record<string, any>) {
-    const { tasks: _tasks, ...rest } = channel as Entity & { tasks?: unknown; group?: string | null };
-    const entry = { ...rest, revision, group: rest.group ?? null };
-    if (!request) return { ...entry, request: null };
-    const { reactions: _, ...listed } = request as { reactions?: unknown };
-    return { ...entry, request: listed };
+ *  that orders its rows, its group or null, and its inbox, oldest first and without reactions. */
+export function catalogEntry({ channel, requests, messages, lead, revision }: Record<string, any>) {
+    const { tasks: _tasks, ...rest } = channel as Entity & { tasks?: unknown; group?: string | null; seenThrough: number };
+    const unread = (messages as Message[] ?? [])
+        .filter(message => message.sequence > rest.seenThrough && !message.request && isForUser(message, lead?.id))
+        // The server reads the newest unread first, so the inbox keeps those.
+        .slice(-(inboxLimit + 1));
+    const inbox = [...(requests as Message[] ?? []), ...unread]
+        .sort((left, right) => left.sequence - right.sequence)
+        .map(({ reactions: _, ...listed }: Message & { reactions?: unknown }) => listed);
+    return { ...rest, revision, group: rest.group ?? null, inbox };
 }
 
 /** The sorted IDs of the agents a snapshot's presence shows working, which are the ones running,
@@ -27,7 +46,8 @@ export function workingAgents(presence: Record<string, { state: string }>) {
 export function createCatalogRoute(read: () => Catalog) {
     const clients = new Set<ServerResponse>();
     const index = ({ channels, members, working }: Catalog) => ({
-        channels: new Map(channels.map(channel => [channel.id, JSON.stringify(channel)])),
+        channels: new Map(channels.map(({ inbox: _, ...channel }) => [channel.id, JSON.stringify(channel)])),
+        inboxes: new Map(channels.map(channel => [channel.id, JSON.stringify(channel.inbox ?? [])])),
         members: new Map(members.map(member => [memberKey(member), JSON.stringify(member)])),
         working: JSON.stringify(working),
     });
@@ -51,13 +71,17 @@ export function createCatalogRoute(read: () => Catalog) {
             clients.add(response);
             response.on("close", () => clients.delete(response));
         },
-        /** Sends every channel and member that changed since the last call, and who's working when
-         *  that changed, to each open stream. */
+        /** Sends every channel, inbox and member that changed since the last call, and who's working
+         *  when that changed, to each open stream. Like the server's, an upsert leaves out the inbox,
+         *  which travels on its own as `channel.inbox`. */
         publish() {
             const catalog = read();
             const next = index(catalog);
-            for (const channel of catalog.channels) {
+            for (const { inbox, ...channel } of catalog.channels) {
                 if (sent.channels.get(channel.id) !== next.channels.get(channel.id)) send({ type: "channel.upserted", channel });
+                if (sent.inboxes.get(channel.id) !== next.inboxes.get(channel.id)) {
+                    send({ type: "channel.inbox", channelId: channel.id, inbox: inbox ?? [] });
+                }
             }
             for (const channelId of sent.channels.keys()) {
                 if (!next.channels.has(channelId)) send({ type: "channel.deleted", channelId });

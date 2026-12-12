@@ -66,7 +66,7 @@ struct IntentsTests {
                                             agents: [.init(id: "lead", name: "Lead")])
         let waiting = { (server: String) in
             ChannelWaitingRequest(serverURL: server, channel: channel("studio", "Studio", request: 8), sequence: 8,
-                                  request: request).flatMap(WaitingRequestEntry.init)
+                                  requests: [request]).flatMap(WaitingRequestEntry.init)
         }
         let entry = try #require(waiting("https://server.test"))
         let otherServer = try #require(waiting("https://other.test"))
@@ -674,11 +674,11 @@ extension IntentsTests {
             let context = host.context
             _ = try await context.catchUp(channel: target("studio-demo", on: host.server))
             let before = try #require(host.store("studio-demo")?.state)
-            let request = try #require(before.request)
+            let request = try #require(before.requests.last)
             let agent = try #require(([before.lead] + before.members).first { $0.id == request.sender.agentId })
             let waiting = ChannelWaitingRequest(serverURL: api.baseURL.absoluteString, channel: before.channel,
                                                 sequence: request.sequence,
-                                                request: .init(message: request, agents: [before.lead] + before.members))
+                                                requests: [.init(message: request, agents: [before.lead] + before.members)])
             let entry = try #require(waiting.flatMap(WaitingRequestEntry.init))
             host.waitingRequests = [entry]
             let text = "Spotlight reply fixture \(UUID().uuidString.prefix(8))"
@@ -862,7 +862,7 @@ private func state(_ channel: Channel, _ messages: [ChannelMessage]) -> ChannelS
             .init(id: "iris", name: "Iris"), .init(id: "kit", name: "Kit"),
         ],
         messages: messages,
-        request: messages.last { $0.request == true }
+        requests: Array(messages.filter { $0.request == true }.suffix(1))
     )
 }
 

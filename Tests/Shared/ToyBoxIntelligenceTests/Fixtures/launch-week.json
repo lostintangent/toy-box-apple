@@ -18,17 +18,6 @@
   "requestSequence": 24,
   "updatedAt": "2026-10-22T21:13:14.022Z"
  },
- "request": {
-  "id": "lw-024",
-  "sequence": 24,
-  "timestamp": "2026-10-20T09:24:00.000Z",
-  "sender": {
-   "type": "agent",
-   "agentId": "studio-demo"
-  },
-  "content": "Should the beta go to all 40 testers on Friday, or to the 8 internal testers first and everyone else on Monday? Reply with your choice.",
-  "request": true
- },
  "revision": 29,
  "lead": {
   "id": "studio-demo",
@@ -399,6 +388,19 @@
     "type": "tasks_completed"
    }
   },
+  {
+   "id": "lw-024",
+   "sequence": 24,
+   "timestamp": "2026-10-20T09:24:00.000Z",
+   "sender": {
+    "type": "agent",
+    "agentId": "studio-demo"
+   },
+   "content": "Should the beta go to all 40 testers on Friday, or to the 8 internal testers first and everyone else on Monday? Reply with your choice.",
+   "request": true
+  }
+ ],
+ "requests": [
   {
    "id": "lw-024",
    "sequence": 24,

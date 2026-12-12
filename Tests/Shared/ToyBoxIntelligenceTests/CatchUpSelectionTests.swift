@@ -66,7 +66,7 @@ struct CatchUpSelectionTests {
         let unread = try #require(CatchUpRequest(server: T.server, state: state, unreadAfter: 450))
         var dailyState = state
         dailyState.channel.requestSequence = nil
-        dailyState.request = nil
+        dailyState.requests = []
         let daily = try #require(CatchUpRequest(server: T.server, state: dailyState, unreadAfter: 450,
                                                scope: .dailyDigest))
         #expect(unread.key.unreadAfter == daily.key.unreadAfter && unread.through == daily.through)

@@ -26,7 +26,7 @@ struct StoreSliceTests {
             ("statusReactions", { _ = store.statusReactions }),
             ("presence", { _ = store.presence }),
             ("messages", { _ = store.messages }),
-            ("request", { _ = store.request }),
+            ("requests", { _ = store.requests }),
             ("requestSequence", { _ = store.requestSequence }),
             ("tasks", { _ = store.tasks }),
             ("artifacts", { _ = store.artifacts }),
@@ -59,7 +59,7 @@ struct StoreSliceTests {
         let request = ChannelMessage(id: "m3", sequence: 3, timestamp: "2026-10-01T00:03:00Z",
                                      sender: .agent("ana"), content: .text("Which one?"), request: true)
         #expect(try changes(in: store, applying: .change(.message(request), revision: 3))
-                == ["state", "messages", "request", "requestSequence"])
+                == ["state", "messages", "requests", "requestSequence"])
         #expect(store.requestSequence == 3)
 
         #expect(try changes(in: store, applying: .unknown("presence")).isEmpty)
@@ -116,6 +116,6 @@ struct StoreSliceTests {
         #expect(store.presence == ["test": .init(state: "waiting", text: "Review")])
         #expect(store.messages == state.messages)
         #expect(store.routines == state.routines)
-        #expect(store.requestSequence == nil && store.request == nil)
+        #expect(store.requestSequence == nil && store.requests.isEmpty)
     }
 }

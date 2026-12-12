@@ -85,7 +85,7 @@ export function createScrollFixture(source: Snapshot, { now, origin }: { now: nu
     });
     snapshot.revision = scrollMessageCount;
     snapshot.messages = history.slice(-pageSize);
-    snapshot.request = null;
+    snapshot.requests = [];
     if (snapshot.lead.status?.wakeAt) snapshot.lead.status.wakeAt = new Date(now + 10 * 60_000).toISOString();
     return { snapshot, history };
 }
