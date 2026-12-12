@@ -2,47 +2,69 @@ import ToyBoxClient
 import ToyBoxKit
 import SwiftUI
 
-/// The suggested replies a transcript offers inside its pending request. Both apps decide with this,
+/// The suggested replies a transcript offers inside its open requests. Both apps decide with this,
 /// so the choices show and leave the same way on the Mac and the phone.
 public struct TranscriptRequestChoices: Equatable, Sendable {
-    public let sequence: Int
-    public let labels: [String]
+    /// Each open request's labels, by its sequence.
+    private let bySequence: [Int: [String]]
     /// Sending needs a connected channel, so the choices wait for it like the composer does.
     public let canSend: Bool
+    /// Whether a choice sends at once, or joins the reply while several requests are open. See
+    /// `SuggestedReplies.choiceSends(openRequests:)`.
+    public let sends: Bool
 
     public init?(request: ChannelMessage?, isConnected: Bool) {
         guard let request else { return nil }
         self.init(sequence: request.sequence, labels: request.suggestedReplies, isConnected: isConnected)
     }
 
-    /// A channel's own choices: none while the outbox holds any answer to the request, Sending or Not
-    /// sent, since a Not sent answer sits right below with Retry. Elsewhere a Not sent answer brings
-    /// the request back, through the catalog's `waitingRequests`. A committed answer makes the
-    /// transcript's request acknowledged instead.
+    /// A channel's own choices, on each of its open requests: none on a request the outbox holds an
+    /// answer to, Sending or Not sent, since a Not sent answer sits right below with Retry. Elsewhere
+    /// a Not sent answer brings the request back, through the catalog's `waitingRequests`. A committed
+    /// answer makes the transcript's request acknowledged instead.
     @MainActor
-    public init?(request: ChannelMessage?, store: ChannelStore, isConnected: Bool) {
-        guard let request, !store.sending.contains(where: { $0.request == request.sequence }) else { return nil }
-        self.init(request: request, isConnected: isConnected)
+    public init?(store: ChannelStore, isConnected: Bool) {
+        let answered = store.sending.compactMap(\.request).max() ?? 0
+        self.init(labels: store.requests.reduce(into: [:]) { labels, request in
+            if request.sequence > answered { labels[request.sequence] = request.suggestedReplies }
+        }, isConnected: isConnected, sends: store.choiceSends)
     }
 
     /// None without labels.
-    public init?(sequence: Int, labels: [String], isConnected: Bool) {
-        guard !labels.isEmpty else { return nil }
-        self.sequence = sequence
-        self.labels = labels
-        canSend = isConnected
+    public init?(sequence: Int, labels: [String], isConnected: Bool, sends: Bool = true) {
+        self.init(labels: [sequence: labels], isConnected: isConnected, sends: sends)
     }
 
-    /// The labels for a transcript entry, only when it's this request.
+    private init?(labels: [Int: [String]], isConnected: Bool, sends: Bool) {
+        bySequence = labels.filter { !$0.value.isEmpty }
+        guard !bySequence.isEmpty else { return nil }
+        canSend = isConnected
+        self.sends = sends
+    }
+
+    /// The labels for a transcript entry, only when it's one of these requests.
     public func labels(for sequence: Int) -> [String] {
-        sequence == self.sequence ? labels : []
+        bySequence[sequence] ?? []
+    }
+
+    /// The newest request's labels, for a surface that shows only that one.
+    public var labels: [String] {
+        bySequence.max { $0.key < $1.key }?.value ?? []
+    }
+
+    /// Whether any of `messages` offers choices, so a row without them never redraws for them.
+    public func offersChoices(in messages: [ChannelMessage]) -> Bool {
+        messages.contains { bySequence[$0.sequence] != nil }
     }
 }
 
 extension ChannelInteraction {
-    /// Sends a suggested reply at once as the user's own message, through the outbox with a new ID.
-    /// It answers the channel's waiting request, and the transcript follows its row to the end.
-    public func sendSuggestedReply(_ label: String, store: ChannelStore) {
+    /// A tapped choice. With one request open it sends at once as the user's own message, through the
+    /// outbox with a new ID, and the transcript follows its row to the end. With several it joins the
+    /// reply instead, so it never answers a request the user hasn't seen. It reads the store when
+    /// tapped, so a request arriving after the choices drew still holds it back.
+    public func choose(_ label: String, store: ChannelStore) {
+        guard store.choiceSends else { return addToReply(label) }
         guard let outbox = store.outbox else { return }
         Task { await outbox.send(label, to: store.id, on: store.api.baseURL) }
     }
@@ -52,7 +74,8 @@ extension ChannelInteraction {
 /// with its arrow, as small bordered buttons at their natural widths that wrap onto the next line like
 /// words. Long labels wrap in full, so the bubble grows taller, never wider. Without replies, Reply alone
 /// still ends the request. Read Aloud follows Reply when the host passes the request's text. The host picks the spacing, control size and font. A chosen reply leaves at
-/// once, before its send reaches the outbox, so a second tap can't send it twice.
+/// once, before its send reaches the outbox, so a second tap can't send it twice. While several requests
+/// are open, a choice adds to the reply instead and stays.
 public struct TranscriptRequestActions: View {
     let spacing: CGFloat
     let sequence: Int
@@ -84,21 +107,26 @@ public struct TranscriptRequestActions: View {
         let isHeld = cards.replying?.id == entry.id && cards.phase == .sending
         self.init(spacing: spacing, sequence: entry.sequence,
                   choices: .init(sequence: entry.sequence, labels: entry.request?.message.suggestedReplies ?? [],
-                                 isConnected: isConnected || isHeld),
+                                 isConnected: isConnected || isHeld, sends: entry.choiceSends),
                   replyHelp: "Reply to \(entry.requester?.name ?? "the request")",
                   readAloud: .init(channelID: entry.channel.id, sequence: entry.sequence, text: entry.markdown),
                   onChoose: onChoose, onReply: onReply)
         self.isHeld = isHeld
     }
 
+    /// A choice that joins the reply stays, since the reply can still change.
+    private var sends: Bool { choices?.sends ?? true }
+
     public var body: some View {
         ChoiceFlowLayout(spacing: spacing) {
             if !chosen || isHeld {
                 ForEach(Array((choices?.labels(for: sequence) ?? []).enumerated()), id: \.offset) { index, label in
                     Button {
-                        chosen = true
-                        // An answered request loses its Stop button, so it stops reading too.
-                        if let readAloud { TranscriptReadAloud.shared.stop(readAloud) }
+                        if sends {
+                            chosen = true
+                            // An answered request loses its Stop button, so it stops reading too.
+                            if let readAloud { TranscriptReadAloud.shared.stop(readAloud) }
+                        }
                         onChoose(label)
                     } label: {
                         // A Mac bordered button keeps one line unless told otherwise, and would truncate. A
@@ -106,8 +134,8 @@ public struct TranscriptRequestActions: View {
                         Text(label).lineLimit(nil).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .disabled(choices?.canSend != true)
-                    .help("Send \u{201C}\(label)\u{201D}")
-                    .accessibilityHint("Sends this reply")
+                    .help(sends ? "Send \u{201C}\(label)\u{201D}" : "Add \u{201C}\(label)\u{201D} to Your Reply")
+                    .accessibilityHint(sends ? "Sends this reply" : "Adds this to your reply")
                     .accessibilityIdentifier("reply-\(sequence)-\(index + 1)")
                     .modifier(TouchTarget())
                 }

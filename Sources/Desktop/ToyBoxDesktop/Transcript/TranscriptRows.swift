@@ -33,7 +33,7 @@ struct TranscriptRowContent: View, @MainActor Equatable {
     /// The catch-up summary, for the item under the New divider that shows it.
     let catchUp: TranscriptCatchUp?
     let store: ChannelStore
-    /// The pending request's suggested replies, when they're in this item.
+    /// The open requests' suggested replies, when any are in this item.
     let requestChoices: TranscriptRequestChoices?
     /// This item's expanded messages.
     let expandedMessageIds: Set<String>
@@ -61,7 +61,7 @@ struct TranscriptRowContent: View, @MainActor Equatable {
         }
         self.catchUp = item.divider?.unread == true ? catchUp : nil
         self.store = store
-        self.requestChoices = messages.contains { $0.sequence == requestChoices?.sequence } ? requestChoices : nil
+        self.requestChoices = requestChoices?.offersChoices(in: messages) == true ? requestChoices : nil
         self.expandedMessageIds = expandedMessageIds.isEmpty ? [] : expandedMessageIds.filter { id in
             messages.contains { $0.id == id }
         }
@@ -110,7 +110,7 @@ struct TranscriptRowContent: View, @MainActor Equatable {
                                                      choices: requestChoices,
                                                      bookmark: bookmark(entry.message.sequence),
                                                      onSetExpanded: onSetExpanded,
-                                                     onChoose: { interaction.sendSuggestedReply($0, store: store) })
+                                                     onChoose: { interaction.choose($0, store: store) })
                     .equatable()
                     .background(highlightedSequence == entry.message.sequence
                                 ? ChannelColors.sourceHighlight : .clear,

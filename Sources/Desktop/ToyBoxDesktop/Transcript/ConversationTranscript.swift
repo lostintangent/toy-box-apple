@@ -358,7 +358,7 @@ struct ConversationTranscript: View {
         let findHighlights = find.highlights(TranscriptFindHighlight.mac)
         let bookmarks = Set(store.bookmarks)
         let catchUp = interaction.messageView == .all ? catchUp : nil
-        let requestChoices = TranscriptRequestChoices(request: store.requests.last, store: store,
+        let requestChoices = TranscriptRequestChoices(store: store,
                                                       isConnected: store.phase.isConnected)
         return LazyVStack(alignment: .leading, spacing: 0) {
             historyHeader
