@@ -14,15 +14,16 @@ struct InboxPage: View {
     let open: (ChannelTarget) -> Void
     @ViewState private var position: ChannelTarget?
 
-    /// Every server has answered or given up, so the page's order won't move once it shows.
+    /// Every server in the list has answered or given up, so the page's order won't move once it
+    /// shows. A peer that joins the list later is something new, so its channels join below.
     private var isSettled: Bool {
-        model.catalogs.allSatisfy { $0.isLoaded || $0.connection == .cannotConnect }
+        model.servers.shown.allSatisfy { $0.isLoaded || $0.connection == .cannotConnect }
     }
 
     var body: some View {
         Group {
             if isSettled {
-                page(inbox.groups(in: model.catalogs, open: model.openChannels))
+                page(inbox.groups(in: model.servers.shown, open: model.openChannels))
             } else {
                 Text("Connecting…")
                     .foregroundStyle(.secondary)
@@ -36,7 +37,7 @@ struct InboxPage: View {
     private func page(_ groups: [Inbox.Group]) -> some View {
         ScrollView {
             LazyVStack(spacing: 12) {
-                ForEach(model.catalogs.filter(\.connection.isFailing), id: \.api.baseURL) { catalog in
+                ForEach(model.servers.shown.filter(\.connection.isFailing), id: \.api.baseURL) { catalog in
                     InboxServerProblem(catalog: catalog)
                 }
                 ForEach(groups) { group in
