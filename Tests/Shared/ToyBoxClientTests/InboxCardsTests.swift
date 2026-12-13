@@ -68,6 +68,20 @@ struct InboxCardsTests {
         #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).isEmpty && server.posts.isEmpty)
     }
 
+    @Test func aRequestTheOutboxIsStillAnsweringKeepsTheNextOnesChoiceJoiningTheReply() async throws {
+        let older = CardServer.message(7, in: "a", request: true)
+        let server = try await CardServer.start(waiting: [("a", 8)], inbox: ["a": [older]]) { post, _ in
+            try CardServer.accepted(post, keepOpen: true)
+        }
+        defer { server.end() }
+        let a = server.inbox("a")
+        await server.outbox.send("Near the entrance", to: "a", on: server.catalog.api.baseURL, answering: 7)
+
+        #expect(server.catalog.unanswered(a.channel).map(\.sequence) == [8], "The card shows only the newer request")
+        #expect(!InboxCards.choiceSends(answering: 8, in: a.channel, on: server.catalog),
+                "Until the server has the reply, both are open, so its choice joins the reply")
+    }
+
     @Test func theReplyEditsTheChannelsDraftAndHoldsItsInboxUntilTheOutboxHasIt() async throws {
         let older = CardServer.message(11, in: "a", request: true)
         let server = try await CardServer.start(waiting: [("a", 12)], inbox: ["a": [older]])

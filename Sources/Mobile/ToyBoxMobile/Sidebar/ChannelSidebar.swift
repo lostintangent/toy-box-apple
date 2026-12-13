@@ -103,8 +103,7 @@ struct ChannelSidebar: View {
     /// Whether a row opens its inbox card rather than its channel: it has something for you, and the
     /// unfolded detail column isn't already showing it.
     private func isMarked(_ item: Listed) -> Bool {
-        !model.openChannels.contains(item.target)
-            && !item.catalog.unanswered(item.listing.channel(item.channel)).isEmpty
+        !model.openChannels.contains(item.target) && !item.listing.channel(item.channel).inbox.isEmpty
     }
 
     /// Every row the list shows, through each expanded server in order.
@@ -241,6 +240,9 @@ struct ChannelSidebar: View {
         let marked = isMarked(item)
         let isOpen = cards.opened == target
         let isCard = isOpen || cards.landing == target || checks[target] != nil
+        // UIKit lifts a menu over whatever's out, and Delete here has no confirmation, so a row
+        // offers neither while a note or card is out, nor as the open card itself.
+        let offersActions = !talk.isLifted && !cards.isLifted && !isOpen
         // A card opens and shrinks from its row's top, inside the row and in the card's shape, which
         // reaches past the row's sides. A card's row ends at the card's own edge, so its corners stay
         // round as it shrinks.
@@ -254,15 +256,14 @@ struct ChannelSidebar: View {
             .animation(.easeInOut(duration: 0.25), value: cards.isLifted)
             .listRowInsets(.vertical, 0)
             .contextMenu {
-                // UIKit lifts menus itself, so a dimmed row offers none while a note is open.
-                if !talk.isLifted { contextMenu(item) }
+                if offersActions { contextMenu(item) }
             } preview: {
                 ChannelSidebarPreview(channel: item.listing.channel(item.channel),
                                       agents: item.listing.agents(item.channel))
             }
             // Revealing Delete is its confirmation, so it deletes with no alert.
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                if !talk.isLifted {
+                if offersActions {
                     Button(role: .destructive) {
                         delete(item)
                     } label: {
@@ -280,7 +281,7 @@ struct ChannelSidebar: View {
                      message: { cards.message(target, order: listed.map(\.target)) }) {
                 talk(to: item)
             }
-            .background { TalkRowLine(isHidden: talk.hiddenLines.contains(target)) }
+            .background { TalkRowLine(isHidden: talk.hiddenLines.contains(target) || rows.hiddenLines.contains(target)) }
     }
 
     /// A channel's row: its open card, a marked row, which opens the card, or a quiet row, which opens

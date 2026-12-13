@@ -14,13 +14,16 @@ public struct ChannelListing {
 
     /// An open channel's folder and preview come from its own stream, which can deliver them before the
     /// channel list does. The rest, its inbox included, is the list's row, so live state never reorders it.
+    /// A request the outbox is answering leaves the inbox, so a row's mark, its card and what VoiceOver
+    /// says all clear the moment you reply.
     public func channel(_ channel: Channel) -> Channel {
+        var shown = channel
+        if let catalog { shown.inbox = catalog.unanswered(channel) }
         guard openChannelIDs.contains(channel.id), let store = catalog?.existingChannel(id: channel.id),
-              let details = store.details else { return channel }
-        var live = channel
-        live.directory = details.directory
-        live.preview = details.preview
-        return live
+              let details = store.details else { return shown }
+        shown.directory = details.directory
+        shown.preview = details.preview
+        return shown
     }
 
     /// A server's channels in a held order, top to bottom, with any it doesn't hold after them in
@@ -39,16 +42,13 @@ public struct ChannelListing {
         self.channel(channel).sidebarAttention(isOpen: openChannelIDs.contains(channel.id))
     }
 
-    /// What a collapsed server marks for the rows it hides: waiting while any of its channels waits
-    /// for the person, otherwise unread while any row is unread or finished, so an answer that also
-    /// finished a task still shows. Archived channels mark neither, as they leave the badges.
+    /// What a collapsed server marks for the rows it hides, from the inboxes they show: waiting while
+    /// any asks for a reply, otherwise unread while any closed one holds a message. A finished task
+    /// with no message keeps to its row's check. Archived channels mark neither, as they leave the badges.
     public var collapsedAttention: Channel.Attention? {
-        guard let catalog else { return nil }
-        if !catalog.waitingRequests(openChannelIDs: openChannelIDs).isEmpty { return .waiting }
-        let hasUnread = catalog.channels.contains { channel in
-            channel.group != .archived && attention(channel).map { $0 != .waiting } == true
-        }
-        return hasUnread ? .unread : nil
+        let shown = (catalog?.channels ?? []).filter { $0.group != .archived }.map(channel)
+        if shown.contains(where: { !$0.requests.isEmpty }) { return .waiting }
+        return shown.contains { !$0.inbox.isEmpty && !openChannelIDs.contains($0.id) } ? .unread : nil
     }
 
     public func agents(_ channel: Channel) -> [ChannelAgent] {
