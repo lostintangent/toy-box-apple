@@ -23,7 +23,7 @@ struct ChannelTests {
                               requestSequence: 8, inbox: [message(9)], updatedAt: "2026-10-01T00:00:00Z")
         #expect(channel.sidebarAttention(isOpen: true) == .waiting)
         channel.requestSequence = nil
-        #expect(channel.attention == .finished)
+        #expect(channel.attention == .finished && channel.canMarkRead)
         #expect(channel.sidebarAttention(isOpen: true) == nil)
         channel.seenThrough = 7
         #expect(channel.attention == .unread)
@@ -35,9 +35,9 @@ struct ChannelTests {
     @Test func agentsTalkingAmongThemselvesLeaveAChannelRead() {
         var channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
                               latestSequence: 10, seenThrough: 4, updatedAt: "2026-10-01T00:00:00Z")
-        #expect(channel.attention == nil, "Six messages you haven't read, none of them for you")
+        #expect(channel.attention == nil && !channel.canMarkRead, "Six messages you haven't read, none of them for you")
         channel.inbox = [message(10)]
-        #expect(channel.attention == .unread)
+        #expect(channel.attention == .unread && channel.canMarkRead)
     }
 
     private func message(_ sequence: Int) -> ChannelMessage {

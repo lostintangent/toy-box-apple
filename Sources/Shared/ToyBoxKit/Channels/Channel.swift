@@ -153,6 +153,10 @@ extension Channel {
         group == .archived ? nil : sidebarAttention(isOpen: isOpen)
     }
 
+    /// Whether its row shows something Mark as Read clears: an unread count, or its finished mark.
+    /// Agents talking among themselves leave nothing to clear.
+    public var canMarkRead: Bool { unreadCount > 0 || attention == .finished }
+
     /// Reads the channel through `sequence`. A read only ever moves forward.
     /// Reading a channel clears the messages it read from the inbox, but its requests stay until they're answered.
     public mutating func read(through sequence: Int) {

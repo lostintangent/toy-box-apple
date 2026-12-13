@@ -220,6 +220,55 @@ struct CatalogTests {
         #expect(body == ["sequence": 6], "It reads through the latest message, as the transcript does")
     }
 
+    /// Reading through one message clears it and leaves the requests around it, and a second read made
+    /// before the first answers stays ahead of it until the server answers each.
+    @Test(arguments: [false, true])
+    @MainActor func readingThroughAMessageLeavesTheRequestsAroundItAndAQuickSecondReadStaysAhead(
+        secondRefused: Bool
+    ) async throws {
+        func message(_ sequence: Int, request: Bool? = nil) -> ChannelMessage {
+            .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-01T00:00:00Z", sender: .agent("test"),
+                  content: .text("Update \(sequence)"), request: request)
+        }
+        var listed = testState().channel
+        listed.latestSequence = 12
+        listed.seenThrough = 9
+        listed.requestSequence = 12
+        listed.inbox = [message(10, request: true), message(11), message(12, request: true)]
+        let served = ChannelCatalog(lead: testLeadProfile, channels: [listed])
+        let path = "/api/v1/channels/test/read"
+        let mock = MockTransport(catalogOnly: true) { request, _ in
+            guard request.httpMethod != "GET" else { return try .catalogStream(served) }
+            let sequence = try JSONDecoder().decode([String: Int].self, from: requestBody(request))["sequence"] ?? 0
+            var response = try secondRefused && sequence == 12
+                ? MockResponse(status: 500) : MockResponse.json(["seenThrough": sequence])
+            response.keepOpen = true
+            return response
+        }
+        let catalog = ChannelCatalogStore(api: try mock.api())
+        catalog.connect()
+        defer { catalog.disconnect() }
+        try await eventually { catalog.isLoaded }
+
+        let first = Task { await catalog.markRead("test", through: 11) }
+        try await eventually(observing: mock) { mock.pendingCount(for: path) == 1 }
+        #expect(catalog.channels[0].inbox.map(\.sequence) == [10, 12] && catalog.channels[0].seenThrough == 11,
+                "Reading 11 leaves both requests and doesn't read 12")
+        let second = Task { await catalog.markRead("test", through: 12) }
+        try await eventually(observing: mock) { mock.pendingCount(for: path) == 2 }
+        await catalog.markRead("test", through: 10)
+        #expect(mock.pendingCount(for: path) == 2, "A read at or below what shows sends nothing")
+
+        mock.finishPendingResponses(path: path, limit: 1)
+        await first.value
+        #expect(catalog.channels[0].seenThrough == 12, "The first answer doesn't take the second read back")
+        mock.finishPendingResponses(path: path)
+        await second.value
+        #expect(catalog.channels[0].seenThrough == (secondRefused ? 11 : 12),
+                "A refused second read falls back to the first, which the server has")
+        #expect(catalog.channels[0].inbox.map(\.sequence) == [10, 12])
+    }
+
     /// The answer here is the first the list hears of a request, which then shows with the edit.
     @Test(arguments: [false, true])
     @MainActor func anEditShowsAtOnceKeepsThroughTheStreamAndSettlesToTheServersAnswer(refused: Bool) async throws {

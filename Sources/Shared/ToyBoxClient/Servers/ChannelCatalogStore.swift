@@ -53,13 +53,14 @@ public final class ChannelCatalogStore {
             if let edit = change.edit { channels[index] = channels[index].applying(edit) }
             else { channels.remove(at: index) }
         }
-        for (channelId, through) in reads {
-            channels.firstIndex { $0.id == channelId }.map { channels[$0].read(through: through) }
+        for read in reads {
+            channels.firstIndex { $0.id == read.channelId }.map { channels[$0].read(through: read.through) }
         }
         return channels
     }
-    /// Reads marked outside a channel window that the server hasn't answered yet, by channel.
-    private var reads: [String: Int] = [:] {
+    /// Reads marked outside a channel window that the server hasn't answered yet. Each shows until its
+    /// own answer, and since a read only moves forward, a lower one answering first takes nothing back.
+    private var reads: [Read] = [] {
         didSet { syncRows() }
     }
     /// Changes the server hasn't answered yet, oldest first. `channels` shows them over `state`, so a
@@ -242,15 +243,17 @@ public final class ChannelCatalogStore {
         state = catalog
     }
 
-    /// Marks the channel read through its latest message, as reading its transcript does, so its inbox's
-    /// messages clear at once. Its requests stay until they're answered. The read shows until its one
-    /// write answers, then the server's marker keeps it, or after a failure the messages show again.
-    public func markRead(_ channelId: String) async {
-        guard let channel = channels.first(where: { $0.id == channelId }), channel.latestSequence > channel.seenThrough,
-              reads[channelId] == nil else { return }
-        reads[channelId] = channel.latestSequence
-        defer { reads[channelId] = nil }
-        guard let seen = try? await api.markRead(channelId: channelId, sequence: channel.latestSequence),
+    /// Marks the channel read through `sequence`, or its latest message, as reading its transcript does,
+    /// so its inbox's messages through it clear at once. Its requests stay until they're answered. The
+    /// read shows until its one write answers, then the server's marker keeps it, or after a failure the
+    /// messages show again. A read at or below what already shows does nothing.
+    public func markRead(_ channelId: String, through sequence: Int? = nil) async {
+        guard let channel = channels.first(where: { $0.id == channelId }) else { return }
+        let read = Read(channelId: channelId, through: min(sequence ?? channel.latestSequence, channel.latestSequence))
+        guard read.through > channel.seenThrough else { return }
+        reads.append(read)
+        defer { reads.removeAll { $0.id == read.id } }
+        guard let seen = try? await api.markRead(channelId: channelId, sequence: read.through),
               let index = state?.channels.firstIndex(where: { $0.id == channelId }) else { return }
         state?.channels[index].read(through: seen)
     }
@@ -441,5 +444,12 @@ extension ChannelCatalogStore {
         let id = UUID()
         let channelId: String
         let edit: EditChannelInput?
+    }
+
+    /// A read the server hasn't answered yet.
+    private struct Read {
+        let id = UUID()
+        let channelId: String
+        let through: Int
     }
 }
