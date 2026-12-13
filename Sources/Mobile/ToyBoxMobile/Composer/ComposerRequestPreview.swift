@@ -170,7 +170,6 @@ struct ComposerRequestButton: View {
 
 struct ComposerRequestLabel: View {
     var showsLabel = true
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {

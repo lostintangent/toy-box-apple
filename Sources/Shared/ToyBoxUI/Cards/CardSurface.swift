@@ -2,8 +2,8 @@ import ToyBoxClient
 import ToyBoxKit
 import SwiftUI
 
-// What the cards share: the talk card and the phone's inbox card draw the same surface and end in
-// the same Cancel and Send, and the talk card holds the list and places itself above it.
+// What the cards share: the talk card and the phone's inbox card draw the same surface, hold the list
+// and place themselves above it, and the talk card ends in Cancel and Send.
 
 /// The cards' sizes. The Mac draws them at its sidebar's scale, around its 30-point avatar, where
 /// the card takes the row highlight's corners.

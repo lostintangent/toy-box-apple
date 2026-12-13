@@ -250,19 +250,7 @@ struct ComposerSurface: View {
 
     private var sendButton: some View {
         Button(action: send) {
-            Group {
-                if session.dictation.holdsSend || isConnecting {
-                    ProgressView().frame(width: 32, height: 32)
-                } else {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 17, weight: .medium))
-                        .frame(width: 32, height: 32)
-                        .background(session.canSend ? Color.accentColor : Color(uiColor: .quaternaryLabel),
-                                    in: Circle())
-                        .foregroundStyle(session.canSend ? .white : .secondary)
-                }
-            }
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+            ComposerSendLabel(isActive: session.canSend, isWaiting: session.dictation.holdsSend || isConnecting)
         }
         .buttonStyle(.plain)
         .disabled(!session.canSend || scenePhase != .active)
@@ -429,6 +417,28 @@ struct ComposerAttachmentLabel: View {
             .foregroundStyle(Color.primary)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
+    }
+}
+
+/// Send's circle, filled once there's something to send, or a spinner while the send waits.
+struct ComposerSendLabel: View {
+    let isActive: Bool
+    var isWaiting = false
+
+    var body: some View {
+        Group {
+            if isWaiting {
+                ProgressView().frame(width: 32, height: 32)
+            } else {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 32, height: 32)
+                    .background(isActive ? Color.accentColor : Color(uiColor: .quaternaryLabel), in: Circle())
+                    .foregroundStyle(isActive ? .white : .secondary)
+            }
+        }
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
     }
 }
 
