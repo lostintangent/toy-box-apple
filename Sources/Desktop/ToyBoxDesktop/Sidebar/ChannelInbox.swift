@@ -84,7 +84,7 @@ struct ChannelInbox: View {
                     choices: message.request == true
                         ? .init(sequence: message.sequence, labels: message.suggestedReplies,
                                 isConnected: catalog.phase.failure == nil,
-                                sends: current.choiceSends(answering: message.sequence))
+                                sends: InboxCards.choiceSends(answering: message.sequence, in: channel, on: catalog))
                         : nil,
                     select: select.flatMap { select in catalog.target(channel.id).map { .init(target: $0, select: select) } },
                     onChoose: { choose($0, answering: message.sequence, session: session) },
@@ -124,8 +124,7 @@ struct ChannelInbox: View {
     /// sends it.
     private func choose(_ label: String, answering request: Int, session: ChannelComposerSession) {
         engaged()
-        let now = catalog.channels.first { $0.id == channel.id }
-        guard now?.choiceSends(answering: request) == true else {
+        guard InboxCards.choiceSends(answering: request, in: channel, on: catalog) else {
             session.addToReply(label)
             isReplying = true
             return

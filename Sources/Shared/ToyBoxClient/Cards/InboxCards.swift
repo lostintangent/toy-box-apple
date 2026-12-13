@@ -118,11 +118,17 @@ public final class InboxCards {
         return composer
     }
 
-    /// A tapped choice, decided from the channel as the catalog has it now. It sends as written while
-    /// its request is the one open, and otherwise joins the reply, lifting its card.
+    /// Whether a choice sends as written: its request is the one open as the catalog has it now,
+    /// counting any the outbox is still answering, though the list no longer shows them. Otherwise it
+    /// joins the reply. What a choice shows and what its tap does both ask this.
+    public static func choiceSends(answering request: Int, in channel: Channel, on catalog: ChannelCatalogStore) -> Bool {
+        catalog.channels.first { $0.id == channel.id }?.choiceSends(answering: request) == true
+    }
+
+    /// A tapped choice, decided when it's tapped. It sends as written while its request is the one
+    /// open, and otherwise joins the reply, lifting its card.
     public func choose(_ choice: String, answering request: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) async {
-        let channel = catalog.channels.first { $0.id == inbox.channel.id }
-        guard channel?.choiceSends(answering: request) == true else {
+        guard Self.choiceSends(answering: request, in: inbox.channel, on: catalog) else {
             addition = Addition(target: inbox.target, words: choice)
             lift(inbox.target)
             return
