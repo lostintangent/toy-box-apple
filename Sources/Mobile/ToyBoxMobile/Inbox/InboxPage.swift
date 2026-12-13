@@ -11,8 +11,15 @@ struct InboxPage: View {
     @Environment(AppModel.self) private var model
     /// Kept by whoever shows the page until the person leaves it.
     let inbox: Inbox
-    let open: (ChannelTarget) -> Void
+    @ViewState private var cards: InboxCards
     @ViewState private var position: ChannelTarget?
+
+    init(inbox: Inbox) {
+        self.inbox = inbox
+        _cards = .init(initialValue: InboxCards(checks: CardChecks(), draft: {
+            .shared(serverURL: $0.api.baseURL, channelID: $0.id, imageIsReadable: ComposerSession.imageIsReadable)
+        }))
+    }
 
     var body: some View {
         Group {
@@ -27,6 +34,8 @@ struct InboxPage: View {
         }
         .navigationTitle("Inbox")
         .navigationBarTitleDisplayMode(.large)
+        // A reply's words stay in its channel's draft, which the channel's own composer opens with.
+        .onDisappear { cards.leave() }
     }
 
     private func page(_ groups: [Inbox.Group]) -> some View {
@@ -36,7 +45,7 @@ struct InboxPage: View {
                     InboxServerProblem(catalog: catalog)
                 }
                 ForEach(groups) { group in
-                    InboxGroupStandIn(group: group, open: open)
+                    InboxCard(channel: group.channel, catalog: group.catalog, cards: cards, showsServer: true)
                 }
             }
             .scrollTargetLayout()
@@ -66,40 +75,5 @@ private struct InboxServerProblem: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
         }
-    }
-}
-
-/// Stands in for Composer's `InboxCard` until it lands.
-private struct InboxGroupStandIn: View {
-    let group: Inbox.Group
-    let open: (ChannelTarget) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { open(group.target) } label: {
-                HStack(spacing: 8) {
-                    ChannelMark(group.channel.avatar, api: group.catalog.api, size: 28)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(group.channel.name).font(.headline)
-                        Text(group.catalog.name).font(.footnote).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if group.isCaughtUp {
-                Text("You’re caught up").foregroundStyle(.secondary)
-            }
-            ForEach(group.channel.inbox, id: \.sequence) { message in
-                Text(message.text)
-                    .foregroundStyle(message.request == true ? .primary : .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.fill.tertiary))
     }
 }
