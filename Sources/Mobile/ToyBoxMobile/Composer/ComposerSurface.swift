@@ -320,15 +320,16 @@ struct ComposerMentionList: View {
     @Environment(ManagementPresenter.self) private var management
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ViewState private var completionHeight: CGFloat = 264
-    @ViewState private var rowHeight: CGFloat = 56
 
     private var store: ChannelStore { session.store }
     private var choices: [AgentMentions.Choice] { session.mentionChoices }
 
-    /// One row taller than the composer glass.
+    /// One row taller than the composer glass, up to 264 points.
     private var maxHeight: CGFloat {
-        let glass = session.mentionListMaxHeight > 0 ? session.mentionListMaxHeight : 264
-        return min(completionHeight, glass + rowHeight)
+        let glass = min(264, session.mentionListMaxHeight > 0 ? session.mentionListMaxHeight : 264)
+        // Every row has the same two single-line labels, so the stack splits evenly into rows.
+        let row = completionHeight / CGFloat(max(choices.count, 1))
+        return min(completionHeight, glass + row)
     }
 
     var body: some View {
@@ -388,7 +389,6 @@ struct ComposerMentionList: View {
         .accessibilityIdentifier("composer-mention-\(choice.id)")
         .padding(.vertical, 6)
         .padding(.horizontal, 12)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { rowHeight = $0 }
         .background(session.mentionHighlight == choice.id ? Color(uiColor: .secondarySystemFill) : .clear)
         .contextMenu {
             if let agent = choice.agent, choice.isMember {
