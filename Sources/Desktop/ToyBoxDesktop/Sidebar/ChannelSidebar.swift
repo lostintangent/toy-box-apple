@@ -348,8 +348,15 @@ struct ChannelSidebar: View {
     @ViewBuilder
     private func contextMenu(_ listed: Listed, api: ChannelAPI) -> some View {
         let channel = listed.channel
+        if channel.unreadAfter != nil {
+            Button("Mark as Read", systemImage: "checkmark.message") {
+                Task { await listed.catalog.markRead(channel.id) }
+            }
+        }
         if offersTalk {
             Button("Talk to Lead", systemImage: "mic") { talk(to: listed) }
+        }
+        if channel.unreadAfter != nil || offersTalk {
             Divider()
         }
         Button("Open in New Window", systemImage: "macwindow.badge.plus") {

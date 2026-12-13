@@ -16,7 +16,7 @@ enum DockMenu {
         } else {
             if status.unreachableHost != nil { menu.addItem(disabled("May be out of date")) }
             if status.waiting.isEmpty {
-                menu.addItem(disabled(status.unreachableHost == nil ? "Nothing needs you" : "Connect to Toy Box"))
+                menu.addItem(disabled(status.unreachableHost == nil ? "You’re caught up" : "Connect to Toy Box"))
             }
             for request in status.waiting {
                 let fullTitle = [request.channel.name, request.question]

@@ -19,6 +19,8 @@ struct ChannelInbox: View {
     var engaged: () -> Void = {}
     /// A reply or choice sent, which the popover closes on.
     var sent: () -> Void = {}
+    /// Marks the channel read, from above the messages while any are unread.
+    var markRead: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.channelTextScale) private var scale
     @FocusState private var isReplying: Bool
@@ -37,7 +39,8 @@ struct ChannelInbox: View {
             if messages.isEmpty {
                 caughtUp.frame(height: heldHeight)
             } else {
-                list(messages, agents: agents, open: open, session: session)
+                list(messages, agents: agents, open: open, session: session,
+                     markRead: current.unreadCount > 0 ? markRead : nil)
             }
             if open > 1 {
                 Label("\(open) requests are open, so a choice adds to your reply instead of sending.",
@@ -55,7 +58,7 @@ struct ChannelInbox: View {
 
     @ViewBuilder
     private func list(_ messages: [ChannelMessage], agents: [ChannelAgent], open: Int,
-                      session: ChannelComposerSession) -> some View {
+                      session: ChannelComposerSession, markRead: (() -> Void)?) -> some View {
         let items = VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                 if index > 0 { Divider().padding(.vertical, 10) }
@@ -76,16 +79,35 @@ struct ChannelInbox: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        if let maxHeight {
-            ScrollView {
-                items.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    if heldHeight == nil { heldHeight = min(height, maxHeight) }
+        VStack(alignment: .leading, spacing: 6) {
+            markReadBar(markRead)
+            if let maxHeight {
+                ScrollView {
+                    items.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if heldHeight == nil { heldHeight = min(height, maxHeight) }
+                    }
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: heldHeight)
+            } else {
+                items
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: heldHeight)
-        } else {
-            items
+        }
+    }
+
+    /// A row of its own above the messages, so they never scroll under it.
+    @ViewBuilder private func markReadBar(_ markRead: (() -> Void)?) -> some View {
+        if let markRead {
+            HStack {
+                Spacer()
+                Button("Mark as Read", systemImage: "checkmark.message") {
+                    engaged()
+                    markRead()
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Mark as Read")
+            }
         }
     }
 

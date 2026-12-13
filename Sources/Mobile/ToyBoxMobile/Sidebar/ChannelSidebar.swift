@@ -441,6 +441,11 @@ struct ChannelSidebar: View {
         Button("Open Channel", systemImage: "bubble.left.and.bubble.right") {
             model.selection = item.target
         }
+        if channel.unreadAfter != nil {
+            Button("Mark as Read", systemImage: "checkmark.message") {
+                Task { await item.catalog.markRead(channel.id) }
+            }
+        }
         Button("Open in Toy Box", systemImage: "arrow.up.forward.square") {
             model.openInToyBox(item.target)
         }

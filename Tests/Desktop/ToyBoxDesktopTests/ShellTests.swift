@@ -1480,10 +1480,10 @@ struct MenuBarExtraTests {
                            sender: .init(type: "agent", agentId: "lead"), content: .text("\(sequence)"),
                            request: request ? true : nil)
         }
-        let news = (1...5).map { item($0) }
-        #expect(MenuBarInboxGroup.shown(news).map(\.sequence) == [3, 4, 5])
-        #expect(MenuBarInboxGroup.shown(Array(news.prefix(2))).map(\.sequence) == [1, 2])
-        let asked = [item(1, request: true)] + news.dropFirst() + [item(6, request: true)]
+        let messages = (1...5).map { item($0) }
+        #expect(MenuBarInboxGroup.shown(messages).map(\.sequence) == [3, 4, 5])
+        #expect(MenuBarInboxGroup.shown(Array(messages.prefix(2))).map(\.sequence) == [1, 2])
+        let asked = [item(1, request: true)] + messages.dropFirst() + [item(6, request: true)]
         #expect(MenuBarInboxGroup.shown(asked).map(\.sequence) == [1, 5, 6])
         let requests = (1...4).map { item($0, request: true) } + [item(5)]
         #expect(MenuBarInboxGroup.shown(requests).map(\.sequence) == [1, 2, 3, 4])

@@ -22,11 +22,11 @@ struct MenuBarInboxGroup: View {
     /// The newest messages, up to the limit, keeping every open request, since a request hidden behind
     /// More in the channel couldn't be answered here. They stay oldest first, as the inbox lists them.
     static func shown(_ messages: [ChannelMessage]) -> [ChannelMessage] {
-        var news = max(limit - messages.count { $0.request == true }, 0)
+        var room = max(limit - messages.count { $0.request == true }, 0)
         return messages.reversed().filter { message in
             guard message.request != true else { return true }
-            news -= 1
-            return news >= 0
+            room -= 1
+            return room >= 0
         }.reversed()
     }
 

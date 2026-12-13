@@ -59,7 +59,7 @@ struct DockMenuTests {
         let menu = DockMenu.make(status: .init(), hasCatalog: true, quickSendEnabled: false, canCreateChannel: false,
                                 open: { _ in Issue.record("There is no request to open.") },
                                 quickSend: {}, newChannel: {})
-        #expect(menu.items.map(\.title) == ["Nothing needs you", "", "Quick Send\u{2026}", "New Channel\u{2026}"])
+        #expect(menu.items.map(\.title) == ["You’re caught up", "", "Quick Send\u{2026}", "New Channel\u{2026}"])
         #expect(!menu.items[0].isEnabled)
         #expect(menu.items[0].action == nil)
         #expect(!menu.items[2].isEnabled)
@@ -181,7 +181,7 @@ struct DockMenuTests {
                                      quickSendEnabled: true, canCreateChannel: true,
                                      open: { _ in }, quickSend: {}, newChannel: {})
             #expect(empty.items.contains { $0.title == "Connect to Toy Box" && !$0.isEnabled })
-            #expect(!empty.items.contains { $0.title == "Nothing needs you" })
+            #expect(!empty.items.contains { $0.title == "You’re caught up" })
         }
     }
 }
