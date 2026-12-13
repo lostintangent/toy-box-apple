@@ -276,34 +276,54 @@ private struct InboxCardScroll: ViewModifier {
     }
 }
 
-/// The reply as the card in its row shows it, the channel's draft or its prompt. Tapping it lifts the
-/// card to edit it, so reading never raises the keyboard. Only the lifted editor sends, since only it
-/// shows everything that will go, photos too.
+/// The reply as the card in its row shows it, the channel's draft or its prompt, and how many
+/// attachments wait in it. Tapping it lifts the card to edit it, so reading never raises the keyboard.
+/// Only the lifted editor sends, since only it shows everything that will go.
 private struct InboxCardField: View {
     let inbox: InboxCards.Inbox
     let draft: ComposerDraft
     let cards: InboxCards
 
     var body: some View {
+        let attached = draft.attachedCount
         Button { cards.lift(inbox.target) } label: {
-            Group {
-                if draft.text.isEmpty {
-                    InboxReplyPrompt(inbox: inbox)
-                } else {
-                    Text(draft.text).lineLimit(3)
+            HStack(alignment: .lastTextBaseline, spacing: 12) {
+                Group {
+                    if draft.text.isEmpty {
+                        InboxReplyPrompt(inbox: inbox)
+                    } else {
+                        Text(draft.text).lineLimit(3)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let attached {
+                    // Words only, so nothing in the resting field looks like a button of its own.
+                    Text(attached)
+                        .foregroundStyle(ChannelInk.secondary)
+                        .fixedSize()
                 }
             }
             .padding(.vertical, InboxReplyField.insets.top)
             .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(minHeight: 44)
             .background(InboxReplyField.fill, in: InboxReplyField.shape)
             .contentShape(InboxReplyField.shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(draft.text.isEmpty ? InboxReplyPrompt.prompt(for: inbox) : "Reply")
-        .accessibilityValue(draft.text)
+        .accessibilityLabel(draft.text.isEmpty && attached == nil ? InboxReplyPrompt.prompt(for: inbox) : "Reply")
+        .accessibilityValue([draft.text, attached ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Edits your reply")
         .accessibilityIdentifier("inbox-reply")
+    }
+}
+
+private extension ComposerDraft {
+    /// What's attached, for a field that doesn't show it: "1 photo", "2 videos" or "3 attachments".
+    var attachedCount: String? {
+        let count = attachments.count, videos = attachments.filter(\.isVideo).count
+        guard count > 0 else { return nil }
+        let noun = videos == 0 ? "photo" : videos == count ? "video" : "attachment"
+        return "\(count) \(noun)\(count == 1 ? "" : "s")"
     }
 }
 
