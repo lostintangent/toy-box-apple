@@ -3,8 +3,7 @@ import ToyBoxKit
 import Foundation
 import Observation
 
-// What the channel list's two cards share, the talk card and the Needs You card, so they move,
-// sit and settle alike.
+// What the cards share, the talk card and the inbox's cards, so they move, sit and settle alike.
 
 /// A card's beats, which the app animates. A card that closes without
 /// sending plays `open` in reverse.
@@ -39,8 +38,8 @@ package struct CardPlacement: Equatable, Sendable {
 }
 
 /// The done check a list row wears once its card sends: through the card's shrink and two seconds
-/// more, then it settles back to the channel's mark. The list owns one for both of its cards, and
-/// each row's check settles on its own. Both cards play their beats through its motion.
+/// more, then it settles back to the channel's mark. The list owns one, and each row's check settles
+/// on its own. The talk card plays its beats through its motion.
 @MainActor @Observable
 public final class CardChecks {
     public enum Check: Equatable, Sendable {
@@ -66,8 +65,8 @@ public final class CardChecks {
 
     public subscript(target: ChannelTarget) -> Check? { rows[target] }
 
-    /// Puts the check on the row as its card starts closing, and settles it `hold` later, two
-    /// seconds after the card lands. Needs You's card lands in 0.35 seconds.
+    /// Puts the check on the row as its card starts closing, and settles it `hold` later, about two
+    /// seconds after the card lands.
     package func sent(_ target: ChannelTarget, settlingAfter hold: Duration = .seconds(2.35)) {
         settles[target]?.cancel()
         rows[target] = .sent

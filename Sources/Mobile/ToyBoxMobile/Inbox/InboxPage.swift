@@ -16,7 +16,7 @@ struct InboxPage: View {
 
     init(inbox: Inbox) {
         self.inbox = inbox
-        _cards = .init(initialValue: InboxCards(checks: CardChecks(), draft: {
+        _cards = .init(initialValue: InboxCards(draft: {
             .shared(serverURL: $0.api.baseURL, channelID: $0.id, imageIsReadable: ComposerSession.imageIsReadable)
         }))
     }

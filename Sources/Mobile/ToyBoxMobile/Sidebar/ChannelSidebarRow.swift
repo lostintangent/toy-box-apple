@@ -18,13 +18,6 @@ struct ChannelSidebarRow: View {
     var talk: TalkRecorder? = nil
     /// The newest message for you, which takes the folder's or purpose's place in one line.
     var preview: String? = nil
-    /// Opens the channel's inbox in place from its count, while the row offers it.
-    var openInbox: (() -> Void)? = nil
-    /// The done check, once this row's reply sends from its Needs You card.
-    var check: CardChecks.Check? = nil
-    /// How far a Needs You card's time and chevron sit inside the row's, where a folded list leaves
-    /// the card no room past the row.
-    var cardInset: CGFloat = 0
     @Environment(\.backgroundProminence) private var prominence
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -34,7 +27,6 @@ struct ChannelSidebarRow: View {
         HStack(spacing: 12) {
             // The avatar keeps its own colors on the accent selection, as on the Mac.
             ChannelMark(channel.avatar, api: api, size: 28)
-                .needsYouMark(check)
                 .talkMark(talk)
             VStack(alignment: .leading, spacing: 8) {
                 heading
@@ -49,7 +41,7 @@ struct ChannelSidebarRow: View {
                         }
                     } else {
                         // Line 2 keeps the faces' height whatever it shows, so the name and time
-                        // never move and sit where a Needs You card's heading does.
+                        // never move.
                         secondLine.frame(minHeight: hasSecondLine ? Self.faceSize : nil)
                     }
                 }
@@ -61,11 +53,6 @@ struct ChannelSidebarRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(channel.name)
         .talkValue(talk, details: accessibilityDetails)
-        .accessibilityActions {
-            if let openInbox, attention == .unread, channel.unreadCountLabel != nil {
-                Button("Show Inbox", action: openInbox)
-            }
-        }
     }
 
     @ViewBuilder private var heading: some View {
@@ -77,11 +64,7 @@ struct ChannelSidebarRow: View {
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 title.lineLimit(1).truncationMode(.tail)
-                // The time and chevron keep the card's place until its check settles. The talk
-                // card draws the row itself, so its check keeps the row's place.
                 Activity(channel: channel, now: now, isCollapsed: isCollapsed, talk: talk)
-                    .padding(.trailing, check == .sent && talk == nil ? cardInset : 0)
-                    .animation(CardMotion.settle.animation, value: check)
             }
         }
     }
@@ -161,12 +144,7 @@ struct ChannelSidebarRow: View {
     @ViewBuilder private var attentionLabel: some View {
         if let attention {
             if attention == .unread, let count = channel.unreadCountLabel {
-                if let openInbox {
-                    Button(action: openInbox) { unreadCount(count) }
-                        .buttonStyle(.borderless)
-                } else {
-                    unreadCount(count)
-                }
+                unreadCount(count)
             } else if attention == .unread {
                 Circle().fill(attentionColor)
                     .frame(width: 7, height: 7)
@@ -200,8 +178,7 @@ struct ChannelSidebarRow: View {
 
 extension ChannelSidebarRow {
     /// A pinned channel's pin, then the row's last activity time, then the chevron when the split
-    /// view is collapsed. The talk card's time takes the time's place, and a Needs You card's
-    /// heading ends in the same column.
+    /// view is collapsed. The talk card's time takes the time's place.
     struct Activity: View {
         let channel: Channel
         let now: Date
