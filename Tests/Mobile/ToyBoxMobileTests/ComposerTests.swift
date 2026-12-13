@@ -626,6 +626,24 @@ struct ComposerTests {
         layOut()
         #expect(abs(copy.contentOffset.y - pitch) < 0.02 && showsWholeLines(), shown())
 
+        // Larger text sets the first line taller than the rest, so the field stops on whole pitches either
+        // way, as its end does, with the caret's line already in view or not.
+        let size = try #require(copy.font).pointSize
+        host.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await waitUntil("the copy rescaled its words", in: host.view) { (copy.font?.pointSize ?? 0) > size }
+        layOut()
+        let larger = try #require(copy.lines)
+        func onPitch() -> Bool {
+            let pitches = copy.contentOffset.y / larger.pitch
+            return abs(pitches - pitches.rounded()) * larger.pitch < 0.5
+        }
+        #expect(abs(copy.bounds.height - larger.height(3)) < 0.5 && onPitch(), shown())
+        for caret in [six.utf16.count, 4, ("One\nTwo\nThree\nFour\n" as NSString).length] {
+            host.rootView = resting(at: caret)
+            layOut()
+            #expect(copy.contentOffset.y > 0 && onPitch(), "caret \(caret), \(shown())")
+        }
+
         // A tap in the margin reaches the text, as one in its own inset would.
         #expect(field.hitTest(CGPoint(x: 40, y: 2), with: nil) == nil)
         field.isUserInteractionEnabled = true

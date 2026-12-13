@@ -601,13 +601,16 @@ final class ComposerTextView: UITextView {
     /// Scrolls the least that shows the caret's whole line, writing nothing when it already shows.
     private func revealSelection() {
         guard let start = selectedTextRange?.start, let lines else { return }
+        let caret = caretRect(for: start)
+        guard caret.midY.isFinite else { return }
         let top = textContainerInset.top
-        let line = lines.line(at: caretRect(for: start).midY - top)
+        let line = lines.line(at: caret.midY - top)
         let least = -adjustedContentInset.top
         let most = max(least, contentSize.height + adjustedContentInset.bottom - bounds.height)
         var offset = contentOffset.y
         if top + line.top < offset {
-            offset = line.top == 0 ? least : top + line.top
+            // Whole pitches, where the end is too, since the largest sizes set the first line taller.
+            offset = line.top == 0 ? least : top + (line.top / lines.pitch).rounded(.down) * lines.pitch
         } else if top + line.bottom > offset + bounds.height + 0.5 {
             offset = min(top + line.bottom - bounds.height, most)
         }
