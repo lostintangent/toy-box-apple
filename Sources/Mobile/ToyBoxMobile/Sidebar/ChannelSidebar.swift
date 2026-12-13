@@ -35,6 +35,10 @@ struct ChannelSidebar: View {
     /// The servers whose Archived rows the person opened, by address.
     @ViewState private var openArchives: Set<URL> = []
     @AppStorage(ShowArchivedChannels.key) private var showsArchived = false
+    /// Whether the Inbox page is pushed over the list.
+    @ViewState private var showsInbox = false
+    /// The Inbox page's order, kept while a channel opened from it covers it, until the page pops.
+    @ViewState private var inbox = Inbox()
 
     init(searchFocused: FocusState<Bool>.Binding, isCollapsed: Bool) {
         self.searchFocused = searchFocused
@@ -126,14 +130,28 @@ struct ChannelSidebar: View {
         let listed = listed
         let targets = listed.map(\.target)
         let hiddenLines = cards.hiddenLines(in: inboxes, order: targets)
-        // Opening a channel, Settings or Screens, a management flow or Search ends a card held over the list.
-        let listContext: [AnyHashable?] = [model.selection, model.cover, management.flow?.id,
+        // Opening a channel, the Inbox, Settings or Screens, a management flow or Search ends a card held
+        // over the list.
+        let listContext: [AnyHashable?] = [model.selection, showsInbox, model.cover, management.flow?.id,
                                            searchFocused.wrappedValue]
         let rows = Rows(inboxes: inboxes, inbox: inboxRows, open: open, hiddenLines: hiddenLines, now: now)
         return ScrollViewReader { proxy in
             // Every server has its section, even one, so the list always says whose channels it
             // shows and adding a second never reshapes it.
             List(selection: $model.selection) {
+                // The Inbox isn't a channel, so a search hides its row.
+                if !model.servers.shown.isEmpty, trimmedQuery.isEmpty {
+                    Section {
+                        Button { showsInbox = true } label: {
+                            SidebarInboxRow(summary: Inbox.summary(in: model.servers.shown, open: model.openChannels),
+                                            isCollapsed: isCollapsed)
+                        }
+                        .buttonStyle(.plain)
+                        .selectionDisabled()
+                        .listRowInsets(.vertical, 0)
+                    }
+                    .listSectionSeparator(.hidden)
+                }
                 ForEach(model.servers.shown, id: \.api.baseURL) { catalog in
                     Section(isExpanded: expansion(of: catalog)) {
                         section(catalog, rows: rows)
@@ -188,6 +206,11 @@ struct ChannelSidebar: View {
         }
         .onChange(of: cards.isLifted) { _, lifted in
             if !lifted { liftedCard = nil }
+        }
+        .navigationDestination(isPresented: $showsInbox) { InboxPage(inbox: inbox) }
+        // Popping the page leaves it, so it sorts afresh next time.
+        .onChange(of: showsInbox) { _, shows in
+            if !shows { inbox = Inbox() }
         }
     }
 

@@ -275,6 +275,61 @@ struct ShellTests {
         }
     }
 
+    @Test func theInboxPushesOverTheListAndStaysUnderAChannelOpenedFromIt() async throws {
+        try await withDefaults { defaults in
+            let model = AppModel(arguments: ["--server", "https://fixture.example"], environment: [:],
+                                 defaults: defaults, session: fixtureSession())
+            defer { model.setScenePhase(.background) }
+            await model.refreshCatalog()
+            let root = RootView(handoff: ChannelHandoffNavigation()).environment(model).environment(\.scenePhase, .inactive)
+            let window = UIWindow(frame: .zero)
+            let host = UIHostingController(rootView: root)
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            @MainActor func pose(_ size: CGSize, _ sizeClass: UIUserInterfaceSizeClass) {
+                window.traitOverrides.horizontalSizeClass = sizeClass
+                window.frame = CGRect(origin: .zero, size: size)
+                host.view.frame = window.bounds
+            }
+            @MainActor func openInbox() throws {
+                let row = try #require(MobileAutomationTree(windows: [window]).matching("Inbox").first)
+                #expect(row.activate(in: [window]), "Taps the Inbox row.")
+            }
+            /// Back from the frontmost screen, the outermost stack's top first, as the bar's Back does.
+            @MainActor func back() throws {
+                @MainActor func stacks(in controller: UIViewController) -> [UINavigationController] {
+                    [controller as? UINavigationController].compactMap(\.self) + controller.children.flatMap(stacks)
+                }
+                let stack = try #require(stacks(in: host).first { $0.viewControllers.count > 1 })
+                stack.popViewController(animated: true)
+            }
+
+            // Folded, the page and then the channel push over the list, and Back unwinds them in turn.
+            pose(CGSize(width: 466, height: 678), .compact)
+            try await expectColumns(["Toy Box"], in: window)
+            try openInbox()
+            try await expectColumns(["Inbox"], in: window, "The Inbox pushes over the list.")
+            model.selectedChannelID = "first"
+            try await expectColumns(["first"], in: window)
+            try back()
+            try await expectColumns(["Inbox"], in: window, "Back from a channel returns to the Inbox.")
+            try await waitUntil("Back clears the selection", in: window) { model.selection == nil }
+            try back()
+            try await expectColumns(["Toy Box"], in: window, "Back from the Inbox returns to the list.")
+
+            // Unfolded, the page takes the list's column, and a channel opened from it fills the detail.
+            pose(CGSize(width: 951, height: 669), .regular)
+            try await expectColumns(["Toy Box"], in: window)
+            try openInbox()
+            try await expectColumns(["Inbox"], in: window, "The Inbox takes the list's column.")
+            model.selectedChannelID = "first"
+            try await expectColumns(["Inbox", "first"], in: window, "The channel opens beside the Inbox.")
+            try back()
+            try await expectColumns(["Toy Box", "first"], in: window, "Back from the Inbox keeps the channel.")
+        }
+    }
+
     @Test func reopeningAndRelaunchingFoldedReturnToWhereYouWere() async throws {
         try await withDefaults { defaults in
             @MainActor func launch() async -> (AppModel, UIWindow) {
