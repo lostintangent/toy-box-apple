@@ -2,17 +2,32 @@
 
 ## iPhone 0.1.68
 
+### Features
+
+- A new Inbox takes you through each channel with something for you, one at a time, so you can read what your team sent, mark it read and reply without opening the conversation, then move on to the next.
+- Your channel list is calmer: each channel shows what it's about and only marks whether it has something new or needs your reply, so you can see at a glance where you're needed.
+- When an agent asks you several things at once, a suggested reply now joins your answer instead of sending on its own, so you can answer them all in one message.
+
 ### Bugs/Polish
 
 - Pictures in a conversation now hold their place while they load, so the text around them no longer jumps as they arrive.
 - Archived channels no longer count toward Toy Box's icon badge, so it matches your notifications instead of jumping when one arrives.
+- Indented code in a message now shows as code, so commands and snippets keep their spacing and stand apart from the words around them.
 
 ## Mac 0.1.68
+
+### Features
+
+- A new Inbox takes you through each channel with something for you, one at a time, so you can read what your team sent, mark it read and reply without opening the conversation, then move on to the next.
+- Your sidebar is calmer: each channel shows what it's about and only marks whether it has something new or needs your reply, so you can see at a glance where you're needed.
+- The menu bar now lists every channel with something for you, not only its requests, and you can read and reply to each one right there, so you can catch up from whatever you're doing.
+- When an agent asks you several things at once, a suggested reply now joins your answer instead of sending on its own, so you can answer them all in one message.
 
 ### Bugs/Polish
 
 - Pictures in a conversation now hold their place while they load, so the text around them no longer jumps as they arrive.
 - Archived channels no longer count toward the Dock badge, so it shows only the channels you're keeping up with.
+- Indented code in a message now shows as code, so commands and snippets keep their spacing and stand apart from the words around them.
 
 ## iPhone 0.1.67
 
