@@ -70,6 +70,7 @@ final class AppModel {
     @ObservationIgnored private var catalogGeneration = UUID()
     @ObservationIgnored private var applicationObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var composerSessions: [ChannelTarget: ChannelComposerSession] = [:]
+    @ObservationIgnored private var inboxSessions: [ChannelTarget: ChannelComposerSession] = [:]
 
     init(launchOptions: LaunchOptions = .init()) {
         self.launchOptions = launchOptions
@@ -118,6 +119,7 @@ final class AppModel {
         servers.onRemove = { [weak self] catalog in
             guard let self else { return }
             composerSessions = composerSessions.filter { $0.value.store.api.baseURL != catalog.api.baseURL }
+            inboxSessions = inboxSessions.filter { $0.value.store.api.baseURL != catalog.api.baseURL }
             notifications.forget(catalog.api.baseURL.absoluteString)
             terminals.forget(catalog.api.baseURL.absoluteString)
         }
@@ -134,11 +136,18 @@ final class AppModel {
                            sequence: activation.channel.sequence)
         }
         notifications.send = { [weak self] reply in
-            await self?.outbox.send(reply.content, to: reply.channelID, on: reply.server, answering: reply.request)
+            guard let self else { return }
+            let catalog = catalogs.first(at: reply.server.absoluteString)
+            if !reply.sends(waiting: waiting(in: reply.channelID, on: catalog)),
+               let catalog, let target = catalog.target(reply.channelID) {
+                composerSession(for: catalog.channel(id: reply.channelID)).addToReply(reply.content)
+                return activate(target)
+            }
+            await outbox.send(reply.content, to: reply.channelID, on: reply.server, answering: reply.request)
         }
         notifications.resolveRequest = { [weak self] channel, sequence, server in
-            self?.catalogs.first(at: server)?.waitingRequests()
-                .first { $0.channel.id == channel.id && $0.sequence == sequence }?.request
+            guard let self else { return nil }
+            return waiting(in: channel.id, on: catalogs.first(at: server)).flatMap { $0.sequence == sequence ? $0 : nil }
         }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             applicationObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
@@ -188,6 +197,11 @@ final class AppModel {
         return Set(openChannels.compactMap { $0.serverURL == server ? $0.channelID : nil })
     }
 
+    /// A channel waiting on its server, read from its window when one has it open.
+    private func waiting(in channelID: String, on catalog: ChannelCatalogStore?) -> ChannelWaitingRequest? {
+        catalog?.waitingRequests(openChannelIDs: openChannelIDs(on: catalog)).first { $0.channel.id == channelID }
+    }
+
     /// A channel on the first server, for a reference that doesn't name its server.
     func target(_ channelID: String) -> ChannelTarget? {
         ChannelTarget(serverURL: serverURL, channelID: channelID)
@@ -202,6 +216,18 @@ final class AppModel {
         Self.composerSession(for: store, in: &composerSessions) {
             launchOptions.isSnapshot ? ComposerDraft() : .shared(serverURL: store.api.baseURL, channelID: store.id)
         }
+    }
+
+    /// A channel's reply from its inbox, outside its conversation: the conversation's own draft, which
+    /// sends while the channel's server is connected, since the channel needn't be open.
+    func inboxSession(for store: ChannelStore) -> ChannelComposerSession {
+        guard let target = store.target else { return composerSession(for: store) }
+        if let session = inboxSessions[target], session.store === store { return session }
+        let session = ChannelComposerSession(store: store, draft: composerSession(for: store).draft) { [weak self] in
+            self?.catalogs.first(at: target.serverURL)?.phase.failure == nil
+        }
+        inboxSessions[target] = session
+        return session
     }
 
     /// Each window on a channel shares its composer for as long as the channel's store lives.

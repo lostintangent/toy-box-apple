@@ -1,26 +1,28 @@
 import SwiftUI
 
 /// A request's question in the phone's Needs You card or the Mac's request popover, applied to the
-/// scroll view that holds its words. It shows up to 15 lines, fewer where `limit` leaves less room
-/// but never under 2, and past that it scrolls, fading out over a line at whichever edge it
+/// scroll view that holds its words. It shows up to `lines` lines, fewer where `limit` leaves less
+/// room but never under 2, and past that it scrolls, fading out over a line at whichever edge it
 /// continues past.
 public struct NeedsYouQuestion: ViewModifier {
     /// The words' whole height, once measured.
     let words: CGFloat?
     let lineHeight: CGFloat
     let limit: CGFloat
+    let lines: CGFloat
     /// Whether the words run on above or below what's shown.
     @ViewState private var hidden: Edge.Set = []
 
-    public init(words: CGFloat?, lineHeight: CGFloat, limit: CGFloat = .infinity) {
+    public init(words: CGFloat?, lineHeight: CGFloat, limit: CGFloat = .infinity, lines: CGFloat = 15) {
         self.words = words
         self.lineHeight = lineHeight
         self.limit = limit
+        self.lines = lines
     }
 
     /// How tall the question shows.
     public var height: CGFloat? {
-        words.map { min($0, max(lineHeight * 2, min(lineHeight * 15, limit))) }
+        words.map { min($0, max(lineHeight * 2, min(lineHeight * lines, limit))) }
     }
 
     public func body(content: Content) -> some View {

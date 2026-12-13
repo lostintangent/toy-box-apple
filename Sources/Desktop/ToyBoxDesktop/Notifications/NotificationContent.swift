@@ -10,6 +10,8 @@ struct NotificationReply: Equatable {
     let channelID: String
     let server: URL
     let request: Int?
+    /// A choice rather than typed words, which sends only while one request is open.
+    let isChoice: Bool
 
     /// None for any other action, an empty reply or a notification without its channel and server.
     init?(action: String, text: String?, info: [AnyHashable: Any]) {
@@ -18,16 +20,24 @@ struct NotificationReply: Equatable {
         let reply: ChannelNotification.Reply?
         if action == ChannelNotificationCategory.reply {
             reply = ChannelNotification.Reply(text ?? "", to: info["handle"] as? String)
+            isChoice = false
         } else if let choice = SuggestedReplies(info["replies"] as? [String]).label(forAction: action) {
             reply = ChannelNotification.Reply(choice, to: nil)
+            isChoice = true
         } else {
-            reply = nil
+            return nil
         }
         guard let reply else { return nil }
         content = reply.content
         self.channelID = channelID
         self.server = server
         request = info["kind"] as? String == ChannelPushPayload.Kind.request.rawValue ? info["sequence"] as? Int : nil
+    }
+
+    /// Whether it sends now. A choice tapped after a second request arrived joins the channel's draft
+    /// instead, as it would in the channel, since sending would answer one the user hasn't seen.
+    func sends(waiting: ChannelWaitingRequest?) -> Bool {
+        !isChoice || waiting?.choiceSends != false
     }
 }
 

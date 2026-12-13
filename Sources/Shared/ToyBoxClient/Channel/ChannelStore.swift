@@ -48,7 +48,11 @@ public final class ChannelStore {
     public private(set) var details: ChannelDetails?
     /// The channel's row in its catalog's list, which the catalog keeps current.
     @ObservationIgnored var row: Channel? {
-        didSet { if row != oldValue, let state { syncDetails(state) } }
+        didSet {
+            guard row != oldValue else { return }
+            if let state { syncDetails(state) }
+            syncRequests()
+        }
     }
     /// The lead, then members, as identities. `status` is always nil here, so a status event doesn't
     /// invalidate views that only draw names and avatars. What statuses show is in `presence` and
@@ -67,7 +71,10 @@ public final class ChannelStore {
         didSet { if working != oldValue, let state { syncPresence(state) } }
     }
     public private(set) var messages: [ChannelMessage] = []
-    public private(set) var request: ChannelMessage?
+    /// The open requests, oldest first: the channel list's, including ones outside the loaded
+    /// messages, and any newer one this channel's stream already has. The user's next message
+    /// answers them all, so the newest is `requests.last`.
+    public private(set) var requests: [ChannelMessage] = []
     public private(set) var requestSequence: Int?
     public private(set) var tasks: [ChannelTask] = []
     public private(set) var artifacts: [ChannelArtifact] = []
@@ -80,6 +87,9 @@ public final class ChannelStore {
     /// The bookmarks list, newest first, each with its message once that page of history loads.
     /// Opening the list pages back with `loadOlder(until:)` through its last entry, the oldest.
     public private(set) var bookmarkList: [ChannelBookmark] = []
+
+    /// Whether a tapped choice sends at once. See `SuggestedReplies.choiceSends(openRequests:)`.
+    public var choiceSends: Bool { SuggestedReplies.choiceSends(openRequests: requests.count) }
 
     /// Whether a snapshot has arrived, without observing anything that changes after it.
     public var isLoaded: Bool { details != nil }
@@ -488,12 +498,21 @@ public final class ChannelStore {
             messages = state.messages
             artifactShares = ChannelArtifact.Share.shares(in: state.messages)
         }
-        request = state.request
+        syncRequests()
         requestSequence = state.channel.requestSequence
         tasks = state.channel.tasks
         artifacts = state.artifacts
         routines = state.routines
         syncBookmarks()
+    }
+
+    /// A request from before the user's latest loaded message is answered, whichever list still has it.
+    private func syncRequests() {
+        let answered = messages.last { $0.sender.type == "user" }?.sequence ?? 0
+        var open = Dictionary((row?.requests ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // The stream's copy carries reactions, which the list leaves out.
+        for message in messages where message.request == true && !message.isSystem { open[message.id] = message }
+        requests = open.values.filter { $0.sequence > answered }.sorted { $0.sequence < $1.sequence }
     }
 
     private func syncPresence(_ state: ChannelState) {

@@ -47,7 +47,7 @@ struct ConversationView: View {
         let channel = TranscriptRowChannel(id: store.id, agents: store.roster, api: store.api)
         let statusReactions = store.statusReactions
         let card = interaction.messageView == .all ? catchUp.map { (session: $0, store: store) } : nil
-        let requestChoices = TranscriptRequestChoices(request: store.request, store: store,
+        let requestChoices = TranscriptRequestChoices(store: store,
                                                       isConnected: store.phase.isConnected)
         let bookmarks = Set(store.bookmarks)
         let isConnected = store.phase.isConnected
@@ -77,13 +77,12 @@ struct ConversationView: View {
                                              isHighlighted: item.messages.contains { $0.sequence == revealer.highlightedSequence },
                                              isExpanded: expanded.contains(item.id),
                                              findHighlight: item.messages.lazy.compactMap { findHighlights[$0.sequence] }.first,
-                                             choices: item.messages.contains { $0.sequence == requestChoices?.sequence }
-                                                 ? requestChoices : nil,
+                                             choices: requestChoices?.offersChoices(in: item.messages) == true ? requestChoices : nil,
                                              bookmark: item.bookmarkable
                                                  ? TranscriptBookmark(sequence: item.sequence, bookmarks: bookmarks,
                                                                       isConnected: isConnected, store: store)
                                                  : nil,
-                                             onChoose: { interaction.sendSuggestedReply($0, store: store) }) { expands in
+                                             onChoose: { interaction.choose($0, store: store) }) { expands in
                         // Keep the tapped message's top where it is, or bring it back when it collapses.
                         list.setExpanded(expands, forRow: item.id)
                         if expands { expanded.insert(item.id) } else { expanded.remove(item.id) }
@@ -102,6 +101,7 @@ struct ConversationView: View {
             // The rows scroll under the bars and keyboard, which reach them as the list's insets.
             .ignoresSafeArea()
             .opacity(landsOnReveal ? 0 : 1)
+            .environment(\.transcriptReplyDraft, model.composerSession(for: store).draft)
         }
         // The conversation owns the generation, so a card that leaves the list never cancels it.
         .task(id: catchUp?.generation) { await catchUp?.run() }
@@ -238,7 +238,8 @@ struct ConversationView: View {
         // The summary sits in New's divider row.
         if divider != nil, catchUp == nil, let state = store.state {
             catchUp = TranscriptCatchUpSession.make(
-                server: store.api.baseURL, state: state, unreadAfter: visit.unreadAfter(in: store), filter: interaction.messageView,
+                server: store.api.baseURL, state: state, openRequests: store.requests,
+                unreadAfter: visit.unreadAfter(in: store), filter: interaction.messageView,
                 boundaryIsLoaded: true, isOn: IntelligenceSettings.isOn(IntelligenceSettings.summarizesNewMessages),
                 using: intelligence)
         }

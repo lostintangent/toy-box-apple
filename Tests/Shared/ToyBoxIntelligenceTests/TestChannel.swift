@@ -11,12 +11,15 @@ enum TestChannel {
         return try JSONDecoder().decode(ChannelState.self, from: Data(contentsOf: url))
     }
 
+    static func openRequests(_ state: ChannelState) -> [ChannelMessage] {
+        state.messages.filter { $0.sequence == state.channel.requestSequence }
+    }
+
     /// The studio demo's agents with the given messages.
     static func state(_ messages: [ChannelMessage], requestSequence: Int? = nil) throws -> ChannelState {
         var state = try fixture("studio-demo")
         state.messages = messages
         state.channel.requestSequence = requestSequence
-        state.request = messages.last { $0.request == true }
         return state
     }
 
@@ -133,5 +136,21 @@ extension Grounding {
     func line(_ text: String, citing sequences: [Int], allowed: Set<Int>) -> CatchUp.Line? {
         guard case .kept(let line) = verdict(text, citing: sequences, allowed: allowed) else { return nil }
         return line
+    }
+}
+
+extension CatchUpRequest {
+    /// A test state's channel lists its loaded request at `requestSequence` as its one open request.
+    init?(server: URL, state: ChannelState, unreadAfter: Int?,
+          minimumUnread: Int = CatchUpRequest.defaultMinimumUnread,
+          minimumCharacters: Int = CatchUpRequest.defaultMinimumCharacters, scope: Scope = .unread) {
+        self.init(server: server, state: state, openRequests: TestChannel.openRequests(state), unreadAfter: unreadAfter,
+                  minimumUnread: minimumUnread, minimumCharacters: minimumCharacters, scope: scope)
+    }
+}
+
+extension CatchUpDigest {
+    init(state: ChannelState, unreadAfter: Int?) {
+        self.init(state: state, openRequests: TestChannel.openRequests(state), unreadAfter: unreadAfter)
     }
 }

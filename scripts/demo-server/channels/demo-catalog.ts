@@ -3,7 +3,7 @@
 // channel, so that channel stays first in the catalog.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { catalogEntry, createCatalogRoute, workingAgents } from "./catalog-stream.ts";
-import { createDemoServer, readJSON, type DemoServer } from "./demo-server.ts";
+import { createDemoServer, demoInbox, readJSON, type DemoServer } from "./demo-server.ts";
 import { remapChannel, type Snapshot } from "./types.ts";
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
@@ -25,31 +25,53 @@ const channels = [
     },
 ] as const;
 
-/** `source` is the demo fixture, and each grouped channel's ID is the demo's and its group, like
- *  `studio-demo-pinned`. The catalog streams every change to any of them. Creating a channel adds
- *  one more, empty and read, as the server's begins. */
+// With TOY_BOX_DEMO_INBOX=1, Release checklist's lead posts 7 updates you haven't read, so its inbox
+// holds the newest 5, and Launch notes has two beside a handoff, which stays out.
+const inboxChannels = [
+    {
+        group: "pinned", name: "Release checklist", purpose: "Track what each release needs before it ships.",
+        age: 3 * 60 * 60_000, messages: ["Post each step as it lands, please."],
+        unread: Array.from({ length: 7 }, (_, index) => `Step ${index + 1} of 7 is done.`),
+    },
+    {
+        group: null, name: "Launch notes", purpose: "Collect what changed for the launch post.",
+        age: 2 * 60 * 60_000, messages: ["Keep me posted on the launch notes."],
+        unread: ["The changelog is drafted.", "@ada, check the screenshots in the notes.", "The screenshots are in."],
+    },
+    channels[1],
+] as const;
+
+/** `source` is the demo fixture, and each channel's ID is the demo's and its group, or its name when
+ *  it has none, like `studio-demo-pinned` and `studio-demo-launch-notes`. The catalog streams every
+ *  change to any of them. Creating a channel adds one more, empty and read, as the server's begins. */
 export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange" | "isDeleted">, source: Snapshot,
                                   now = Date.now()) {
     const base = demo.snapshot().channel.id;
-    const conversation = (id: string, channel: Record<string, unknown>, messages: readonly string[], at: number) => {
+    /** `messages` alternate between you and the lead, all read, and then the lead posts `unread`. */
+    const conversation = (id: string, channel: Record<string, unknown>, messages: readonly string[], at: number,
+                          unread: readonly string[] = []) => {
         const { lead: { status: _, ...lead }, ...snapshot } = remapChannel(source, id);
         const timestamp = (sequence: number) => new Date(Date.parse("2026-10-01T12:00:00Z") + sequence * 60_000).toISOString();
+        const read = messages.map((content, index) => ({
+            content, sender: index % 2 ? { type: "agent", agentId: id } : { type: "user" },
+        }));
+        const posted = [...read, ...unread.map(content => ({ content, sender: { type: "agent", agentId: id } }))];
         return createDemoServer({
-            ...snapshot, lead, members: [], presence: {}, request: null, artifacts: [], routines: [], bookmarks: [],
-            revision: messages.length,
+            ...snapshot, lead, members: [], presence: {}, artifacts: [], routines: [], bookmarks: [],
+            revision: posted.length,
             channel: {
-                ...snapshot.channel, ...channel, tasks: [], latestSequence: messages.length,
-                seenThrough: messages.length, completedSequence: null, requestSequence: null,
-                updatedAt: timestamp(messages.length),
+                ...snapshot.channel, ...channel, tasks: [], latestSequence: posted.length,
+                seenThrough: read.length, completedSequence: null, requestSequence: null,
+                updatedAt: timestamp(posted.length),
             },
-            messages: messages.map((content, index) => ({
-                id: `${id}-${index + 1}`, sequence: index + 1, timestamp: timestamp(index + 1), content,
-                sender: index % 2 ? { type: "agent", agentId: id } : { type: "user" },
+            messages: posted.map((message, index) => ({
+                id: `${id}-${index + 1}`, sequence: index + 1, timestamp: timestamp(index + 1), ...message,
             })),
         }, at);
     };
-    const demos = channels.map(({ group, name, purpose, age, messages }) =>
-        conversation(`${base}-${group}`, { name, purpose, group }, messages, now - age));
+    const demos = (demoInbox() ? inboxChannels : channels).map(({ group, name, purpose, age, messages, ...rest }) =>
+        conversation(`${base}-${group ?? name.toLowerCase().replaceAll(" ", "-")}`, { name, purpose, group }, messages, now - age,
+                     "unread" in rest ? rest.unread : []));
     const catalog = createCatalogRoute(() => {
         const { lead: { name, role, avatar } } = demo.snapshot();
         const live = [demo, ...demos].filter(channel => !channel.isDeleted()).map(channel => channel.snapshot());

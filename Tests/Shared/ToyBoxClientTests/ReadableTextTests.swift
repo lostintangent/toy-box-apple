@@ -21,7 +21,7 @@ struct ReadableTextTests {
                            content: .text("Done, see `report.md`"),
                            attachments: [ChannelAttachment(name: "report.md", mimeType: "text/markdown")]),
             request,
-        ], request: request)
+        ])
 
         #expect(store.readableText(name: "Launch") == """
             Channel: Launch
@@ -44,19 +44,20 @@ struct ReadableTextTests {
         let words = Array(repeating: "word", count: 400).joined(separator: " ")
         let request = ChannelMessage(id: "m1", sequence: 1, timestamp: "2026-11-05T12:00:00Z", sender: .agent("lead"),
                                      content: .text("Which release?"), request: true)
+        // The team keeps talking while the request waits, since a message from you would answer it.
         let messages = [request] + (2...60).map {
-            ChannelMessage(id: "m\($0)", sequence: $0, timestamp: "2026-11-05T12:00:00Z", sender: .user,
+            ChannelMessage(id: "m\($0)", sequence: $0, timestamp: "2026-11-05T12:00:00Z", sender: .agent("core"),
                            content: .text("Message \($0) \(words)"))
         }
         let store = try store(
             Channel(id: "launch", name: "Launch", model: .init(provider: "test", name: "test"),
                     updatedAt: "2026-11-05T12:00:00Z"),
-            messages: messages, request: request)
+            messages: messages)
         let text = store.readableText(name: "Launch")
         let lines = text.components(separatedBy: "\n\n")
         #expect(text.count <= ChannelStore.readableTextLimit)
         #expect(lines.contains("Messages, oldest first:\nLead (waiting for your reply): Which release?"))
-        #expect(lines.last?.hasPrefix("You: Message 60 word") == true)
+        #expect(lines.last?.hasPrefix("Core: Message 60 word") == true)
         #expect(!text.contains("Message 2 word"))
         #expect(lines.filter { $0.hasPrefix("You: ") }.allSatisfy {
             $0.count <= "You: ".count + ChannelStore.readableMessageLimit && $0.hasSuffix("\u{2026}")
@@ -95,14 +96,14 @@ struct ReadableTextTests {
         #expect(session.readableText == "")
     }
 
-    private func store(_ channel: Channel, messages: [ChannelMessage], request: ChannelMessage?) throws -> ChannelStore {
+    private func store(_ channel: Channel, messages: [ChannelMessage]) throws -> ChannelStore {
         let store = ChannelStore(id: channel.id, api: try ChannelAPI(serverURL: "https://fixture.example"))
         _ = try store.apply(.snapshot(ChannelState(
             revision: 1, channel: channel,
             lead: .lead(id: "lead", profile: .init(name: "Lead", role: "Coordinator",
                                                   avatar: .init(mark: "M4 12H20", color: "#123456"))),
             members: [ChannelAgent(id: "core", name: "Core")],
-            messages: messages, request: request)))
+            messages: messages)))
         return store
     }
 }

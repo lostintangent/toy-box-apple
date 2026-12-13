@@ -4,6 +4,7 @@ import ToyBoxKit
 import Testing
 import SwiftUI
 import ToyBoxUI
+import ToyBoxTesting
 
 /// Both apps show a request's suggested replies through this, so it decides for the Mac and the phone.
 struct TranscriptRequestChoicesTests {
@@ -24,8 +25,30 @@ struct TranscriptRequestChoicesTests {
         #expect(TranscriptRequestChoices(request: request(replies: ["Only one"]), isConnected: true) == nil)
     }
 
-    private func request(replies: [String]?) -> ChannelMessage {
-        ChannelMessage(id: "m15", sequence: 15, timestamp: "2026-10-22T12:00:00Z", sender: .agent("channel"),
+    @Test @MainActor func withSeveralRequestsOpenEachOffersItsChoicesAndATapAddsToTheReply() throws {
+        let store = ChannelStore(id: "test", api: try MockTransport { _, _ in .init() }.api())
+        let older = request(replies: ["Left", "Right"], sequence: 14)
+        _ = try store.apply(.snapshot(ChannelState(revision: 1, channel: testState().channel, lead: .lead(id: "channel"),
+                                                   messages: [older, request(replies: replies)])))
+        let choices = try #require(TranscriptRequestChoices(store: store, isConnected: true))
+        #expect(choices.labels(for: 14) == ["Left", "Right"])
+        #expect(choices.labels(for: 15) == replies)
+        #expect(!choices.sends)
+
+        let interaction = ChannelInteraction()
+        interaction.choose("Left", store: store)
+        #expect(interaction.replyAddition?.words == "Left")
+
+        _ = try store.apply(.snapshot(ChannelState(revision: 2, channel: testState().channel, lead: .lead(id: "channel"),
+                                                   messages: [request(replies: replies)])))
+        #expect(try #require(TranscriptRequestChoices(store: store, isConnected: true)).sends)
+        let token = interaction.replyAddition?.token
+        interaction.choose("Ship it", store: store)
+        #expect(interaction.replyAddition?.token == token, "With one request open, a choice sends instead")
+    }
+
+    private func request(replies: [String]?, sequence: Int = 15) -> ChannelMessage {
+        ChannelMessage(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-22T12:00:00Z", sender: .agent("channel"),
                        content: .text("Where should the library go?"), request: true, replies: replies)
     }
 }

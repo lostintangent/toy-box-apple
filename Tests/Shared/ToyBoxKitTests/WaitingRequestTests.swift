@@ -59,7 +59,7 @@ struct WaitingRequestTests {
             let message = text.map { ChannelMessage(id: "8", sequence: sequence, timestamp: "2026-10-24T08:00:00Z",
                                                     sender: .agent("lead"), content: .text($0), request: true) }
             return .init(serverURL: "HTTPS://SERVER.TEST:443/", channel: channel, sequence: sequence,
-                         request: message.map { .init(message: $0, agents: [.init(id: "lead", name: "Lead")]) })
+                         requests: message.map { [.init(message: $0, agents: [.init(id: "lead", name: "Lead")])] } ?? [])
         }
         let request = try #require(entry())
         #expect(request.markdown == "**Ship** it?" && request.question == "Ship it?" && request.requester?.name == "Lead")
@@ -69,6 +69,23 @@ struct WaitingRequestTests {
         #expect(entry(sequence: -1) == nil)
     }
 
+    @Test func aChannelWaitsOnItsNewestRequestAndAChoiceSendsOnlyWhileItsTheOnlyOneOpen() throws {
+        let channel = Channel(id: "studio", name: "Studio", model: .init(provider: "test", name: "test"),
+                              requestSequence: 9, updatedAt: "2026-10-24T08:00:00Z")
+        func asked(_ sequence: Int, _ text: String) -> ChannelRequestMessage {
+            .init(message: .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-24T08:0\(sequence):00Z",
+                                 sender: .agent("lead"), content: .text(text), request: true),
+                  agents: [.init(id: "lead", name: "Lead")])
+        }
+        let one = try #require(ChannelWaitingRequest(serverURL: "https://server.test", channel: channel, sequence: 9,
+                                                     requests: [asked(9, "Ship it?")]))
+        #expect(one.question == "Ship it?" && one.choiceSends)
+        let two = try #require(ChannelWaitingRequest(serverURL: "https://server.test", channel: channel, sequence: 9,
+                                                     requests: [asked(8, "Which font?"), asked(9, "Ship it?")]))
+        #expect(two.question == "Ship it?" && two.requests.count == 2)
+        #expect(!two.choiceSends, "A choice would answer the font question the user hasn't seen")
+    }
+
     @Test func onlyLaterUserMessagesAnswerARequest() {
         let messages = [message(24), message(25, sender: .user), message(26), message(27, sender: .system)]
         #expect(messages.answers(24))
@@ -76,26 +93,22 @@ struct WaitingRequestTests {
         #expect(![ChannelMessage]().answers(0))
     }
 
-    @Test func requestLookupPrefersTheDedicatedMessageAndPreservesDeletedRequesterRules() {
+    @Test func requestLookupPreservesDeletedRequesterRules() {
         let historical = message(8)
-        var dedicated = historical
-        dedicated.content = .text("The dedicated question")
         var state = ChannelState(revision: 1,
                                  channel: .init(id: "studio", name: "Studio", model: .init(provider: "test", name: "test"),
                                                 updatedAt: historical.timestamp),
                                  lead: .init(id: "lead", name: "Renamed Lead"),
-                                 messages: [historical, message(9, sender: .user)], request: dedicated)
-        #expect(state.message(at: 8) == dedicated)
+                                 messages: [historical, message(9, sender: .user)])
+        #expect(state.message(at: 8) == historical)
         #expect(state.recipient(of: 8) == "Renamed Lead")
         #expect(state.recipient(of: 9) == nil)
         #expect(state.message(at: 10) == nil)
-        #expect(ChannelRequestMessage(message: dedicated, agents: state.agents).requester == state.lead)
+        #expect(ChannelRequestMessage(message: historical, agents: state.agents).requester == state.lead)
 
         state.lead.deleted = true
         #expect(state.recipient(of: 8) == nil)
-        #expect(ChannelRequestMessage(message: dedicated, agents: state.agents).requester?.deleted == true)
-        state.request = nil
-        #expect(state.message(at: 8) == historical)
+        #expect(ChannelRequestMessage(message: historical, agents: state.agents).requester?.deleted == true)
         state.messages[0].sender = .agent("missing")
         #expect(state.recipient(of: 8) == nil)
         #expect(ChannelRequestMessage(message: state.messages[0], agents: state.agents).requester == nil)

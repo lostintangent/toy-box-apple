@@ -13,10 +13,12 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     public var latestSequence: Int
     public var seenThrough: Int
     public var completedSequence: Int?
+    /// The newest open request, or nil.
     public var requestSequence: Int?
-    /// The waiting request's message, without reactions, as the channel list carries it. A
-    /// channel's snapshot keeps its request beside the channel instead.
-    public var request: ChannelMessage?
+    /// The channel's open requests and newest unread messages for the user, oldest first and without
+    /// reactions. Only the channel list carries it, so a channel's own snapshot leaves it empty, and its
+    /// store takes the open requests from the list's row.
+    public var inbox: [ChannelMessage]
     /// Nil for a channel in neither group. The server keeps it on the catalog's entry only, so a
     /// channel's own snapshot leaves it out.
     public var group: Group?
@@ -28,7 +30,7 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     public init(id: String, name: String, purpose: String? = nil, directory: String? = nil,
                 avatar: ChannelAvatar? = nil, model: ModelConfiguration, tasks: [ChannelTask] = [], preview: ChannelPreview? = nil,
                 latestSequence: Int = 0, seenThrough: Int = 0, completedSequence: Int? = nil,
-                requestSequence: Int? = nil, request: ChannelMessage? = nil, group: Group? = nil, updatedAt: String) {
+                requestSequence: Int? = nil, inbox: [ChannelMessage] = [], group: Group? = nil, updatedAt: String) {
         self.id = id
         self.name = name
         self.purpose = purpose
@@ -41,18 +43,18 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
         self.seenThrough = seenThrough
         self.completedSequence = completedSequence
         self.requestSequence = requestSequence
-        self.request = request
+        self.inbox = inbox
         self.group = group
         self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, purpose, directory, avatar, model, tasks, preview, latestSequence, seenThrough,
-             completedSequence, requestSequence, request, group, updatedAt, revision
+             completedSequence, requestSequence, inbox, group, updatedAt, revision
     }
 
     /// The channel list leaves out `tasks`, which only a channel's snapshot carries, so they decode as
-    /// empty when missing. Only a snapshot's channel leaves out `request`, and the sequences are always
+    /// empty when missing. Only the catalog's snapshot carries `inbox`, and the sequences are always
     /// present, null when there's none.
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -68,7 +70,7 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
                   seenThrough: try values.decode(Int.self, forKey: .seenThrough),
                   completedSequence: try values.decode(Int?.self, forKey: .completedSequence),
                   requestSequence: try values.decode(Int?.self, forKey: .requestSequence),
-                  request: try values.decodeIfPresent(ChannelMessage.self, forKey: .request),
+                  inbox: try values.decodeIfPresent([ChannelMessage].self, forKey: .inbox) ?? [],
                   group: try values.decodeIfPresent(Group.self, forKey: .group),
                   updatedAt: try values.decode(String.self, forKey: .updatedAt))
         revision = try values.decodeIfPresent(Int.self, forKey: .revision) ?? 0
@@ -88,11 +90,14 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
         try values.encode(seenThrough, forKey: .seenThrough)
         try values.encode(completedSequence, forKey: .completedSequence)
         try values.encode(requestSequence, forKey: .requestSequence)
-        try values.encodeIfPresent(request, forKey: .request)
+        try values.encode(inbox, forKey: .inbox)
         try values.encodeIfPresent(group, forKey: .group)
         try values.encode(updatedAt, forKey: .updatedAt)
         try values.encode(revision, forKey: .revision)
     }
+
+    /// The open requests in the inbox, oldest first.
+    public var requests: [ChannelMessage] { inbox.filter { $0.request == true } }
 
     public static func nameError(_ name: String) -> String? {
         name.utf16.count > 100 ? "Channel names are limited to 100 characters." : nil
@@ -148,8 +153,10 @@ extension Channel {
     }
 
     /// Reads the channel through `sequence`. A read only ever moves forward.
+    /// Reading a channel clears the messages it read from the inbox, but its requests stay until they're answered.
     public mutating func read(through sequence: Int) {
         seenThrough = max(seenThrough, sequence)
+        inbox.removeAll { $0.request != true && $0.sequence <= seenThrough }
     }
 
     public var unreadAfter: Int? {

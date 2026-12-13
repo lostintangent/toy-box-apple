@@ -76,7 +76,7 @@ struct MorningDigestTests {
                 windows[server] = window
                 if failing.contains(server) { throw ChannelAPIError.disconnected }
                 return .init(lines: [.init(serverURL: server, channelID: "studio", name: "Studio",
-                                           count: server == "one" ? 1 : 5, text: "News")])
+                                           count: server == "one" ? 1 : 5, text: "Shipped it")])
             },
             deliver: { content, _ in delivered.append(content) }
         ), defaults: defaults, allowed: true, now: { now }, calendar: calendar)

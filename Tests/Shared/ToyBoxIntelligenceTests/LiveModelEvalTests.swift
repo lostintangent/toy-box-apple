@@ -42,7 +42,6 @@ struct LiveModelEvalTests {
         var waiting = studio
         waiting.messages.removeAll { $0.sequence > 15 }
         waiting.channel.requestSequence = 15
-        waiting.request = waiting.messages.last
 
         let eligible = CatchUpRequest(server: T.server, state: studio, unreadAfter: 8) != nil
         report("Studio demo after 8 at the real thresholds: \(eligible ? "eligible" : "not eligible, no card")\n")
@@ -209,7 +208,6 @@ struct LiveModelEvalTests {
             if message.sender.type == "user" { pending = nil }
             if message.sender.type == "agent", message.request == true { pending = message }
         }
-        state.request = pending
         state.channel.requestSequence = pending?.sequence
     }
 

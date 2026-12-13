@@ -114,6 +114,52 @@ struct DemoIntegrationTests {
         }
     }
 
+    @Test(.enabled(if: demoURL != nil), .timeLimit(.minutes(1)))
+    func requestsStayOpenUntilOneReplySettlesThemAllAndOnlyWordsForYouReachTheInbox() async throws {
+        let api = try ChannelAPI(serverURL: #require(Self.demoURL))
+        try #require(api.baseURL.port != 3100 && ["localhost", "127.0.0.1"].contains(api.baseURL.host))
+        func lead(_ content: String, request: Bool = false) async throws -> ChannelMessage {
+            var post = URLRequest(url: api.baseURL.appending(path: "demo/lead"))
+            post.httpMethod = "POST"
+            post.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            post.httpBody = try JSONEncoder().encode(["content": JSONValue.string(content), "request": .bool(request)])
+            return try JSONDecoder().decode(ChannelMessage.self, from: try await api.session.data(for: post).0)
+        }
+        var catalog = api.subscribeToCatalog().makeAsyncIterator()
+        guard case .event(.snapshot(let opened)) = try await catalog.next() else {
+            Issue.record("The catalog stream opens with a snapshot")
+            return
+        }
+        let before = try #require(opened.channels.first { $0.id == "studio-demo" })
+        let first = try await lead("Which palette should the signage use?", request: true)
+        let second = try await lead("And which typeface?", request: true)
+        _ = try await lead("@ada, check the signage proofs.")
+        let credit = try await lead("The proofs are in, thanks to @ada.")
+        var inbox: [ChannelMessage]?
+        while inbox?.last?.id != credit.id, let item = try await catalog.next() {
+            if case .event(.channelInbox("studio-demo", let next)) = item { inbox = next }
+        }
+        let listed = try #require(inbox)
+        #expect(listed.filter { $0.request == true }.map(\.id) == before.requests.map(\.id) + [first.id, second.id])
+        #expect(listed.last?.id == credit.id && !listed.contains { $0.text.hasPrefix("@ada") }, "A handoff stays out")
+
+        var channel = api.subscribe(channelId: "studio-demo").makeAsyncIterator()
+        guard case .snapshot(var state) = try await channel.next() else {
+            Issue.record("The channel's stream opens with a snapshot")
+            return
+        }
+        #expect(state.channel.requestSequence == second.sequence)
+        _ = try await api.post(channelId: "studio-demo", content: "Blue, and Inter.")
+        while state.channel.requestSequence != nil, let event = try await channel.next() {
+            state = state.applying(event)
+        }
+        #expect(state.channel.requestSequence == nil, "One reply settles every open request")
+        while inbox?.contains(where: { $0.request == true }) != false, let item = try await catalog.next() {
+            if case .event(.channelInbox("studio-demo", let next)) = item { inbox = next }
+        }
+        #expect(inbox == [], "Replying reads the channel through itself, so nothing waits")
+    }
+
     @Test(.enabled(if: demoURL != nil))
     func catalogSnapshotPostRepeatReadAndResume() async throws {
         let api = try ChannelAPI(serverURL: #require(Self.demoURL))

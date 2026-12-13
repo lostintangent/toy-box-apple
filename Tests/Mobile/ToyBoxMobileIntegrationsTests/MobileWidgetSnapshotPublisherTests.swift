@@ -191,7 +191,7 @@ struct MobileWidgetSnapshotPublisherTests {
                                 avatar: .init(mark: "M4 12L12 4L20 12", color: "#327785")),
                      channels: [.init(id: "studio", name: "Studio", model: .init(provider: "copilot", name: "model"),
                                       latestSequence: 15, requestSequence: waiting ? 15 : nil,
-                                      request: waiting ? question : nil, updatedAt: "2026-10-27T07:30:00Z")])
+                                      inbox: waiting ? [question] : [], updatedAt: "2026-10-27T07:30:00Z")])
     }
 }
 

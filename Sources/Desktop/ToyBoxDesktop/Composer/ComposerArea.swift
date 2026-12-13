@@ -181,6 +181,12 @@ private struct ChannelComposer: View {
             if inserted > 0 { caretRequest = .init(id: UUID(), location: inserted) }
             focusRequest = UUID()
         }
+        .onChange(of: interaction.replyAddition?.token) { _, _ in
+            guard let addition = interaction.replyAddition else { return }
+            dictation.commitNow()
+            if session.addToReply(addition.words) { caretRequest = .init(id: UUID(), location: draft.text.utf16.count) }
+            focusRequest = UUID()
+        }
         .onAppear {
             adoptDraft()
             dictation.activate()
@@ -354,7 +360,7 @@ private struct ChannelComposer: View {
             HStack(spacing: 8) {
                 AttachImagesButton { showPicker = true }
                 AudiencePill(text: draft.text, agents: store.roster, acknowledgesRequest: store.requestSequence != nil)
-                if let request = store.request { inputNeeded(request) }
+                if let request = store.requests.last { inputNeeded(request) }
                 Spacer(minLength: 0)
                 if draft.isLoadingAttachments {
                     ProgressView().controlSize(.small).help("Reading images")

@@ -1,0 +1,38 @@
+import ToyBoxClient
+import ToyBoxKit
+import SwiftUI
+
+/// What a row needs to show its channel's inbox in a popover beside it, which the sidebar opens one
+/// at a time.
+struct SidebarInbox {
+    /// The row's server, which the reply goes to.
+    let catalog: ChannelCatalogStore
+    /// Whether this row's popover is open.
+    @Binding var isOpen: Bool
+    /// Set once the person clicks into the open popover, so leaving it no longer closes it.
+    @Binding var isPinned: Bool
+    /// Selects the row's channel in this window, so an image opens over its conversation.
+    let select: () -> Void
+    /// A reply or choice sent, which puts the done check on the row and closes the popover.
+    let sent: () -> Void
+}
+
+/// The channel's inbox alone, since the row beside it names the channel. Its messages scroll once
+/// they'd make the popover taller than most screens leave room for.
+struct SidebarInboxPopover: View {
+    let channel: Channel
+    let inbox: SidebarInbox
+    @Binding var isHovered: Bool
+
+    private static let width: CGFloat = 336
+    private static let inset: CGFloat = 12
+    private static let messagesHeight: CGFloat = 420
+
+    var body: some View {
+        ChannelInbox(channel: channel, catalog: inbox.catalog, maxHeight: Self.messagesHeight,
+                     select: inbox.select, engaged: { inbox.isPinned = true }, sent: inbox.sent)
+            .padding(Self.inset)
+            .frame(width: Self.width)
+            .onHover { isHovered = $0 }
+    }
+}

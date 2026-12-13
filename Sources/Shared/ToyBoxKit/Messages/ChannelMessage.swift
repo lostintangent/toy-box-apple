@@ -49,6 +49,15 @@ public struct ChannelMessage: Codable, Equatable, Identifiable, Sendable {
     public var isSystem: Bool { sender.type == "system" }
 
     public var isAgentMessage: Bool { !isSystem && sender.type == "agent" }
+
+    /// Whether the message is for the user, as Toy Box decides what reaches their inbox: any agent's
+    /// that mentions the user's reserved `@user`, and the lead's request or message that doesn't open
+    /// with a mention, which would hand work to an agent.
+    public func isForUser(leadID: String) -> Bool {
+        guard !isSystem, sender.type == "agent" else { return false }
+        if AgentMentions(parsing: text).handles.contains("user") { return true }
+        return sender.agentId == leadID && (request == true || !AgentMentions.opensWithMention(text))
+    }
 }
 
 extension Array where Element == ChannelMessage {

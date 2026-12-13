@@ -21,14 +21,14 @@ struct NeedsYouControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: NeedsYouSnapshot.controlKind, provider: NeedsYouControlProvider()) { value in
             ControlWidgetButton(action: OpenToyBoxControlIntent(target: .needsYou)) {
-                Label("Needs You", systemImage: "questionmark.bubble")
+                Label("Inbox", systemImage: "questionmark.bubble")
                     .controlWidgetStatus(Text(value.controlStatus))
                     .controlWidgetActionHint("Open inbox")
-                    .accessibilityLabel("Needs You, \(value.controlStatus)")
+                    .accessibilityLabel("Inbox, \(value.controlStatus)")
             }
         }
-        .displayName("Needs You")
-        .description("See how many teams are waiting for you and open your inbox.")
+        .displayName("Inbox")
+        .description("See which channels are waiting for you and open your inbox.")
     }
 }
 
@@ -48,7 +48,7 @@ extension NeedsYouSnapshot.Status {
     var controlStatus: String {
         switch self {
         case .notConnected: "Open Toy Box to connect"
-        case .empty: "Nothing needs you"
+        case .empty: "You’re caught up"
         case .waiting(let count): "\(count) waiting"
         case .stale(let count, _): count > 0 ? "\(count) waiting · May be out of date" : "May be out of date"
         }

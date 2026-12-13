@@ -125,7 +125,7 @@ public final class TranscriptRowBuilder {
             return AgentRunEntry(message: message, body: info.body, startsRun: previous == nil,
                                  addressee: info.addressee, request: request,
                                  showHeader: previous == nil || info.addressee != previous?.addressee || request != nil,
-                                 collapsible: info.addressee != nil && message.request != true)
+                                 collapsible: !message.isForUser(leadID: lead.id))
         }
 
         for index in messages.indices.dropFirst(start) {

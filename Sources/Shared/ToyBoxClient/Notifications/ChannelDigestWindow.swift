@@ -29,7 +29,6 @@ public struct ChannelDigestWindow: Equatable, Sendable {
         }
         if !state.messages.contains(where: { $0.sequence == state.channel.requestSequence }) {
             state.channel.requestSequence = nil
-            state.request = nil
         }
         return state
     }

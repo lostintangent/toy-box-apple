@@ -39,6 +39,11 @@ extension AgentMentions {
         return body.isEmpty ? content : body
     }
 
+    /// Whether a message opens with a mention, like "@Ada, take this".
+    static func opensWithMention(_ content: String) -> Bool {
+        mayMention(content) && content.prefixMatch(of: leadingMentionPattern) != nil
+    }
+
     public static func ranges(of token: String, in text: String) -> [Range<String.Index>] {
         guard !token.isEmpty else { return [] }
         func isHandle(_ character: Character) -> Bool {

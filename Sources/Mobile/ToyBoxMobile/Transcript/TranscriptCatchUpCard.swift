@@ -92,7 +92,9 @@ struct TranscriptCatchUpCard: View {
                 TranscriptCatchUpCaveat()
                 if newer != nil {
                     Button("Update") {
-                        if let state = store.state { catchUp.update(from: state, server: store.api.baseURL) }
+                        if let state = store.state {
+                            catchUp.update(from: state, openRequests: store.requests, server: store.api.baseURL)
+                        }
                     }
                     .fontWeight(.semibold)
                     .frame(minHeight: 44)

@@ -19,6 +19,23 @@ struct ChannelComposerSessionTests {
         #expect(draft.text == "@ada-lovelace Keep these words")
     }
 
+    @Test func addingToTheReplyReplacesOnlyItsTrailingWhitespaceSoTheTextViewCanUndoIt() throws {
+        let draft = ComposerDraft(imageIsReadable: { _ in false })
+        draft.text = "Keep these words \n"
+        let store = ChannelStore(id: "test", api: try ChannelAPI(serverURL: "http://localhost:3210"))
+        let session = ChannelComposerSession(store: store, draft: draft)
+        var edits: [String] = []
+        #expect(session.addToReply(" 16 px\n") { range, text in
+            edits.append("\(range.location),\(range.length):\(text)")
+            return true
+        })
+        #expect(edits == ["16,2:\n\n16 px"])
+        #expect(draft.text == "Keep these words \n", "The text view's edit reaches the draft as typing does")
+        #expect(session.addToReply("16 px"))
+        #expect(draft.text == "Keep these words\n\n16 px")
+        #expect(!session.addToReply(" \n"))
+    }
+
     @Test func aSendHandsTheDraftToTheOutboxAndFreesSendBeforeItsRequestEnds() async throws {
         let folder = ChannelOutboxTests.folder()
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -17,6 +17,10 @@ public struct SuggestedReplies: Equatable, Sendable {
         }
     }
 
+    /// Whether a tapped choice sends at once. A reply answers every open request, so with more than
+    /// one open, a choice joins the channel's draft instead, and never answers one the user hasn't seen.
+    public static func choiceSends(openRequests: Int) -> Bool { openRequests <= 1 }
+
     public static func actionIdentifier(at index: Int) -> String {
         "\(actionPrefix)\(index)"
     }

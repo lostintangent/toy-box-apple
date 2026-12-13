@@ -47,15 +47,12 @@ struct DigestWindowTests {
             message(4, at: now.addingTimeInterval(1)),
         ])
         state.channel.requestSequence = 1
-        state.request = state.messages.first
         state.channel.seenThrough = 3
         let selected = window.selecting(state)
         #expect(selected.messages.map(\.sequence) == [2, 3])
-        #expect(selected.channel.requestSequence == nil && selected.request == nil)
+        #expect(selected.channel.requestSequence == nil)
         #expect(selected.channel.seenThrough == 3)
         state.channel.requestSequence = 2
-        state.request = state.messages[1]
-        #expect(window.selecting(state).request == state.request)
         #expect(window.selecting(state).channel.requestSequence == 2)
         state.messages[1].timestamp = "not a date"
         #expect(window.selecting(state).messages.map(\.sequence) == [3])

@@ -106,6 +106,19 @@ final class ComposerSession {
         if composer.reply(to: agent, insertingPrefix: insertion) { editor.focus() }
     }
 
+    /// Adds words after the reply through the text view, so Undo takes them back out, with the caret
+    /// after them.
+    func addToReply(_ words: String) {
+        dictation.commitNow()
+        let replacing: (NSRange, String) -> Bool = { [editor, draft] range, text in
+            if editor.textView != nil { return editor.replace(range, with: text) }
+            draft.text = (draft.text as NSString).replacingCharacters(in: range, with: text)
+            editor.selection = NSRange(location: range.location + text.utf16.count, length: 0)
+            return true
+        }
+        if composer.addToReply(words, replacing: replacing) { editor.focus() }
+    }
+
     func importPhotos(_ items: [PhotosPickerItem]) async {
         photoImportCount += 1
         defer { photoImportCount -= 1 }

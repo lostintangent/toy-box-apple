@@ -33,7 +33,7 @@ struct TranscriptRowContent: View, @MainActor Equatable {
     /// The catch-up summary, for the item under the New divider that shows it.
     let catchUp: TranscriptCatchUp?
     let store: ChannelStore
-    /// The pending request's suggested replies, when they're in this item.
+    /// The open requests' suggested replies, when any are in this item.
     let requestChoices: TranscriptRequestChoices?
     /// This item's expanded messages.
     let expandedMessageIds: Set<String>
@@ -61,7 +61,7 @@ struct TranscriptRowContent: View, @MainActor Equatable {
         }
         self.catchUp = item.divider?.unread == true ? catchUp : nil
         self.store = store
-        self.requestChoices = messages.contains { $0.sequence == requestChoices?.sequence } ? requestChoices : nil
+        self.requestChoices = requestChoices?.offersChoices(in: messages) == true ? requestChoices : nil
         self.expandedMessageIds = expandedMessageIds.isEmpty ? [] : expandedMessageIds.filter { id in
             messages.contains { $0.id == id }
         }
@@ -82,7 +82,15 @@ struct TranscriptRowContent: View, @MainActor Equatable {
         TranscriptBookmark(sequence: sequence, bookmarks: bookmarks, isConnected: isConnected, store: store)
     }
 
+    #if DEBUG
+    /// Each draw of a row, by its store and item, which a test counts to prove typing redraws none.
+    static var drew: (ChannelStore, String) -> Void = { _, _ in }
+    #endif
+
     var body: some View {
+        #if DEBUG
+        let _ = Self.drew(store, item.id)
+        #endif
         VStack(alignment: .leading, spacing: TranscriptSpacing.divider) {
             if let divider = item.divider {
                 // A frame, so a card starting in the viewport keeps the reader's place and grows downward.
@@ -110,7 +118,7 @@ struct TranscriptRowContent: View, @MainActor Equatable {
                                                      choices: requestChoices,
                                                      bookmark: bookmark(entry.message.sequence),
                                                      onSetExpanded: onSetExpanded,
-                                                     onChoose: { interaction.sendSuggestedReply($0, store: store) })
+                                                     onChoose: { interaction.choose($0, store: store) })
                     .equatable()
                     .background(highlightedSequence == entry.message.sequence
                                 ? ChannelColors.sourceHighlight : .clear,

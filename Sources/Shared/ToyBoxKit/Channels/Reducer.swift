@@ -97,9 +97,6 @@ extension ChannelState {
             upsertMember(&next, member)
         case .reaction(let sequence, let agentId, let reaction):
             next.messages = next.messages.map { reduceReaction($0, sequence: sequence, agentId: agentId, reaction: reaction) }
-            if let request = next.request {
-                next.request = reduceReaction(request, sequence: sequence, agentId: agentId, reaction: reaction)
-            }
         case .message(let message):
             next.messages = upsertMessage(previous.messages, message)
             next.channel.latestSequence = max(previous.channel.latestSequence, message.sequence)
@@ -159,10 +156,6 @@ extension ChannelState {
                 default: break
                 }
             }
-        }
-        if next.channel.requestSequence != previous.channel.requestSequence {
-            next.request = nil
-            if case .message(let message) = event, !message.isSystem, message.request == true { next.request = message }
         }
         return next
     }

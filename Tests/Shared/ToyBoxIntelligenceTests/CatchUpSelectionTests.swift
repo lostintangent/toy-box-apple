@@ -21,7 +21,7 @@ struct CatchUpSelectionTests {
         let request = try #require(CatchUpRequest(server: T.server, state: busy, unreadAfter: 1))
         #expect(request.unreadFromOthers == 4)
         #expect(request.through == 6)
-        #expect(request.key == .init(server: "http://127.0.0.1:3210", channelId: "studio-demo", unreadAfter: 1, through: 6,
+        #expect(request.key == .init(server: "http://127.0.0.1:3210", channelId: "studio-demo", unreadAfter: 1, through: 6, request: nil,
                                      scope: .unread))
         #expect(CatchUpRequest(server: T.server, state: busy, unreadAfter: nil) == nil)
     }
@@ -49,6 +49,25 @@ struct CatchUpSelectionTests {
         #expect(request.unreadFromOthers == 2)
     }
 
+    @Test func theNewestOpenRequestWaitsEvenBeforeTheLoadedMessages() throws {
+        let state = try T.state([
+            T.message(10, from: "ada-engineer", "Moved the sidebar into a split view."),
+            T.message(11, from: "moss-reviewer", "Reviewed the split view."),
+        ], requestSequence: 4)
+        let open = [T.message(2, "Which accent color?", request: true),
+                    T.message(4, "Should we keep the sidebar? Reply with your preference.", request: true)]
+        let request = try #require(CatchUpRequest(server: T.server, state: state, openRequests: open, unreadAfter: 9,
+                                                  minimumUnread: 1, minimumCharacters: 0))
+        #expect(request.request?.line == "[4] Lead: Should we keep the sidebar? Reply with your preference.")
+        #expect(request.entries.map(\.sequence) == [10, 11])
+        #expect(CatchUpDigest(state: state, openRequests: open, unreadAfter: 9).request?.sequence == 4)
+
+        // A summary made before the list's requests arrived can't stand in for one that has them.
+        let before = try #require(CatchUpRequest(server: T.server, state: state, openRequests: [], unreadAfter: 9,
+                                                 minimumUnread: 1, minimumCharacters: 0))
+        #expect(before.key != request.key)
+    }
+
     @Test func repeatedTextCollapsesToItsLatestCopy() throws {
         let state = try T.fixture("history-demo")
         let request = try #require(CatchUpRequest(server: T.server, state: state, unreadAfter: 450))
@@ -66,7 +85,6 @@ struct CatchUpSelectionTests {
         let unread = try #require(CatchUpRequest(server: T.server, state: state, unreadAfter: 450))
         var dailyState = state
         dailyState.channel.requestSequence = nil
-        dailyState.request = nil
         let daily = try #require(CatchUpRequest(server: T.server, state: dailyState, unreadAfter: 450,
                                                scope: .dailyDigest))
         #expect(unread.key.unreadAfter == daily.key.unreadAfter && unread.through == daily.through)

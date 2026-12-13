@@ -45,11 +45,13 @@ public final class TranscriptCatchUpSession {
 
     /// A missing loaded boundary never triggers history loading just to make a summary, and a cached
     /// decline shows no card.
-    public static func make(server: URL, state: ChannelState, unreadAfter: Int?, filter: TranscriptFilter,
+    public static func make(server: URL, state: ChannelState, openRequests: [ChannelMessage], unreadAfter: Int?,
+                            filter: TranscriptFilter,
                             boundaryIsLoaded: Bool, isOn: Bool, using service: any ChannelIntelligenceService,
                             timeout: Duration = .seconds(15)) -> TranscriptCatchUpSession? {
         guard boundaryIsLoaded, service.availability.isAvailable, isOn, filter == .all,
-              let request = CatchUpRequest(server: server, state: state, unreadAfter: unreadAfter) else { return nil }
+              let request = CatchUpRequest(server: server, state: state, openRequests: openRequests,
+                                           unreadAfter: unreadAfter) else { return nil }
         let session = TranscriptCatchUpSession(request: request, service: service, timeout: timeout)
         guard !dismissed.contains(session.boundary), session.phase != .collapsed else { return nil }
         return session
@@ -111,11 +113,12 @@ public final class TranscriptCatchUpSession {
 
     /// Explicitly replaces coverage, never in response to arrivals alone. A cached decline keeps the
     /// current summary.
-    public func update(from state: ChannelState, server: URL) {
+    public func update(from state: ChannelState, openRequests: [ChannelMessage], server: URL) {
         guard case .ready(let current) = phase, !isFading, !Self.dismissed.contains(boundary),
               ChannelTarget.normalizedServer(server) == boundary.server, state.channel.id == boundary.channelId,
               current.newerMessageCount(in: state.messages) != nil,
-              let request = CatchUpRequest(server: server, state: state, unreadAfter: boundary.unreadAfter),
+              let request = CatchUpRequest(server: server, state: state, openRequests: openRequests,
+                                           unreadAfter: boundary.unreadAfter),
               request.key.through > self.request.key.through else { return }
         switch service.cachedCatchUp(request) {
         case .some(let catchUp?):

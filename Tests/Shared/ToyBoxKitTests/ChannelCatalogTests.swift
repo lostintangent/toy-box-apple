@@ -38,10 +38,10 @@ struct ChannelCatalogTests {
     }
 
     /// The channel list leaves out each channel's tasks, which only its snapshot needs, and carries its
-    /// waiting request without reactions.
-    @Test func entriesDecodeWithoutTasksAndWithTheirRequest() throws {
+    /// inbox without reactions.
+    @Test func entriesDecodeWithoutTasksAndWithTheirInbox() throws {
         let request = #"{"id":"m4","sequence":4,"timestamp":"2026-10-01T00:00:00Z","sender":{"type":"agent","agentId":"c"},"content":"Ship it?","request":true,"replies":["Yes","Not yet"]}"#
-        let entry = #"{"id":"c","name":"C","model":{"provider":"p","name":"m"},"latestSequence":4,"seenThrough":2,"completedSequence":null,"requestSequence":4,"updatedAt":"2026-10-01T00:00:00Z","revision":3,"request":\#(request)}"#
+        let entry = #"{"id":"c","name":"C","model":{"provider":"p","name":"m"},"latestSequence":4,"seenThrough":2,"completedSequence":null,"requestSequence":4,"updatedAt":"2026-10-01T00:00:00Z","revision":3,"inbox":[\#(request)]}"#
         let catalog = try JSONDecoder().decode(ChannelCatalog.self, from: Data("""
             {"channels":[\(entry)],"members":[],"working":[],
              "lead":{"name":"Lead","role":"Coordinates.","avatar":{"mark":"M4 12H20","color":"#123456"}}}
@@ -50,9 +50,35 @@ struct ChannelCatalogTests {
         expected.latestSequence = 4
         expected.seenThrough = 2
         expected.requestSequence = 4
-        expected.request = ChannelMessage(id: "m4", sequence: 4, timestamp: "2026-10-01T00:00:00Z", sender: .agent("c"),
-                                          content: .text("Ship it?"), request: true, replies: ["Yes", "Not yet"])
+        expected.inbox = [ChannelMessage(id: "m4", sequence: 4, timestamp: "2026-10-01T00:00:00Z", sender: .agent("c"),
+                                         content: .text("Ship it?"), request: true, replies: ["Yes", "Not yet"])]
         #expect(catalog.channels == [expected])
+    }
+
+    @Test func anUpsertKeepsTheInboxUntilTheInboxEventReplacesIt() throws {
+        let asked = ChannelMessage(id: "m4", sequence: 4, timestamp: "2026-10-01T00:00:00Z", sender: .agent("c"),
+                                   content: .text("Ship it?"), request: true)
+        var listed = channel("c", updatedAt: "2026-10-01T00:00:00Z")
+        listed.inbox = [asked]
+        var catalog = ChannelCatalog(lead: lead, channels: [listed])
+        let upserted = try JSONDecoder().decode(ChannelCatalogEvent.self, from: Data(#"""
+            {"type":"channel.upserted","channel":{"id":"c","name":"Renamed","model":{"provider":"p","name":"m"},
+             "latestSequence":5,"seenThrough":0,"completedSequence":null,"requestSequence":4,
+             "updatedAt":"2026-10-02T00:00:00Z","revision":1}}
+            """#.utf8))
+        catalog.apply(upserted)
+        #expect(catalog.channels.first?.name == "Renamed" && catalog.channels.first?.inbox == [asked])
+        catalog.apply(.channelUpserted(channel("new", updatedAt: "2026-10-03T00:00:00Z")))
+        #expect(catalog.channels.first { $0.id == "new" }?.inbox == [])
+
+        let replaced = try JSONDecoder().decode(ChannelCatalogEvent.self, from: Data(#"""
+            {"type":"channel.inbox","channelId":"c","inbox":[]}
+            """#.utf8))
+        #expect(replaced == .channelInbox(channelId: "c", inbox: []))
+        catalog.apply(replaced)
+        #expect(catalog.channels.first { $0.id == "c" }?.inbox == [])
+        catalog.apply(.channelInbox(channelId: "gone", inbox: [asked]))
+        #expect(catalog.channels.allSatisfy { $0.inbox.isEmpty }, "An inbox for a channel the list lacks goes nowhere")
     }
 
     @Test func upsertsKeepTheJSONRoutesOrder() {

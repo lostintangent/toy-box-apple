@@ -20,7 +20,7 @@ struct ResumeReplayTests {
                 ("roster", { _ = store.roster }),
                 ("presence", { _ = store.presence }),
                 ("messages", { _ = store.messages }),
-                ("request", { _ = store.request }),
+                ("requests", { _ = store.requests }),
                 ("requestSequence", { _ = store.requestSequence }),
                 ("tasks", { _ = store.tasks }),
                 ("artifacts", { _ = store.artifacts }),
@@ -30,7 +30,7 @@ struct ResumeReplayTests {
             for (name, read) in reads { track(name, read) }
         }
 
-        static let everySlice = ["state", "details", "roster", "presence", "messages", "request",
+        static let everySlice = ["state", "details", "roster", "presence", "messages", "requests",
                                  "requestSequence", "tasks", "artifacts", "artifactShares", "routines"]
 
         private func track(_ name: String, _ read: @escaping @MainActor @Sendable () -> Void) {
@@ -128,7 +128,7 @@ struct ResumeReplayTests {
         #expect(store.heldReplay == nil)
         #expect(store.state?.revision == 208)
         #expect(store.messages.map(\.sequence) == Array(1...202) + Array(205...208))
-        #expect(store.requestSequence == 202 && store.request?.id == "m202")
+        #expect(store.requestSequence == 202 && store.requests.last?.id == "m202")
         #expect(store.statusReactions == [202: [.init(agentId: "ana", reaction: "looking")]])
         #expect(store.presence["ana"] == .init(state: "working", text: "Reading"))
         #expect(store.tasks.map(\.id) == ["t1"])

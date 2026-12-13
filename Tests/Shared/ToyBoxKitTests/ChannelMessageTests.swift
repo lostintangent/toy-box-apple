@@ -36,6 +36,25 @@ struct ChannelMessageTests {
         #expect(attachments.map(\.width) == [3024, nil] && attachments.map(\.height) == [4032, nil])
     }
 
+    @Test func onlyTheLeadsRequestsAndWordsThatDontHandOffWorkAreForTheUser() {
+        func message(_ text: String, from sender: ChannelMessageSender = .agent("lead"), request: Bool? = nil) -> ChannelMessage {
+            .init(id: "m", sequence: 1, timestamp: "2026-10-01T00:00:00Z", sender: sender, content: .text(text), request: request)
+        }
+        #expect(message("The guide is ready, thanks to @docs").isForUser(leadID: "lead"), "A credit stays the user's")
+        #expect(!message("@docs fixed it").isForUser(leadID: "lead"), "Opening with a mention hands work off")
+        #expect(!message("  @Ada, take the review").isForUser(leadID: "lead"))
+        #expect(!message("@ada").isForUser(leadID: "lead"))
+        #expect(message("@ada: which layout?", request: true).isForUser(leadID: "lead"), "A request always is")
+        #expect(message("@User here's where things stand").isForUser(leadID: "lead"))
+        #expect(message("@ada, ship it, then tell @user").isForUser(leadID: "lead"), "Mentioning @user anywhere counts")
+        #expect(!message("@users is a word here").isForUser(leadID: "lead"))
+        #expect(!message("@ada, write to me@user.example").isForUser(leadID: "lead"), "An address isn't a mention")
+        #expect(message("Write to me@example.com").isForUser(leadID: "lead"))
+        #expect(!message("Done, see the guide", from: .agent("ada")).isForUser(leadID: "lead"), "Members answer to the lead")
+        #expect(message("Done. @user, the guide is ready", from: .agent("ada")).isForUser(leadID: "lead"))
+        #expect(!message("Thanks @user", from: .user).isForUser(leadID: "lead"))
+    }
+
     @Test func attachmentTypesPreferMIMEThenFilenameAndRecognizeSVG() {
         let pdf = ChannelAttachment(name: "misleading.png", mimeType: "application/pdf")
         #expect(pdf.contentType == .pdf)

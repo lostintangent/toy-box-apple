@@ -66,7 +66,7 @@ struct IntentsTests {
                                             agents: [.init(id: "lead", name: "Lead")])
         let waiting = { (server: String) in
             ChannelWaitingRequest(serverURL: server, channel: channel("studio", "Studio", request: 8), sequence: 8,
-                                  request: request).flatMap(WaitingRequestEntry.init)
+                                  requests: [request]).flatMap(WaitingRequestEntry.init)
         }
         let entry = try #require(waiting("https://server.test"))
         let otherServer = try #require(waiting("https://other.test"))
@@ -515,8 +515,9 @@ struct IntentsTests {
     private func answerWithCard(_ state: ChannelState, unreadAfter: Int? = nil,
                                 summary: (catchUp: CatchUp, count: Int)? = nil) -> CatchUpAnswer.Answer {
         let boundary = unreadAfter ?? state.channel.unreadAfter
+        let digest = CatchUpDigest(state: state, openRequests: openRequests(state), unreadAfter: boundary)
         let answer = CatchUpAnswer.channelAnswer(state, on: target(state.channel.id), unreadAfter: boundary,
-                                                 digest: CatchUpDigest(state: state, unreadAfter: boundary), summary: summary)
+                                                 digest: digest, summary: summary)
         #expect(answer.spoken == self.answer(state, unreadAfter: unreadAfter, summary: summary))
         return answer
     }
@@ -525,7 +526,14 @@ struct IntentsTests {
                         summary: (catchUp: CatchUp, count: Int)? = nil) -> String {
         let boundary = unreadAfter ?? state.channel.unreadAfter
         return CatchUpAnswer.channel(state.channel, unreadAfter: boundary,
-                                     digest: CatchUpDigest(state: state, unreadAfter: boundary), summary: summary)
+                                     digest: CatchUpDigest(state: state, openRequests: openRequests(state),
+                                                           unreadAfter: boundary),
+                                     summary: summary)
+    }
+
+    /// The list row's open requests, for a state whose request is loaded.
+    private func openRequests(_ state: ChannelState) -> [ChannelMessage] {
+        state.messages.filter { $0.sequence == state.channel.requestSequence }
     }
 }
 
@@ -674,11 +682,11 @@ extension IntentsTests {
             let context = host.context
             _ = try await context.catchUp(channel: target("studio-demo", on: host.server))
             let before = try #require(host.store("studio-demo")?.state)
-            let request = try #require(before.request)
+            let request = try #require(host.store("studio-demo")?.requests.last)
             let agent = try #require(([before.lead] + before.members).first { $0.id == request.sender.agentId })
             let waiting = ChannelWaitingRequest(serverURL: api.baseURL.absoluteString, channel: before.channel,
                                                 sequence: request.sequence,
-                                                request: .init(message: request, agents: [before.lead] + before.members))
+                                                requests: [.init(message: request, agents: [before.lead] + before.members)])
             let entry = try #require(waiting.flatMap(WaitingRequestEntry.init))
             host.waitingRequests = [entry]
             let text = "Spotlight reply fixture \(UUID().uuidString.prefix(8))"
@@ -861,8 +869,7 @@ private func state(_ channel: Channel, _ messages: [ChannelMessage]) -> ChannelS
             .init(id: "ada", name: "Ada"), .init(id: "moss", name: "Moss"), .init(id: "finch", name: "Finch"),
             .init(id: "iris", name: "Iris"), .init(id: "kit", name: "Kit"),
         ],
-        messages: messages,
-        request: messages.last { $0.request == true }
+        messages: messages
     )
 }
 

@@ -15,6 +15,8 @@ public final class ChannelInteraction {
 
     /// The composer consumes these. `token` changes on every request so repeats still fire.
     public private(set) var replyRequest: (agent: ChannelAgent, token: UUID)?
+    /// Words to add to the reply and focus it, like a choice tapped while several requests are open.
+    public private(set) var replyAddition: (words: String, token: UUID)?
     public private(set) var pendingComposerFocusRequest: UUID?
 
     /// The transcript consumes this to scroll to, page toward and briefly highlight a message.
@@ -42,6 +44,8 @@ public final class ChannelInteraction {
         guard agent.deleted != true else { return }
         replyRequest = (agent, UUID())
     }
+
+    public func addToReply(_ words: String) { replyAddition = (words, UUID()) }
 
     public func focusComposer() { pendingComposerFocusRequest = UUID() }
     public func consumeComposerFocusRequest(_ token: UUID) {

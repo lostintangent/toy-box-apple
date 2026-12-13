@@ -244,7 +244,7 @@ struct ConversationTranscript: View {
                     && scenePhase == .active && store.phase.isConnected
                 guard requestAnnouncements.receive(sequence, isEligible: eligible),
                       let sequence else { return }
-                if let request = store.request, request.sequence == sequence,
+                if let request = store.requests.last, request.sequence == sequence,
                    let agentID = request.sender.agentId {
                     let author = ChannelAgent(id: agentID, in: store.roster).name
                     window.announce("\(author) needs your reply.")
@@ -358,7 +358,7 @@ struct ConversationTranscript: View {
         let findHighlights = find.highlights(TranscriptFindHighlight.mac)
         let bookmarks = Set(store.bookmarks)
         let catchUp = interaction.messageView == .all ? catchUp : nil
-        let requestChoices = TranscriptRequestChoices(request: store.request, store: store,
+        let requestChoices = TranscriptRequestChoices(store: store,
                                                       isConnected: store.phase.isConnected)
         return LazyVStack(alignment: .leading, spacing: 0) {
             historyHeader
@@ -629,7 +629,8 @@ struct ConversationTranscript: View {
     private func makeCatchUp(unreadAfter: Int) -> TranscriptCatchUp? {
         guard let state = store.state, !snapshot.isActive else { return nil }
         return TranscriptCatchUp.make(
-            server: store.api.baseURL, state: state, unreadAfter: unreadAfter, filter: interaction.messageView,
+            server: store.api.baseURL, state: state, openRequests: store.requests, unreadAfter: unreadAfter,
+            filter: interaction.messageView,
             isOn: IntelligenceSettings.isOn(IntelligenceSettings.summarizesNewMessages), using: intelligence)
     }
 
