@@ -222,8 +222,8 @@ private struct InboxCardMessage: View {
             attachments
             // A choice holds the inbox as it was while it's saved, as the talk card holds its note.
             TranscriptRequestActions(message, in: inbox, cards: cards, isConnected: catalog.phase.failure == nil,
-                                     sends: InboxCards.choiceSends(answering: message.sequence, in: inbox.channel,
-                                                                   on: catalog),
+                                     sends: InboxCards.choiceSends(answering: message.sequence,
+                                                                   channelID: inbox.channel.id, on: catalog),
                                      spacing: 8) { choice in
                 Task { await cards.choose(choice, answering: message.sequence, in: inbox, on: catalog) }
             }
