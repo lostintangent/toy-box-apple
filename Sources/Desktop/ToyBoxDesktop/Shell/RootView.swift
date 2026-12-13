@@ -110,6 +110,8 @@ struct RootView: View {
                     // more would open an overflow menu. New Channel stays in the title menu.
                     if columnVisibility != .detailOnly && !isSidebarOpening {
                         ToolbarSpacer(.flexible)
+                        ToolbarItem { inboxButton }
+                        ToolbarSpacer(.fixed)
                         ToolbarItem { newChannelButton }
                     }
                 }
@@ -376,6 +378,19 @@ struct RootView: View {
         Button("New Channel", systemImage: "plus") { management.present(.newChannel(server: selectedServer)) }
             .help("New Channel (Command-N)")
             .disabled(model.api == nil)
+    }
+
+    /// Shows the Inbox in place of a channel, and stays on while it shows, since choosing a channel
+    /// is how the person leaves it.
+    private var inboxButton: some View {
+        let summary = Inbox.summary(in: model.servers.shown, open: model.openChannels)
+        return Toggle(isOn: Binding(get: { showsInbox }, set: { if $0 { select(.inbox) } })) {
+            Label { Text("Inbox") } icon: { InboxTray(attention: summary.attention) }
+        }
+        .toggleStyle(.button)
+        .help(summary.label)
+        .accessibilityLabel(summary.label)
+        .disabled(model.servers.shown.isEmpty)
     }
 
     /// Stands in for the system toggle, which sits at the sidebar's trailing end.

@@ -106,23 +106,25 @@ struct InboxTests {
                 "A server's channels show as soon as it answers.")
     }
 
-    @Test func theRowsSummaryCountsChannelsRightNowAndNamesOneOrTwo() async throws {
-        let (catalog, _) = try await server([
+    @Test func theMarkShowsTheRequestWhileAnyChannelNeedsYouThenTheDotUntilAllAreCaughtUp() async throws {
+        let unanswered = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in try .json([String]()) }.api())
+        #expect(Inbox.summary(in: [unanswered]).attention == nil, "Says nothing before a server answers.")
+        let (catalog, list) = try await server([
             listed("Pixels", inbox: [message(6, at: "09:00", request: true)]),
             listed("Thrush", inbox: [message(4, at: "10:00")]),
-            listed("GistPad", inbox: [message(3, at: "08:00")]),
             listed("Quiet"),
         ])
-        let unanswered = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in try .json([String]()) }.api())
-        #expect(Inbox.summary(in: [unanswered]) == nil)
-        let summary = try #require(Inbox.summary(in: [unanswered, catalog]))
-        #expect(summary.text == "Pixels needs you, and 2 channels have messages")
-        #expect(summary.channelCount == 3 && summary.needsYou)
+        let asked = Inbox.summary(in: [unanswered, catalog])
+        #expect(asked.attention == .waiting && asked.label == "Inbox, needs you")
 
-        #expect(Inbox.Summary(waiting: [], messages: []).text == "You’re caught up")
-        #expect(Inbox.Summary(waiting: [], messages: ["GistPad"]).text == "GistPad has messages")
-        #expect(Inbox.Summary(waiting: ["Pixels", "Thrush"], messages: []).text == "Pixels and Thrush need you")
-        #expect(Inbox.Summary(waiting: ["Pixels"], messages: ["GistPad"]).text == "Pixels needs you, and 1 channel has messages")
-        #expect(Inbox.Summary(waiting: [], messages: ["A", "B", "C", "D"]).text == "A, B and 2 more have messages")
+        list.channels.withLock { $0.removeFirst() }
+        await catalog.refresh()
+        let unread = Inbox.summary(in: [catalog])
+        #expect(unread.attention == .unread && unread.label == "Inbox, unread")
+
+        list.channels.withLock { $0.removeFirst() }
+        await catalog.refresh()
+        let caughtUp = Inbox.summary(in: [catalog])
+        #expect(caughtUp.attention == nil && caughtUp.label == "Inbox")
     }
 }

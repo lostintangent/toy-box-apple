@@ -101,18 +101,13 @@ struct ChannelSidebar: View {
 
     private var selectedChannel: ChannelTarget? { selection?.channel }
 
-    /// A Command-click opens a channel's row in a new window, and selects the Inbox here. The list's
-    /// own Command-click selects that row, or clears the current one, so the list is put back on
-    /// this window's selection.
+    /// A Command-click opens a channel's row in a new window. The list's own Command-click selects
+    /// that row, or clears the current one, so the list is put back on this window's selection.
     private var listSelectionBinding: Binding<SidebarSelection?> {
         Binding(get: { listSelection }, set: { item in
             listSelection = item
             guard Self.isCommandClick else { selection = item; return }
-            switch item ?? selection {
-            case .channel(let clicked)?: openWindow(value: ChannelWindowValue(clicked))
-            case .inbox?: selection = .inbox
-            case nil: break
-            }
+            if let clicked = (item ?? selection)?.channel { openWindow(value: ChannelWindowValue(clicked)) }
             Task { @MainActor in listSelection = selection }
         })
     }
@@ -126,15 +121,6 @@ struct ChannelSidebar: View {
     var body: some View {
         // Every server has its section, even one, so adding a second never reshapes the list.
         List(selection: listSelectionBinding) {
-            // The Inbox isn't a channel, so a search hides its row, and a shown page stays.
-            if !model.servers.shown.isEmpty, trimmedQuery.isEmpty {
-                Section {
-                    SidebarInboxRow(summary: Inbox.summary(in: model.servers.shown, open: model.openChannels))
-                        .modifier(SidebarHoverFill())
-                        .listRowInsets(EdgeInsets())
-                        .tag(SidebarSelection.inbox)
-                }
-            }
             ForEach(model.servers.shown, id: \.api.baseURL) { catalog in
                 let expansion = isExpanded(catalog)
                 Section(isExpanded: expansion) {

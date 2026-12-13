@@ -98,19 +98,6 @@ struct ChannelSidebar: View {
         // Every server has its section, even one, so the list always says whose channels it
         // shows and adding a second never reshapes it.
         return List(selection: $model.selection) {
-            // The Inbox isn't a channel, so a search hides its row.
-            if !model.servers.shown.isEmpty, trimmedQuery.isEmpty {
-                Section {
-                    Button { showsInbox = true } label: {
-                        SidebarInboxRow(summary: Inbox.summary(in: model.servers.shown, open: model.openChannels),
-                                        isCollapsed: isCollapsed)
-                    }
-                    .buttonStyle(.plain)
-                    .selectionDisabled()
-                    .listRowInsets(.vertical, 0)
-                }
-                .listSectionSeparator(.hidden)
-            }
             ForEach(model.servers.shown, id: \.api.baseURL) { catalog in
                 Section(isExpanded: expansion(of: catalog)) {
                     section(catalog, now: now)
@@ -242,12 +229,16 @@ struct ChannelSidebar: View {
                 Button("New Channel", systemImage: "plus") { management.present(.newChannel(server: model.selectedServer)) }
                     .disabled(!model.canCreateChannel)
             }
-            // Screens and Terminal look into the server's Mac, so they share a group apart from New
-            // Channel. The unfolded sidebar keeps all three in one, which UIKit folds into ••• when narrow.
+            // The folded rail keeps + alone, with Inbox and the system's More sharing the group below it.
             if isCollapsed {
                 ToolbarSpacer(.fixed, placement: .primaryAction)
             }
             ToolbarItem(placement: .primaryAction) {
+                SidebarInboxButton(summary: Inbox.summary(in: model.servers.shown, open: model.openChannels)) {
+                    showsInbox = true
+                }
+            }
+            ToolbarItem(placement: .secondaryAction) {
                 // A toolbar ignores SwiftUI's rendering mode, and the symbol's own mode shades its screen.
                 let outline = UIImage(systemName: "display",
                                       withConfiguration: UIImage.SymbolConfiguration.preferringMonochrome())
@@ -255,7 +246,7 @@ struct ChannelSidebar: View {
                     Label { Text("Screens") } icon: { Image(uiImage: outline ?? UIImage()) }
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .secondaryAction) {
                 Button("Terminal", systemImage: "apple.terminal") { model.cover = .terminal }
             }
             DefaultToolbarItem(kind: .search, placement: .bottomBar)

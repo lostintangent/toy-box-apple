@@ -25,44 +25,23 @@ public final class Inbox {
         public var isCaughtUp: Bool { channel.inbox.isEmpty }
     }
 
-    /// What the Inbox rows say about every channel's inbox right now.
+    /// What the Inbox's mark shows for every channel's inbox right now: the rows' request bubble
+    /// while any channel needs you, or their unread dot while any has messages, and nothing while
+    /// they're caught up or before a server answers.
     public struct Summary: Equatable, Sendable {
-        /// The channels waiting for a reply, then those whose inbox holds no request, in the page's order.
-        public let waiting: [String]
-        public let messages: [String]
+        public let attention: Channel.Attention?
 
-        public init(_ groups: [Group]) {
-            waiting = groups.filter(\.isWaiting).map(\.channel.name)
-            messages = groups.filter { !$0.isWaiting }.map(\.channel.name)
+        init(_ groups: [Group]?) {
+            guard let groups, !groups.isEmpty else { attention = nil; return }
+            attention = groups.contains(where: \.isWaiting) ? .waiting : .unread
         }
 
-        init(waiting: [String], messages: [String]) {
-            self.waiting = waiting
-            self.messages = messages
-        }
-
-        /// How many channels have something in their inbox.
-        public var channelCount: Int { waiting.count + messages.count }
-        public var needsYou: Bool { !waiting.isEmpty }
-
-        /// One or two channels by name, then a count, like "Pixels needs you, and 3 channels have messages".
-        public var text: String {
-            guard !waiting.isEmpty else {
-                return messages.isEmpty ? "You’re caught up" : Self.naming(messages, "has messages", "have messages")
-            }
-            let asked = Self.naming(waiting, "needs you", "need you")
-            switch messages.count {
-            case 0: return asked
-            case 1: return "\(asked), and 1 channel has messages"
-            default: return "\(asked), and \(messages.count) channels have messages"
-            }
-        }
-
-        private static func naming(_ names: [String], _ one: String, _ many: String) -> String {
-            switch names.count {
-            case 1: "\(names[0]) \(one)"
-            case 2: "\(names[0]) and \(names[1]) \(many)"
-            default: "\(names[0]), \(names[1]) and \(names.count - 2) more \(many)"
+        /// What VoiceOver and the help tag say, since the mark is only drawn.
+        public var label: String {
+            switch attention {
+            case .waiting: "Inbox, needs you"
+            case .unread: "Inbox, unread"
+            case .finished, nil: "Inbox"
             }
         }
     }
@@ -108,16 +87,16 @@ public final class Inbox {
         return groups.first { $0.target != shown && !$0.isCaughtUp }
     }
 
-    /// Every channel's inbox right now, in the page's order, which the rows sum up. It's nil until a
-    /// server has answered.
+    /// Every channel's inbox right now, in the page's order, which the Inbox's mark sums up. It's nil
+    /// until a server has answered.
     public static func groups(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> [Group]? {
         guard catalogs.contains(where: \.isLoaded) else { return nil }
         return ordered(listed(in: catalogs, open: open).filter { !$0.isCaughtUp })
     }
 
-    /// The Inbox rows' summary, or nil until a server has answered.
-    public static func summary(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> Summary? {
-        groups(in: catalogs, open: open).map(Summary.init)
+    /// The Inbox's mark right now.
+    public static func summary(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> Summary {
+        Summary(groups(in: catalogs, open: open))
     }
 
     /// Every channel that isn't archived, on every server in Settings' order.

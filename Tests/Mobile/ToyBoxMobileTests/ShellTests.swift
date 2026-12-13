@@ -275,7 +275,7 @@ struct ShellTests {
         }
     }
 
-    @Test func theInboxPushesOverTheListAndStaysUnderAChannelOpenedFromIt() async throws {
+    @Test func theRailOffersTheInboxInEveryPosture() async throws {
         try await withDefaults { defaults in
             let model = AppModel(arguments: ["--server", "https://fixture.example"], environment: [:],
                                  defaults: defaults, session: fixtureSession())
@@ -292,41 +292,28 @@ struct ShellTests {
                 window.frame = CGRect(origin: .zero, size: size)
                 host.view.frame = window.bounds
             }
-            @MainActor func openInbox() throws {
-                let row = try #require(MobileAutomationTree(windows: [window]).matching("Inbox").first)
-                #expect(row.activate(in: [window]), "Taps the Inbox row.")
-            }
-            /// Back from the frontmost screen, the outermost stack's top first, as the bar's Back does.
-            @MainActor func back() throws {
-                @MainActor func stacks(in controller: UIViewController) -> [UINavigationController] {
-                    [controller as? UINavigationController].compactMap(\.self) + controller.children.flatMap(stacks)
+            /// The test host neither vends UIKit's bar buttons to accessibility nor activates SwiftUI's, so
+            /// this reads the rail's navigation item, and the simulator drive proves the tap and the push.
+            @MainActor func expectInbox(_ posture: String) async throws {
+                func inbox() -> UIBarButtonItem? {
+                    navigationScreens(in: host).lazy.compactMap { screen in
+                        let item = screen.navigationItem
+                        return (item.leadingItemGroups + item.trailingItemGroups).flatMap(\.barButtonItems)
+                            .first { $0.accessibilityIdentifier == "inbox" }
+                    }.first
                 }
-                let stack = try #require(stacks(in: host).first { $0.viewControllers.count > 1 })
-                stack.popViewController(animated: true)
+                try await waitUntil("Inbox in the rail \(posture) among \(navigationScreens(in: host).map { barDescription($0.navigationItem) })",
+                                    in: window) { inbox() != nil }
+                let names = [inbox()?.accessibilityLabel, inbox()?.title].compactMap(\.self)
+                #expect(names.contains { $0.hasPrefix("Inbox") }, "Inbox \(posture) is named \(names)")
             }
 
-            // Folded, the page and then the channel push over the list, and Back unwinds them in turn.
             pose(CGSize(width: 466, height: 678), .compact)
             try await expectColumns(["Toy Box"], in: window)
-            try openInbox()
-            try await expectColumns(["Inbox"], in: window, "The Inbox pushes over the list.")
-            model.selectedChannelID = "first"
-            try await expectColumns(["first"], in: window)
-            try back()
-            try await expectColumns(["Inbox"], in: window, "Back from a channel returns to the Inbox.")
-            try await waitUntil("Back clears the selection", in: window) { model.selection == nil }
-            try back()
-            try await expectColumns(["Toy Box"], in: window, "Back from the Inbox returns to the list.")
-
-            // Unfolded, the page takes the list's column, and a channel opened from it fills the detail.
+            try await expectInbox("folded")
             pose(CGSize(width: 951, height: 669), .regular)
             try await expectColumns(["Toy Box"], in: window)
-            try openInbox()
-            try await expectColumns(["Inbox"], in: window, "The Inbox takes the list's column.")
-            model.selectedChannelID = "first"
-            try await expectColumns(["Inbox", "first"], in: window, "The channel opens beside the Inbox.")
-            try back()
-            try await expectColumns(["Toy Box", "first"], in: window, "Back from the Inbox keeps the channel.")
+            try await expectInbox("unfolded")
         }
     }
 
