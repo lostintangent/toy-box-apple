@@ -16,12 +16,8 @@ struct ChannelSidebarRow: View {
     var isCollapsed = false
     /// The swipe-to-talk recorder, only while it's on this row.
     var talk: TalkRecorder? = nil
-    /// The newest message for you, which takes the folder's or purpose's place in one line.
-    var preview: String? = nil
     @Environment(\.backgroundProminence) private var prominence
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .footnote) private var countHeight: CGFloat = 20
 
     var body: some View {
         HStack(spacing: 12) {
@@ -37,7 +33,7 @@ struct ChannelSidebarRow: View {
                             if !working.isEmpty {
                                 AgentAvatarStack(agents: working, size: Self.faceSize, limit: 3)
                             }
-                            attentionLabel.talkFades(talk)
+                            attentionMark.talkFades(talk)
                         }
                     } else {
                         // Line 2 keeps the faces' height whatever it shows, so the name and time
@@ -79,13 +75,11 @@ struct ChannelSidebarRow: View {
 
     /// Whether line 2 shows anything. A row with only its name centers it.
     private var hasSecondLine: Bool {
-        preview != nil || channel.directory?.isEmpty == false || channel.purposePreview != nil
-            || attention != nil || !working.isEmpty
+        channel.directory?.isEmpty == false || channel.purposePreview != nil || attention != nil || !working.isEmpty
     }
 
-    /// A preview keeps one face and the overflow, so its words get the room.
     private var secondLine: some View {
-        let limits = AgentAvatarStack.faceLimits(for: working.count).suffix(preview == nil ? .max : 1)
+        let limits = AgentAvatarStack.faceLimits(for: working.count)
         return ViewThatFits(in: .horizontal) {
             ForEach(limits, id: \.self) { limit in
                 secondLine(faceLimit: limit, detailYields: false)
@@ -102,19 +96,12 @@ struct ChannelSidebarRow: View {
                 AgentAvatarStack(agents: working, size: Self.faceSize, limit: faceLimit)
                     .fixedSize()
             }
-            attentionLabel.talkFades(talk).fixedSize()
+            attentionMark.talkFades(talk).fixedSize()
         }
     }
 
     @ViewBuilder private func detail(yields: Bool) -> some View {
-        if let preview {
-            Text(preview)
-                .font(.subheadline)
-                .foregroundStyle(prominence == .increased ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                .frame(minWidth: 0, idealWidth: yields ? nil : 60, maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-        } else if let path = channel.directory, !path.isEmpty {
+        if let path = channel.directory, !path.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: "folder")
                 Text(Channel.folderName(of: path))
@@ -135,33 +122,12 @@ struct ChannelSidebarRow: View {
         }
     }
 
-    private var attentionColor: Color {
-        guard let attention else { return .primary }
-        return prominence == .increased ? .white : attention.color(in: colorScheme)
-    }
-
-    /// An unread row counts its messages for you, and keeps the dot when none are.
-    @ViewBuilder private var attentionLabel: some View {
-        if let attention {
-            if attention == .unread, let count = channel.unreadCountLabel {
-                unreadCount(count)
-            } else if attention == .unread {
-                Circle().fill(attentionColor)
-                    .frame(width: 7, height: 7)
-            } else {
-                Image(systemName: attention.symbol)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(attentionColor)
-            }
-        }
-    }
-
-    private func unreadCount(_ label: String) -> some View {
-        ChannelUnreadCount(label, font: .footnote.weight(.semibold), height: countHeight)
+    private var attentionMark: some View {
+        ChannelAttentionMark(attention, font: .footnote.weight(.semibold))
     }
 
     private var accessibilityDetails: String {
-        var parts = [channel.group == .pinned ? "Pinned" : "", preview ?? channel.directory ?? channel.purpose ?? ""]
+        var parts = [channel.group == .pinned ? "Pinned" : "", channel.directory ?? channel.purpose ?? ""]
         if attention == .unread || attention == .waiting, let inbox = channel.inboxSpoken {
             parts.append(inbox)
         } else if let attention {

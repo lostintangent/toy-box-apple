@@ -257,7 +257,6 @@ struct ChannelSidebar: View {
         }
     }
 
-    /// A channel's row, which says its newest message for you.
     private func row(_ item: Listed, now: Date) -> some View {
         let (channel, listing) = (item.channel, item.listing)
         let agents = listing.agents(channel)
@@ -266,8 +265,7 @@ struct ChannelSidebar: View {
             channel: current, agents: agents,
             working: listing.working(channel, agents: agents),
             attention: listing.attention(channel), now: now, api: item.catalog.api, isCollapsed: isCollapsed,
-            talk: talk.target == item.target ? talk : nil,
-            preview: current.inboxPreview(agents: agents)
+            talk: talk.target == item.target ? talk : nil
         )
     }
 

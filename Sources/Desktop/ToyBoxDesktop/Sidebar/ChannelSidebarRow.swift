@@ -3,8 +3,8 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 
-/// A Mail-style source-list row: the channel's avatar, name and last activity, then the newest
-/// message for you, or else its folder or purpose, with the working agents and attention trailing.
+/// A Mail-style source-list row: the channel's avatar, name and last activity, then its folder or
+/// purpose, with the working agents and attention trailing. Its inbox is where you read.
 struct ChannelSidebarRow: View {
     let channel: Channel
     let agents: [ChannelAgent]
@@ -12,8 +12,6 @@ struct ChannelSidebarRow: View {
     let attention: Channel.Attention?
     /// Nil when the channel has no directory.
     let folder: ChannelFolderAvailability?
-    /// The newest message for you, which takes the folder's or purpose's place.
-    var preview: String? = nil
     /// The channel's server, which an image avatar loads from.
     var api: ChannelAPI? = nil
     /// The selected row keeps the list's own highlight, so it never lights.
@@ -30,8 +28,8 @@ struct ChannelSidebarRow: View {
     var onTap: () -> Void
 
     var body: some View {
-        // The content is its own view so its environment reads, such as the selection's
-        // prominence, invalidate it. Reads inside this closure wouldn't.
+        // The content is its own view so its environment reads, such as the text scale, invalidate
+        // it. Reads inside this closure wouldn't.
         TimelineView(.everyMinute) { context in
             ChannelSidebarRowContent(row: self, now: context.date)
         }
@@ -44,10 +42,8 @@ private struct ChannelSidebarRowContent: View {
     let now: Date
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.channelTextScale) private var scale
-    @Environment(\.backgroundProminence) private var prominence
     @SnapshotRequest private var snapshot
     @ViewState private var folderFrame: CGRect = .null
-    @ViewState private var markFrame: CGRect = .null
     @ViewState private var micFrame: CGRect = .null
     @ViewState private var isHovered = false
     @ViewState private var isPopoverHovered = false
@@ -63,8 +59,6 @@ private struct ChannelSidebarRowContent: View {
     private var working: [ChannelAgent] { row.working }
     private var attention: Channel.Attention? { row.attention }
     private var folder: ChannelFolderAvailability? { row.folder }
-    /// The key window's accent selection, where every custom color yields to white.
-    private var emphasized: Bool { prominence == .increased }
     private var updatedAt: Date? { try? Date(channel.updatedAt, strategy: .iso8601) }
 
     private var isOpen: Bool { row.inbox?.isOpen == true }
@@ -100,7 +94,7 @@ private struct ChannelSidebarRowContent: View {
             .coordinateSpace(.named(Self.space))
             .onHover { isHovered = $0 }
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(Self.space)).onEnded { value in
-                if ![folderFrame, markFrame, micFrame].contains(where: { $0.contains(value.location) }) { row.onTap() }
+                if ![folderFrame, micFrame].contains(where: { $0.contains(value.location) }) { row.onTap() }
             })
             .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isPressed) { _, pressed, _ in pressed = true })
             .popover(isPresented: Binding(get: { isOpen }, set: { if !$0 { row.inbox?.isOpen = false } }),
@@ -191,12 +185,10 @@ private struct ChannelSidebarRowContent: View {
             .font(.system(size: 11 * scale))
     }
 
-    /// The stack gives up faces before the folder or purpose gives up letters, and keeps only its
-    /// fewest beside a preview, which needs the room. Only the candidate that fits is placed, so only
-    /// its folder token reports a frame.
+    /// The stack gives up faces before the folder or purpose gives up letters. Only the candidate
+    /// that fits is placed, so only its folder token reports a frame.
     private var secondLine: some View {
-        let all = AgentAvatarStack.faceLimits(for: working.count)
-        let limits = row.preview == nil ? all : Array(all.suffix(1))
+        let limits = AgentAvatarStack.faceLimits(for: working.count)
         return ViewThatFits(in: .horizontal) {
             ForEach(limits, id: \.self) { limit in
                 secondLine(faces: limit, detailYields: false)
@@ -213,7 +205,8 @@ private struct ChannelSidebarRowContent: View {
             Spacer(minLength: showsFolder ? 6 : 12)
             if faces > 0 { AgentAvatarStack(agents: working, size: 16, limit: faces).fixedSize() }
             if attention != nil {
-                attentionIndicator.frame(minWidth: 16, minHeight: 16).padding(.leading, 6).talkFades(row.talk)
+                ChannelAttentionMark(attention, font: .system(size: 13))
+                    .frame(minWidth: 16, minHeight: 16).padding(.leading, 6).talkFades(row.talk)
             }
         }
     }
@@ -227,17 +220,12 @@ private struct ChannelSidebarRowContent: View {
     }
 
     private var showsFolder: Bool {
-        row.preview == nil && channel.directory?.isEmpty == false && folder != nil
+        channel.directory?.isEmpty == false && folder != nil
     }
 
     /// Until it yields, a folder keeps its whole name and a purpose asks for about ten characters.
     @ViewBuilder private func detail(yields: Bool) -> some View {
-        if let preview = row.preview {
-            Text(preview).font(.system(size: 11 * scale))
-                .lineLimit(1).truncationMode(.tail)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-        } else if let directory = channel.directory, !directory.isEmpty, let folder {
+        if let directory = channel.directory, !directory.isEmpty, let folder {
             ChannelFolderToken(path: directory, availability: folder, open: row.openFolder)
                 .fixedSize(horizontal: !yields, vertical: false)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { folderFrame = $0 }
@@ -251,46 +239,10 @@ private struct ChannelSidebarRowContent: View {
         }
     }
 
-    /// A waiting row's bubble or an unread row's count opens the inbox, while the row has one. An
-    /// unread row with nothing for you keeps the dot.
-    @ViewBuilder private var attentionIndicator: some View {
-        switch attention {
-        case .waiting:
-            showsInbox(Image(systemName: Channel.Attention.waiting.symbol).font(.system(size: 13))
-                .foregroundStyle(emphasized ? .white : Channel.Attention.waiting.color(in: colorScheme)))
-        case .finished:
-            Image(systemName: Channel.Attention.finished.symbol).font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(emphasized ? .white : Channel.Attention.finished.color(in: colorScheme))
-        case .unread:
-            if let count = channel.unreadCountLabel {
-                showsInbox(ChannelUnreadCount(count, font: .system(size: 11 * scale, weight: .semibold), height: 16 * scale))
-            } else {
-                Circle().fill(emphasized ? .white : Channel.Attention.unread.color(in: colorScheme))
-                    .frame(width: 7, height: 7)
-            }
-        case nil:
-            EmptyView()
-        }
-    }
-
-    @ViewBuilder private func showsInbox(_ mark: some View) -> some View {
-        if row.inbox != nil {
-            Button { row.inbox?.isOpen = true } label: { mark.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
-                .help("Show Inbox")
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { markFrame = $0 }
-                .onDisappear { markFrame = .null }
-        } else {
-            mark
-        }
-    }
-
     private var help: String {
         var parts: [String] = channel.group == .pinned ? ["Pinned"] : []
         if let updatedAt { parts.append(ChannelActivityTime.accessibilityLabel(for: updatedAt, now: now)) }
-        if let preview = row.preview {
-            parts.append(preview)
-        } else if let directory = channel.directory, !directory.isEmpty {
+        if let directory = channel.directory, !directory.isEmpty {
             let name = Channel.folderName(of: directory)
             switch folder {
             case .remote: parts.append("Folder \(name), not on this Mac")

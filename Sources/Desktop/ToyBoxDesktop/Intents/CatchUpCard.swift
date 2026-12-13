@@ -23,7 +23,7 @@ struct CatchUpCard: Codable, Equatable, Sendable {
         var mentions: [ChannelAgent]?
     }
 
-    /// A channel in the overview, with the sidebar's indicator.
+    /// A channel in the overview, with the sidebar's mark.
     struct Row: Codable, Equatable, Sendable {
         var channel: ChannelTarget
         var name: String
@@ -220,13 +220,12 @@ private struct CatchUpCardLine: View {
 
 private struct CatchUpCardRow: View {
     let row: CatchUpCard.Row
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(intent: OpenChannelIntent(target: ChannelEntity(row.channel, name: row.name,
                                                                attention: row.attention))) {
             HStack(spacing: 8) {
-                indicator.frame(width: 16, height: 16)
+                ChannelAttentionMark(row.attention, font: .system(size: 13)).frame(width: 16, height: 16)
                 Text(row.name)
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
@@ -245,19 +244,5 @@ private struct CatchUpCardRow: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(row.name), \(row.detail)")
         .accessibilityHint("Opens the channel")
-    }
-
-    /// The sidebar's indicator.
-    @ViewBuilder private var indicator: some View {
-        switch row.attention {
-        case .unread:
-            Circle().fill(Channel.Attention.unread.color(in: colorScheme)).frame(width: 7, height: 7)
-        case let attention?:
-            Image(systemName: attention.symbol)
-                .font(.system(size: 13, weight: attention == .finished ? .semibold : .regular))
-                .foregroundStyle(attention.color(in: colorScheme))
-        case nil:
-            EmptyView()
-        }
     }
 }
