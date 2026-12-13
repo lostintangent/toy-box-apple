@@ -14,6 +14,7 @@
 - Putting the keyboard away while replying from your channel list now settles the card back into its row, just as sending does, keeping what you typed for later.
 - Once you've read everything in a card in your channel list, it now tucks straight back into its row, instead of pausing to say you're caught up.
 - Replying from a card in your channel list now looks and works just like replying in the conversation, photos included, so there's nothing new to learn.
+- A photo you're still adding from your library now always goes with your reply, even if you open the conversation or another card before it finishes, so your words never go out without it.
 
 ## iPhone 0.1.69
 

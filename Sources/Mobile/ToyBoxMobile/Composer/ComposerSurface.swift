@@ -45,7 +45,7 @@ struct ComposerSurface: View {
     private var mentionQuery: AgentMentions.Query? { session.mentionQuery }
     private var choices: [AgentMentions.Choice] { session.mentionChoices }
     private var hasNotices: Bool {
-        draft.error != nil || draft.isOverLimit || session.isLoadingAttachments || dictation.notice != nil
+        draft.error != nil || draft.isOverLimit || draft.isLoadingAttachments || dictation.notice != nil
     }
 
     /// The glass's inset from the screen's edges, which the @ list shares.
@@ -266,7 +266,7 @@ struct ComposerSurface: View {
                 if !draft.isSavedLocally { Button("Retry Saving Draft") { draft.retrySave() } }
             }
             if draft.isOverLimit { notice("Messages are limited to 12,000 characters.") }
-            if session.isLoadingAttachments { Label("Reading images", systemImage: "photo") }
+            if draft.isLoadingAttachments { Label("Reading images", systemImage: "photo") }
             if let notice = dictation.notice {
                 switch notice {
                 case .failed, .unsent: self.notice(notice.text)

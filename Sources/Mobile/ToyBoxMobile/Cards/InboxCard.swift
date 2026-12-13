@@ -458,10 +458,10 @@ extension View {
 
 /// What the list holds for its open card. Its row reports its frame in global space, from the moment
 /// its card lifts, so a card from Message draws straight over its row, and the row never grows beneath
-/// it. Its copy at rest and its lifted copy share its reply, so a Send from either waits for the same
-/// photos. The reply ends once its card has closed with no photos still loading, so a card opened again
-/// starts at the draft's end, as the channel's composer does, whatever the channel did to its words
-/// meanwhile. The list puts the keyboard away the moment the card stops being lifted, however it
+/// it. Its copy at rest and its lifted copy share its reply, which ends once its card has closed, so a
+/// card opened again starts at the draft's end, as the channel's composer does, whatever the channel
+/// did to its words meanwhile. Photos still arriving count on the draft, so they hold every Send until
+/// they land. The list puts the keyboard away the moment the card stops being lifted, however it
 /// leaves, since the field would otherwise keep the focus until the card's motion removes it, holding
 /// the keyboard up until the card lands.
 @MainActor @Observable private final class InboxCardHold {
@@ -486,8 +486,6 @@ extension View {
         if isOpen { self.session = session }
         return session
     }
-
-    var isLoadingPhotos: Bool { session?.isLoadingAttachments == true }
 
     /// Asks the lifted copy to open Photos as it lifts.
     func opensPhotos() { photosRequested = true }
@@ -597,7 +595,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
             .onChange(of: cards.isLifted) { _, isLifted in
                 if !isLifted { hold.resign() }
             }
-            .onChange(of: cards.opened == nil && cards.landing == nil && !hold.isLoadingPhotos) { _, ends in
+            .onChange(of: cards.opened == nil && cards.landing == nil) { _, ends in
                 if ends { hold.end() }
             }
     }
