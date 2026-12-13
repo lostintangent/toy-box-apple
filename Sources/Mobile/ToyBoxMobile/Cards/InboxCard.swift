@@ -304,6 +304,7 @@ private struct InboxCardField: View {
             .accessibilityLabel(draft.text.isEmpty ? InboxReplyPrompt.prompt(for: inbox) : "Reply")
             .accessibilityValue(draft.text)
             .accessibilityHint("Edits your reply")
+            .accessibilityIdentifier("inbox-reply")
             Button {
                 Task { await cards.send(inbox) { await composer.send() != nil } }
             } label: {

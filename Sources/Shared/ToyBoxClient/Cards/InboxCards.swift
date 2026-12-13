@@ -4,12 +4,13 @@ import Observation
 
 /// The inbox cards in the phone's channel list. A row with something in its inbox opens its card in
 /// place on a tap, one at a time, and nothing opens on its own. The card lists the channel's whole
-/// inbox as it changes, and the app folds it once you've read through it with nothing typed. Its reply
-/// edits the channel's own draft, so its words show in the channel too and leaving keeps every one,
-/// and focusing it lifts the card above the dimmed list. A choice sends as written only while its request is the one open, decided
-/// as it's tapped, and otherwise joins that reply. A reply goes to the outbox, so the card lands back
-/// in its row with the check at once, and one that ends Not sent waits in its channel with Retry. It
-/// holds the cards' rules, and the app draws them and supplies their motion.
+/// inbox as it changes, and the app folds it once you've read through it with nothing typed. Its
+/// reply edits the channel's own draft, so its words show in the channel too and leaving keeps every
+/// one, and focusing it lifts the card above the dimmed list. A choice sends as written only while
+/// its request is the one open, decided as it's tapped, and otherwise joins that reply. A reply goes
+/// to the outbox, so the card lands back in its row with the check at once, and one that ends Not
+/// sent waits in its channel with Retry. It holds the cards' rules, and the app draws them and
+/// supplies their motion.
 @MainActor @Observable
 public final class InboxCards {
     /// The row whose card the person opened.
