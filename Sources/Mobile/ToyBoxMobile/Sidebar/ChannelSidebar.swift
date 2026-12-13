@@ -275,7 +275,8 @@ struct ChannelSidebar: View {
             // UIKit hides the line under a selected row until its highlight fades, which
             // lingers after Back on the folded phone.
             .talkRow(target, recorder: talk, offered: !searchFocused.wrappedValue && !cards.isLifted && !isOpen,
-                     line: rows.hiddenLines.contains(target) ? .hidden : isCollapsed ? .visible : .automatic) {
+                     line: rows.hiddenLines.contains(target) ? .hidden : isCollapsed ? .visible : .automatic,
+                     message: { cards.message(target) }) {
                 talk(to: item)
             }
             .background { TalkRowLine(isHidden: talk.hiddenLines.contains(target)) }

@@ -140,6 +140,29 @@ struct InboxCardsTests {
         #expect(beats.motions == Array(repeating: .open, count: 6))
     }
 
+    @Test func messageOpensAnyRowsCardLiftedAndPuttingTheKeyboardAwayFoldsItWithTheWordsKept() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12)], channels: ["c"])
+        defer { server.end() }
+        let cards = cards()
+        let (a, c) = (server.target("a"), server.target("c"))
+        cards.open(a)
+
+        cards.message(c)
+        #expect(cards.opened == c && cards.isLifted && cards.isMessaging, "A quiet row's card opens for typing")
+        cards.message(a)
+        #expect(cards.opened == c, "Another row's Message waits until this one closes")
+        draft.text = "Ship it"
+        cards.lower()
+        #expect(cards.opened == nil && !cards.isLifted && !cards.isMessaging,
+                "Putting the keyboard away closes it rather than leaving an empty card")
+        #expect(draft.text == "Ship it", "Its words stay in the channel's draft")
+
+        cards.open(a)
+        cards.lift(a)
+        cards.lower()
+        #expect(cards.opened == a && !cards.isMessaging, "A card tapped open stays open as before")
+    }
+
     @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
         let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)])
         defer { server.end() }

@@ -10,8 +10,8 @@ import UniformTypeIdentifiers
 /// opens the channel, each message for you, oldest first, then the channel's reply. The card is never
 /// taller than `maxHeight`, so its messages scroll above the reply, which stays in thumb reach.
 /// Tapping the reply lifts the card above the dimmed list and the keyboard, where its `isLifted`
-/// copy edits it. Once you've read through it with nothing typed, it says you're caught up and folds
-/// back into its row 3 seconds later.
+/// copy edits it. Once you've read through a card you tapped open, with nothing typed, it says you're
+/// caught up and folds back into its row 3 seconds later. One from Message shows only what's for you.
 struct InboxCard: View {
     /// How far the card's sides sit outside the row's content.
     static let margin: CGFloat = 12
@@ -40,15 +40,18 @@ struct InboxCard: View {
         let messages = held?.messages ?? catalog.unanswered(shown.channel)
         let composer = cards.composer(for: inbox, on: catalog)
         let scroll = InboxCardScroll(words: messagesHeight, fade: Self.fade, limit: maxHeight - chrome)
-        let idle = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted && !isLifted
+        let idle = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted && !cards.isMessaging && !isLifted
         VStack(alignment: .leading, spacing: 0) {
             heading(shown.channel)
             Group {
                 if messages.isEmpty {
-                    Label("You’re caught up", systemImage: "checkmark.circle")
-                        .foregroundStyle(ChannelInk.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
+                    if !cards.isMessaging {
+                        Label("You’re caught up", systemImage: "checkmark.circle")
+                            .foregroundStyle(ChannelInk.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .padding(.top, 8)
+                    }
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
@@ -64,9 +67,9 @@ struct InboxCard: View {
                     // Lifted over the keyboard, the newest message stays above the reply.
                     .defaultScrollAnchor(isLifted ? .bottom : .top)
                     .accessibilityIdentifier("inbox-card-messages")
+                    .padding(.top, 8)
                 }
             }
-            .padding(.top, 8)
             // Messages fade as they leave, so you see what a tap read.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
             Group {

@@ -37,11 +37,12 @@ extension View {
         accessibilityValue(recorder?.rowValue(details: details) ?? details)
     }
 
-    /// Offers Talk on a channel row when `offered`, and dims the row while another row records.
-    /// The row shows its bottom `line` whenever the recorder doesn't hide it.
+    /// Offers Talk on a channel row when `offered`, then `message` where there is one, and dims the
+    /// row while another row records. The row shows its bottom `line` whenever the recorder doesn't
+    /// hide it.
     package func talkRow(_ target: ChannelTarget, recorder: TalkRecorder, offered: Bool = true, line: Visibility = .automatic,
-                 start: @escaping () -> Void) -> some View {
-        modifier(TalkRow(target: target, recorder: recorder, offered: offered, line: line, start: start))
+                 message: (() -> Void)? = nil, start: @escaping () -> Void) -> some View {
+        modifier(TalkRow(target: target, recorder: recorder, offered: offered, line: line, message: message, start: start))
     }
 
     /// Floats the recorder over the list from the held row, drawn by `row`. Holds the list while the
@@ -651,6 +652,7 @@ private struct TalkRow: ViewModifier {
     let recorder: TalkRecorder
     let offered: Bool
     let line: Visibility
+    let message: (() -> Void)?
     let start: () -> Void
     @Environment(TalkHold.self) private var hold: TalkHold?
     @AccessibilityFocusState private var focused: Bool
@@ -665,6 +667,8 @@ private struct TalkRow: ViewModifier {
         // Dims with the card's growth, since rows don't animate in the swipe action's transaction.
         let isDimmed = recorder.isLifted && hold?.isGrown(recorder.target) == true && !isHeld
         let offersTalk = offered && recorder.isAvailable && !recorder.isLifted
+        // Typing doesn't need dictation, so Message leads a full swipe where Talk isn't offered.
+        let offersMessage = offered && !recorder.isLifted
         let hidesLine = recorder.hiddenLines.contains(target)
         content
             // From Send, the row wears the card's check beneath it, so it carries it on as the
@@ -703,6 +707,11 @@ private struct TalkRow: ViewModifier {
                         .labelStyle(.iconOnly)
                         .tint(.accentColor)
                         .accessibilityLabel("Talk to Lead")
+                }
+                if offersMessage, let message {
+                    Button("Message", systemImage: "text.bubble.fill", action: message)
+                        .labelStyle(.iconOnly)
+                        .tint(.gray)
                 }
             }
             .listRowSeparator(hidesLine ? .hidden : line, edges: .bottom)

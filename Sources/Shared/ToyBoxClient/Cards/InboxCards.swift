@@ -3,9 +3,9 @@ import Foundation
 import Observation
 
 /// The inbox cards in the phone's channel list. A row with something in its inbox opens its card in
-/// place on a tap, one at a time, and nothing opens on its own. The card lists the channel's whole
-/// inbox as it changes, and the app folds it once you've read through it with nothing typed. Its
-/// reply edits the channel's own draft, so its words show in the channel too and leaving keeps every
+/// place on a tap, one at a time, and nothing opens on its own. Message opens any row's card lifted
+/// for its reply. The card lists the channel's whole inbox as it changes, and the app folds one you
+/// tapped open once you've read through it with nothing typed. Its reply edits the channel's own draft, so its words show in the channel too and leaving keeps every
 /// one, and focusing it lifts the card above the dimmed list. A choice sends as written only while
 /// its request is the one open, decided as it's tapped, and otherwise joins that reply. A reply goes
 /// to the outbox, so the card lands back in its row with the check at once, and one that ends Not
@@ -17,6 +17,9 @@ public final class InboxCards {
     public private(set) var opened: ChannelTarget?
     /// True while the open card's reply is focused, lifted above the list with every other row dimmed.
     public private(set) var isLifted = false
+    /// True while the open card came from Message, to type to its channel. It never says you're
+    /// caught up or folds on its own, and lowering it folds it.
+    public private(set) var isMessaging = false
     /// A sent lifted card's row while the card shrinks from above the list back into it.
     package private(set) var landing: ChannelTarget?
     /// The inbox whose answer the outbox is saving, as it was when it went, which holds its choices
@@ -48,10 +51,21 @@ public final class InboxCards {
         checks.animate(.open) { opened = target }
     }
 
+    /// Opens a row's card from Message, lifted for its reply, folding any other.
+    public func message(_ target: ChannelTarget) {
+        guard !isLifted, sending == nil else { return }
+        checks.clear(target)
+        checks.animate(.open) {
+            opened = target
+            isLifted = true
+            isMessaging = true
+        }
+    }
+
     /// Folds the open card back into its row, or only `target`'s, unless its reply is lifted or saving.
     public func fold(_ target: ChannelTarget? = nil) {
         guard let opened, target == nil || target == opened, !isLifted, sending == nil else { return }
-        checks.animate(.open) { self.opened = nil }
+        checks.animate(.open) { close() }
     }
 
     /// Lifts the open card above the list for its reply.
@@ -61,10 +75,13 @@ public final class InboxCards {
     }
 
     /// Lowers the lifted card back into its row, with its words in the channel's draft. Leaving the
-    /// app lowers it too, and the card stays open.
+    /// app lowers it too, and the card stays open, unless it came from Message, which folds.
     public func lower() {
         guard isLifted, sending == nil else { return }
-        checks.animate(.open) { isLifted = false }
+        checks.animate(.open) {
+            isLifted = false
+            if isMessaging { close() }
+        }
     }
 
     /// Lowers and folds the card when the person goes somewhere from the list.
@@ -72,8 +89,13 @@ public final class InboxCards {
         guard opened != nil, sending == nil else { return }
         checks.animate(.open) {
             isLifted = false
-            opened = nil
+            close()
         }
+    }
+
+    private func close() {
+        opened = nil
+        isMessaging = false
     }
 
     /// The rows whose bottom line the open card covers: its own, and the one above, whose line is the
@@ -137,8 +159,8 @@ public final class InboxCards {
         checks.animate(.sent) {
             sending = nil
             if opened == inbox.target {
-                opened = nil
                 isLifted = false
+                close()
             }
             checks.sent(inbox.target)
             if lands { landing = inbox.target }
