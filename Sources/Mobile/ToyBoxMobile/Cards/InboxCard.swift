@@ -88,12 +88,15 @@ struct InboxCard: View {
         let channel = inbox.channel
         let scroll = NeedsYouQuestion(words: messagesHeight, lineHeight: fade,
                                       limit: (list?.maxHeight ?? .infinity) - chrome, lines: .infinity)
+        let growsFromRow = list != nil
         return HStack(alignment: .cardMark, spacing: 12) {
             ChannelMark(channel.avatar, api: catalog.api, size: 28)
                 .alignmentGuide(.cardMark) { $0[VerticalAlignment.center] }
             VStack(alignment: .leading, spacing: 0) {
                 heading(inbox)
-                    .alignmentGuide(.cardMark) { $0[.bottom] + 4 }
+                    // The list's card keeps its mark where the row it grows from had it, and the page's,
+                    // with no row, centers it on the name like a channel row.
+                    .alignmentGuide(.cardMark) { growsFromRow ? $0[.bottom] + 4 : $0[VerticalAlignment.center] }
                     .padding(.bottom, 8)
                 if list != nil {
                     ScrollViewReader { proxy in
