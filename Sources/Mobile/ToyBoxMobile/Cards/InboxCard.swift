@@ -36,7 +36,7 @@ struct InboxCard: View {
         // it has the reply, so the held card shows its own.
         let held = cards.sending.flatMap { $0.target == inbox.target ? $0 : nil }
         let shown = held ?? inbox
-        let messages = held?.messages ?? catalog.unanswered(shown.channel)
+        let messages = shown.messages
         let composer = cards.composer(for: inbox, on: catalog)
         let isReadThrough = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted
             && !cards.isMessaging && !isLifted
@@ -148,10 +148,8 @@ private struct InboxCardHeadingTarget: Shape {
     }
 }
 
-/// One message for you, with its time ending its first line. The lead, the inbox's usual voice, goes
-/// unnamed, and a member's name and avatar start the line. An ordinary message is unread, with a dot in
-/// the mark's column, and tapping it reads through it. An open request has the waiting mark there
-/// instead, and sits on the transcript's wash with its attachments and choices.
+/// One message for you, whose mark sits under the row's avatar. Tapping it reads the channel through
+/// it, and it leaves with every message before it. Its own view, so typing a reply redraws none of them.
 private struct InboxCardMessage: View {
     let message: ChannelMessage
     let inbox: InboxCards.Inbox
@@ -159,101 +157,24 @@ private struct InboxCardMessage: View {
     let cards: InboxCards
     let now: Date
 
-    private var isRequest: Bool { message.request == true }
-    private var date: Date? { try? Date(message.timestamp, strategy: .iso8601) }
-
     var body: some View {
-        if isRequest {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                mark(.waiting, line: .body)
-                firstLine { request }
-            }
-        } else {
-            let member = inbox.member(of: message)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    mark(.unread, line: member == nil ? .body : .footnote)
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let member {
-                            firstLine {
-                                HStack(spacing: 6) {
-                                    AgentAvatarView(agent: member, size: 18)
-                                    Text(member.name).fontWeight(.semibold).lineLimit(1)
-                                }
-                                .font(.footnote)
-                            }
-                            words(on: .canvas)
-                        } else {
-                            firstLine { words(on: .canvas) }
-                        }
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("inbox-message-\(message.sequence)")
-                .accessibilityAction(.default, read)
-                .accessibilityAction(named: "Mark as Read", read)
-                attachments.padding(.leading, InboxCard.column)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: read)
-        }
-    }
-
-    /// Reads the channel through this message, which leaves with every message before it.
-    private func read() {
-        cards.read(through: message.sequence, in: inbox, on: catalog)
-    }
-
-    /// The message's mark in the column before its words, centered on their first line, under the row's avatar.
-    private func mark(_ attention: Channel.Attention, line: Font) -> some View {
-        InboxMark(attention, dot: 10, symbol: .footnote.weight(.semibold), line: line)
-            .frame(width: 28)
-            .frame(width: InboxCard.column, alignment: .leading)
-    }
-
-    /// A line that ends with the message's time.
-    private func firstLine(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            content().frame(maxWidth: .infinity, alignment: .leading)
-            if let date {
-                Text(ChannelActivityTime.label(for: date, now: now))
-                    .font(.footnote)
-                    .foregroundStyle(ChannelInk.secondary)
-                    .monospacedDigit()
-                    .fixedSize()
-                    .accessibilityLabel(ChannelActivityTime.spokenLabel(for: date, now: now))
-            }
-        }
-    }
-
-    private func words(on surface: TranscriptSurface) -> some View {
-        TranscriptBody(text: message.text, agents: inbox.agents, baseURL: catalog.api.baseURL, surface: surface)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private var attachments: some View {
-        if message.attachments?.isEmpty == false {
+        InboxMessageRow(
+            message: message, inbox: inbox, catalog: catalog, style: Self.style, now: now,
+            // A choice holds the inbox as it was while it's saved, as the talk card holds its note.
+            isHeld: cards.sending?.target == inbox.target,
+            onRead: { cards.read(through: message.sequence, in: inbox, on: catalog) },
+            onChoose: { choice in Task { await cards.choose(choice, answering: message.sequence, in: inbox, on: catalog) } }
+        ) { surface in
+            TranscriptBody(text: message.text, agents: inbox.agents, baseURL: catalog.api.baseURL, surface: surface)
+        } attachments: {
             TranscriptRequestAttachments(message: message, agents: inbox.agents, api: catalog.api)
         }
     }
 
-    private var request: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !message.text.isEmpty { words(on: .pendingAgent) }
-            attachments
-            // A choice holds the inbox as it was while it's saved, as the talk card holds its note.
-            TranscriptRequestActions(message, in: inbox, cards: cards, isConnected: catalog.phase.failure == nil,
-                                     sends: InboxCards.choiceSends(answering: message.sequence,
-                                                                   channelID: inbox.channel.id, on: catalog),
-                                     spacing: 8) { choice in
-                Task { await cards.choose(choice, answering: message.sequence, in: inbox, on: catalog) }
-            }
-            .controlSize(.small)
-            .font(.footnote)
-        }
-        .padding(12)
-        .transcriptBubble(.pendingAgent, cornerStyle: .continuous, canvasIsBlack: true)
-    }
+    private static let style = InboxMessageStyle(
+        gutter: InboxCard.column, mark: 28, dot: 10, symbol: .footnote.weight(.semibold), body: .body,
+        caption: .footnote, avatar: 18, label: .primary, secondary: ChannelInk.secondary,
+        bubble: (spacing: 10, inset: 12), choices: (spacing: 8, font: .footnote))
 }
 
 /// Stacks the card's heading, messages and reply, giving the messages, marked `GivesWay`, whatever

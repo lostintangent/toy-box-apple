@@ -324,7 +324,7 @@ struct ChannelSidebar: View {
     /// One row's popover. Hovering opens no other while the open one is pinned. Its reply is the
     /// channel's draft, so closing it keeps what was typed.
     private func inbox(_ target: ChannelTarget, catalog: ChannelCatalogStore) -> SidebarInbox {
-        SidebarInbox(catalog: catalog, isOpen: Binding(get: { answering == target }, set: { open in
+        SidebarInbox(target: target, catalog: catalog, isOpen: Binding(get: { answering == target }, set: { open in
             if open {
                 if answering == nil || !answeringIsPinned { answering = target }
             } else if answering == target {

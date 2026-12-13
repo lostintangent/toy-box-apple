@@ -11,7 +11,8 @@ import TranscriptKit
 /// asks it to, and otherwise says you're caught up above the reply, offering the next channel where
 /// there is one. Its host names the channel, so it draws no header, and it fills the width it's given.
 struct ChannelInbox: View {
-    let channel: Channel
+    /// The inbox as the list shows it, with the requests the outbox is answering already gone.
+    let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
     /// How tall the messages grow before they scroll, where the host doesn't scroll them itself.
     var maxHeight: CGFloat? = nil
@@ -38,24 +39,19 @@ struct ChannelInbox: View {
     static let label = Color(nsColor: .labelColor)
     /// The popover's glass is lighter than `secondaryLabelColor` assumes, which leaves its text under 4.5:1.
     static let secondaryText = label.opacity(0.7)
-    /// A channel row's mark column and its gap, where each message's mark sits before its words.
-    static let gutter: CGFloat = 16 + 6
 
     var body: some View {
-        let listing = model.listing(for: catalog)
-        let current = listing.channel(channel)
-        let agents = listing.agents(channel)
-        let session = model.inboxSession(for: catalog.channel(id: channel.id))
-        let messages = current.inbox
-        let asks = messages.contains { $0.request == true }
+        let session = model.inboxSession(for: catalog.channel(id: inbox.channel.id))
+        let messages = inbox.messages
         VStack(alignment: .leading, spacing: 12) {
             if !messages.isEmpty {
-                list(messages, in: current, agents: agents, session: session)
+                list(messages, session: session)
             } else if emptied == nil, heldMessages || next != nil {
                 ChannelInboxCaughtUp(next: next, replying: $isReplying).frame(height: heldHeight)
             }
             ChannelInboxReply(session: session,
-                              prompt: asks ? "Reply to \(ChannelAgent(id: channel.id, in: agents).name)" : "Message the team",
+                              prompt: inbox.isWaiting ? "Reply to \(ChannelAgent(id: inbox.channel.id, in: inbox.agents).name)"
+                                  : "Message the team",
                               isFocused: $isReplying, engaged: engaged, sent: sent)
         }
         // The sidebar's rows keep to one line, which a popover beside one would inherit.
@@ -68,22 +64,12 @@ struct ChannelInbox: View {
     }
 
     @ViewBuilder
-    private func list(_ messages: [ChannelMessage], in current: Channel, agents: [ChannelAgent],
-                      session: ChannelComposerSession) -> some View {
+    private func list(_ messages: [ChannelMessage], session: ChannelComposerSession) -> some View {
         let items = VStack(alignment: .leading, spacing: 14) {
             ForEach(messages) { message in
                 ChannelInboxMessage(
-                    message: message, channelID: channel.id,
-                    // The lead's ID is its channel's, and the lead is the inbox's usual voice, so only a
-                    // member is named.
-                    member: message.sender.agentId.flatMap { $0 == channel.id ? nil : ChannelAgent(id: $0, in: agents) },
-                    agents: agents, catalog: catalog,
-                    choices: message.request == true
-                        ? .init(sequence: message.sequence, labels: message.suggestedReplies,
-                                isConnected: catalog.phase.failure == nil,
-                                sends: InboxCards.choiceSends(answering: message.sequence, channelID: channel.id, on: catalog))
-                        : nil,
-                    select: select.flatMap { select in catalog.target(channel.id).map { .init(target: $0, select: select) } },
+                    message: message, inbox: inbox, catalog: catalog,
+                    select: select.map { .init(target: inbox.target, select: $0) },
                     onChoose: { choose($0, answering: message.sequence, session: session) },
                     onRead: { read(through: message.sequence) })
                 .transition(.opacity)
@@ -112,7 +98,7 @@ struct ChannelInbox: View {
     /// Reads the channel through a message, which leaves with every message before it.
     private func read(through sequence: Int) {
         engaged()
-        let channelID = channel.id
+        let channelID = inbox.channel.id
         Task { await catalog.markRead(channelID, through: sequence) }
     }
 
@@ -121,13 +107,13 @@ struct ChannelInbox: View {
     /// sends it.
     private func choose(_ label: String, answering request: Int, session: ChannelComposerSession) {
         engaged()
-        guard InboxCards.choiceSends(answering: request, channelID: channel.id, on: catalog) else {
+        guard InboxCards.choiceSends(answering: request, channelID: inbox.channel.id, on: catalog) else {
             session.addToReply(label)
             isReplying = true
             return
         }
         guard let outbox = catalog.outbox else { return }
-        let channelID = channel.id, server = catalog.api.baseURL
+        let channelID = inbox.channel.id, server = catalog.api.baseURL
         Task {
             await outbox.send(label, to: channelID, on: server, answering: request)
             sent()
@@ -135,131 +121,47 @@ struct ChannelInbox: View {
     }
 }
 
-/// One message for you, with its time ending its first line. The lead, the inbox's usual voice, goes
-/// unnamed, and a member's name and avatar start the line. An ordinary message is unread, with a dot in
-/// its gutter, and clicking it reads through it, so its text isn't selectable. An open request has the
-/// waiting mark there instead, and sits on the transcript's wash with its attachments and answers.
+/// One message for you, at the sidebar's sizes and text scale, whose unread kind lights under the
+/// pointer. Clicking it reads it, so only a request's words select.
 private struct ChannelInboxMessage: View {
     let message: ChannelMessage
-    let channelID: String
-    /// Who sent it, or nil for the lead.
-    let member: ChannelAgent?
-    let agents: [ChannelAgent]
+    let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
-    /// Set on an open request.
-    let choices: TranscriptRequestChoices?
     let select: TranscriptRequestAttachments.ChannelSelection?
     let onChoose: (String) -> Void
     let onRead: () -> Void
     @ViewState private var isHovered = false
     @Environment(\.channelTextScale) private var scale
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var isRequest: Bool { message.request == true }
 
     var body: some View {
-        if isRequest {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                mark(.waiting, lineSize: TranscriptKit.TranscriptMarkdown.bodySize)
-                    .help("Needs your reply")
-                firstLine { request }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    mark(.unread, lineSize: member == nil ? TranscriptKit.TranscriptMarkdown.bodySize : 12)
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let member {
-                            firstLine {
-                                HStack(spacing: 6) {
-                                    AgentAvatarView(agent: member, size: 16)
-                                    Text(member.name).fontWeight(.semibold).lineLimit(1)
-                                        .foregroundStyle(ChannelInbox.label)
-                                }
-                                .font(.system(size: 12 * scale))
-                            }
-                            words(selectable: false)
-                        } else {
-                            firstLine { words(selectable: false) }
-                        }
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAction(.default, onRead)
-                .accessibilityAction(named: "Mark as Read", onRead)
-                attachments.padding(.leading, ChannelInbox.gutter)
-            }
-            .environment(\.transcriptSurface, .canvas)
-            .background {
-                if isHovered {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(ChannelInbox.label.opacity(0.05))
-                        .padding(-6)
-                }
-            }
-            .contentShape(Rectangle())
-            .onHover { isHovered = $0 }
-            .onTapGesture(perform: onRead)
-            .help("Mark as Read")
+        InboxMessageRow(message: message, inbox: inbox, catalog: catalog, style: style, now: .now,
+                        onRead: onRead, onChoose: onChoose) { surface in
+            TranscriptMarkdown(content: message.text, agents: inbox.agents, baseURL: catalog.api.baseURL,
+                               selectable: surface == .pendingAgent)
+                .environment(\.transcriptSurface, surface)
+                .foregroundStyle(ChannelInbox.label)
+                .fixedSize(horizontal: false, vertical: true)
+        } attachments: {
+            TranscriptRequestAttachments(message: message, agents: inbox.agents, api: catalog.api, channel: select)
         }
-    }
-
-    /// The message's mark in the gutter before its words, centered on their first line, in a channel
-    /// row's mark column.
-    private func mark(_ attention: Channel.Attention, lineSize: CGFloat) -> some View {
-        InboxMark(attention, dot: 7, symbol: .system(size: 13), line: .system(size: lineSize * scale))
-            .frame(width: 16)
-            .frame(width: ChannelInbox.gutter, alignment: .leading)
-    }
-
-    /// A line that ends with the message's time.
-    private func firstLine(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            content().frame(maxWidth: .infinity, alignment: .leading)
-            if let date = try? Date(message.timestamp, strategy: .iso8601) {
-                Text(ChannelActivityTime.label(for: date, now: .now))
-                    .font(.system(size: 12 * scale))
-                    .foregroundStyle(ChannelInbox.secondaryText)
-                    .monospacedDigit()
-                    .fixedSize()
-                    .help(date.formatted(date: .complete, time: .shortened))
-            }
-        }
-    }
-
-    private func words(selectable: Bool = true) -> some View {
-        TranscriptMarkdown(content: message.text, agents: agents, baseURL: catalog.api.baseURL, selectable: selectable)
-            .foregroundStyle(ChannelInbox.label)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private var attachments: some View {
-        if message.attachments?.isEmpty == false {
-            TranscriptRequestAttachments(message: message, agents: agents, api: catalog.api, channel: select)
-        }
-    }
-
-    private var request: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            words()
-            attachments
-            TranscriptRequestActions(
-                spacing: 6, sequence: message.sequence, choices: choices,
-                readAloud: .init(channelID: channelID, sequence: message.sequence, text: message.text),
-                onChoose: onChoose)
-                .controlSize(.small)
-                .font(.system(size: 11 * scale))
-        }
-        .environment(\.transcriptSurface, .pendingAgent)
-        .padding(10)
         .background {
-            ZStack {
-                ForEach(Array(TranscriptSurface.pendingAgent.fills(isDark: colorScheme == .dark).enumerated()),
-                        id: \.offset) { $0.element }
+            if isHovered, message.request != true {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(ChannelInbox.label.opacity(0.05))
+                    .padding(-6)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
+        .onHover { isHovered = $0 }
+    }
+
+    /// Each mark sits in a channel row's 16-point mark column, with its 6-point gap before the words.
+    private var style: InboxMessageStyle {
+        InboxMessageStyle(gutter: 16 + 6, mark: 16, dot: 7, symbol: .system(size: 13),
+                          body: .system(size: TranscriptKit.TranscriptMarkdown.bodySize * scale),
+                          caption: .system(size: 12 * scale), avatar: 16,
+                          label: ChannelInbox.label, secondary: ChannelInbox.secondaryText,
+                          bubble: (spacing: 8, inset: 10),
+                          choices: (spacing: 6, font: .system(size: 11 * scale)))
     }
 }
 

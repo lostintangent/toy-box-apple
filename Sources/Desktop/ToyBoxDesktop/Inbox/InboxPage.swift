@@ -64,7 +64,7 @@ struct InboxPage: View {
                 ForEach(model.servers.shown.filter(\.connection.isFailing), id: \.api.baseURL) { catalog in
                     InboxServerProblem(catalog: catalog)
                 }
-                ChannelInbox(channel: group.channel, catalog: group.catalog, select: { open(group.target) },
+                ChannelInbox(inbox: group.inbox, catalog: group.catalog, select: { open(group.target) },
                              next: next.map { next in .init(channel: next.channel.name) { inbox.selection = next.target } })
             }
             .frame(maxWidth: 720, alignment: .leading)

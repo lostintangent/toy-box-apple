@@ -5,6 +5,7 @@ import SwiftUI
 /// What a row needs to show its channel's inbox in a popover beside it, which the sidebar opens one
 /// at a time.
 struct SidebarInbox {
+    let target: ChannelTarget
     /// The row's server, which the reply goes to.
     let catalog: ChannelCatalogStore
     /// Whether this row's popover is open.
@@ -22,7 +23,7 @@ struct SidebarInbox {
 /// It offers no next channel, since it belongs to its row, so it closes the moment you empty it with
 /// nothing typed.
 struct SidebarInboxPopover: View {
-    let channel: Channel
+    let contents: InboxCards.Inbox
     let inbox: SidebarInbox
     @Binding var isHovered: Bool
 
@@ -31,7 +32,7 @@ struct SidebarInboxPopover: View {
     private static let messagesHeight: CGFloat = 420
 
     var body: some View {
-        ChannelInbox(channel: channel, catalog: inbox.catalog, maxHeight: Self.messagesHeight,
+        ChannelInbox(inbox: contents, catalog: inbox.catalog, maxHeight: Self.messagesHeight,
                      select: inbox.select, engaged: { inbox.isPinned = true }, sent: inbox.sent,
                      emptied: { inbox.isOpen = false })
             .padding(Self.inset)

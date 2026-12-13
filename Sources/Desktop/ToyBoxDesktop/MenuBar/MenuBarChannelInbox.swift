@@ -18,7 +18,7 @@ struct MenuBarChannelInbox: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            ChannelInbox(channel: group.channel, catalog: group.catalog, maxHeight: messagesHeight, next: next)
+            ChannelInbox(inbox: group.inbox, catalog: group.catalog, maxHeight: messagesHeight, next: next)
         }
         .padding(16)
     }

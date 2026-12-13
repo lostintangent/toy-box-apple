@@ -92,18 +92,14 @@ public struct TranscriptRequestActions: View {
         self.onReply = onReply
     }
 
-    /// An inbox's request's actions, whose choices hold while the one chosen is saved. The inbox's
-    /// reply field is always there, so it has no Reply.
-    package init(_ request: ChannelMessage, in inbox: InboxCards.Inbox, cards: InboxCards, isConnected: Bool,
-                 sends: Bool, spacing: CGFloat, onChoose: @escaping (String) -> Void) {
-        let isHeld = cards.sending?.target == inbox.target
-        let text = request.text.isEmpty ? ChannelRequestMessage(message: request, agents: inbox.agents).quote : request.text
+    /// An inbox request's actions, from its message, on both apps. The inbox's reply field is always
+    /// there, so it has no Reply. `isHeld` keeps the choices as they were while the one chosen is saved.
+    package init(_ request: ChannelMessage, channelID: String, agents: [ChannelAgent], isConnected: Bool,
+                 sends: Bool, isHeld: Bool = false, spacing: CGFloat, onChoose: @escaping (String) -> Void) {
         self.init(spacing: spacing, sequence: request.sequence,
                   choices: .init(sequence: request.sequence, labels: request.suggestedReplies,
-                                 isConnected: isConnected || isHeld,
-                                 sends: sends),
-                  readAloud: .init(channelID: inbox.channel.id, sequence: request.sequence, text: text),
-                  onChoose: onChoose)
+                                 isConnected: isConnected || isHeld, sends: sends),
+                  readAloud: .init(request, channelID: channelID, agents: agents), onChoose: onChoose)
         self.isHeld = isHeld
     }
 
