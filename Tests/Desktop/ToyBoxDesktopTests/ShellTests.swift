@@ -1400,10 +1400,6 @@ struct MenuBarExtraTests {
         .init(serverURL: server, channel: channel, sequence: channel.requestSequence!, requests: request.map { [$0] } ?? [])!
     }
 
-    private func waitingItem(_ id: String, _ request: ChannelRequestMessage? = nil) -> ChannelWaitingRequest {
-        waiting(channel(id, request: request?.message.sequence ?? 12), request)
-    }
-
     @Test func theIconFollowsTheMostUrgentState() {
         let idle = MenuBarStatus([], unreachableHost: nil)
         #expect(idle.state == .idle && idle.icon == .face && !idle.isActive)
@@ -1476,87 +1472,21 @@ struct MenuBarExtraTests {
         ], unreachableHost: nil)
         #expect(status.waiting.map(\.target) == [target("studio")])
         #expect(status.working.map(\.target) == [target("studio", on: other)])
-        var inbox = MenuBarInboxRequests(status: .init(requests: [
-            waiting(channel("studio", request: 12), request("Here?")),
-            waiting(channel("studio", request: 7), request("There?", sequence: 7), on: other),
-        ], [], unreachableHost: nil))
-        inbox.record(target("studio", on: other), .replied)
-        #expect(inbox.requests.map(\.state) == [.waiting, .replied])
     }
 
-    @Test func anOpenInboxKeepsAnsweredRowsAndAppendsNewRequestsWithoutReordering() {
-        let first = MenuBarStatus(requests: [
-            waiting(channel("one", request: 12), request("First?")),
-            waiting(channel("two", request: 13), request("Second?", sequence: 13)),
-        ], [], unreachableHost: nil)
-        var inbox = MenuBarInboxRequests(status: first)
-        let next = MenuBarStatus(waiting: [
-            waitingItem("new", request("New?", sequence: 14)),
-            first.waiting[1],
-        ])
-        inbox.update(next)
-        #expect(inbox.requests.map(\.id.channelID) == ["one", "two", "new"])
-        #expect(inbox.requests[0].state == .answered)
-        #expect(!inbox.requests[0].canReply)
-        #expect(inbox.requests[1].canReply)
-        #expect(MenuBarInboxRequests(status: next).requests.map(\.id.channelID) == ["new", "two"])
-    }
-
-    @Test func aChangedRequestKeepsTheOriginalQuoteAndDisablesItsReply() {
-        let item = waitingItem("one", request("First?"))
-        var inbox = MenuBarInboxRequests(status: .init(waiting: [item]))
-        let newer = waitingItem("one", request("Different question?", sequence: 20))
-        inbox.update(.init(waiting: [newer]))
-        #expect(inbox.requests[0].request == item)
-        #expect(inbox.requests[0].state == .newerRequest)
-        #expect(!inbox.requests[0].canReply)
-    }
-
-    @Test func aRepliedRowStaysUntilTheNextOpening() {
-        let item = waitingItem("one", request("First?"))
-        var inbox = MenuBarInboxRequests(status: .init(waiting: [item]))
-        inbox.record(target("one"), .replied)
-        inbox.update(.init(waiting: [item]))
-        #expect(inbox.requests[0].state == .replied)
-        #expect(!inbox.requests[0].canReply)
-        // The outbox answers the request at once, which drops it from waiting without "answered elsewhere".
-        inbox.update(.init())
-        #expect(inbox.requests.map(\.state) == [.replied])
-        #expect(inbox.requests[0].request == item)
-        #expect(MenuBarInboxRequests(status: .init()).requests.isEmpty)
-    }
-
-    @Test func previewArrivalEnablesReplyWithoutInventingARequester() {
-        var inbox = MenuBarInboxRequests(status: .init(waiting: [waitingItem("one")]))
-        #expect(!inbox.requests[0].canReply)
-        inbox.update(.init(waiting: [waitingItem("one", request("Question?", from: "gone"))]))
-        #expect(!inbox.requests[0].canReply)
-        inbox.update(.init(waiting: [waitingItem("one", request("Question?"))]))
-        #expect(inbox.requests[0].canReply)
-    }
-
-    @Test func choicesShowWhileTheRequestWaitsAndNeedNoRequester() {
-        let item = waitingItem("one", request("Ship it?", from: "gone", replies: ["Yes", "No"]))
-        var inbox = MenuBarInboxRequests(status: .init(waiting: [item]))
-        #expect(inbox.requests[0].choices(isConnected: true) != nil)
-        #expect(!inbox.requests[0].canReply)
-        inbox.record(target("one"), .replied)
-        #expect(inbox.requests[0].choices(isConnected: true) == nil)
-        #expect(inbox.requests[0].state.notice == "Replied")
-    }
-
-    @Test func aRequestWithoutSuggestedRepliesOffersNoChoices() {
-        let inbox = MenuBarInboxRequests(status: .init(waiting: [waitingItem("one", request("Ship it?"))]))
-        #expect(inbox.requests[0].canReply)
-        #expect(inbox.requests[0].choices(isConnected: true) == nil)
-    }
-
-    @Test func choicesDisableWhileTheCatalogCannotConnect() throws {
-        let item = waitingItem("one", request("Ship it?", replies: ["Yes", "No"]))
-        let request = MenuBarInboxRequests(status: .init(waiting: [item])).requests[0]
-        #expect(try #require(request.choices(isConnected: true)).canSend)
-        let offline = try #require(request.choices(isConnected: false))
-        #expect(offline.labels == ["Yes", "No"] && !offline.canSend)
+    @Test func anInboxGroupShowsItsNewestThreeButNeverHidesARequest() {
+        func item(_ sequence: Int, request: Bool = false) -> ChannelMessage {
+            ChannelMessage(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-22T08:00:00Z",
+                           sender: .init(type: "agent", agentId: "lead"), content: .text("\(sequence)"),
+                           request: request ? true : nil)
+        }
+        let news = (1...5).map { item($0) }
+        #expect(MenuBarInboxGroup.shown(news).map(\.sequence) == [3, 4, 5])
+        #expect(MenuBarInboxGroup.shown(Array(news.prefix(2))).map(\.sequence) == [1, 2])
+        let asked = [item(1, request: true)] + news.dropFirst() + [item(6, request: true)]
+        #expect(MenuBarInboxGroup.shown(asked).map(\.sequence) == [1, 5, 6])
+        let requests = (1...4).map { item($0, request: true) } + [item(5)]
+        #expect(MenuBarInboxGroup.shown(requests).map(\.sequence) == [1, 2, 3, 4])
     }
 
     @Test func aShortRequestTakesItsLinesAndALongOneScrollsWithinTheCap() throws {

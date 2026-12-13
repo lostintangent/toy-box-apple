@@ -129,7 +129,7 @@ struct ChannelSidebar: View {
         // Opening a channel, Settings or Screens, a management flow or Search ends a card held over the list.
         let listContext: [AnyHashable?] = [model.selection, model.cover, management.flow?.id,
                                            searchFocused.wrappedValue]
-        let rows = Rows(inbox: inboxRows, open: open, hiddenLines: hiddenLines, now: now)
+        let rows = Rows(inboxes: inboxes, inbox: inboxRows, open: open, hiddenLines: hiddenLines, now: now)
         return ScrollViewReader { proxy in
             // Every server has its section, even one, so the list always says whose channels it
             // shows and adding a second never reshapes it.
@@ -193,6 +193,7 @@ struct ChannelSidebar: View {
 
     /// What every row reads from the list as a whole.
     private struct Rows {
+        var inboxes: [ChannelTarget: InboxCards.Inbox]
         var inbox: [ChannelTarget: InboxCards.Row]
         var open: InboxCards.Inbox?
         var hiddenLines: Set<ChannelTarget>
@@ -241,7 +242,7 @@ struct ChannelSidebar: View {
         // A card opens and shrinks from its row's top, inside the row and in the card's
         // shape, which reaches past the row's sides. A card's row ends at the card's own
         // edge, so its corners stay round as it shrinks.
-        return ZStack(alignment: .top) { rowContent(inboxRow, of: item, now: rows.now) }
+        return ZStack(alignment: .top) { rowContent(inboxRow, unread: rows.inboxes[target], of: item, now: rows.now) }
             .clipShape(CardShape(overflow: InboxCard.margin + (isCard ? reach : InboxCard.margin),
                                  animatesOverflow: false)
                 .offset(x: -InboxCard.margin))
@@ -280,8 +281,10 @@ struct ChannelSidebar: View {
             .background { TalkRowLine(isHidden: talk.hiddenLines.contains(target)) }
     }
 
-    /// A channel's row: the open card, a waiting row with its question, or an ordinary row.
-    @ViewBuilder private func rowContent(_ inboxRow: InboxCards.Row?, of item: Listed, now: Date) -> some View {
+    /// A channel's row: the open card, a waiting row with its question, or an ordinary row, whose
+    /// unread count opens its card.
+    @ViewBuilder private func rowContent(_ inboxRow: InboxCards.Row?, unread: InboxCards.Inbox?, of item: Listed,
+                                         now: Date) -> some View {
         switch inboxRow {
         case .card(let inbox):
             card(inbox, in: item, now: now, maxHeight: listBounds.height - 16)
@@ -304,7 +307,7 @@ struct ChannelSidebar: View {
             .accessibilityHint("Shows the request")
         case nil:
             NavigationLink(value: item.target) {
-                row(item, now: now)
+                row(item, now: now, openInbox: unread.map { inbox in { cards.open(inbox) } })
             }
             .navigationLinkIndicatorVisibility(.hidden)
         }
@@ -378,15 +381,19 @@ struct ChannelSidebar: View {
         }
     }
 
-    private func row(_ item: Listed, now: Date, question: String? = nil) -> some View {
+    /// A channel's row, which says its newest message for you. `openInbox` lets its count open the
+    /// channel's inbox in place.
+    private func row(_ item: Listed, now: Date, question: String? = nil, openInbox: (() -> Void)? = nil) -> some View {
         let (channel, listing) = (item.channel, item.listing)
         let agents = listing.agents(channel)
+        let current = listing.channel(channel)
         return ChannelSidebarRow(
-            channel: listing.channel(channel), agents: agents,
+            channel: current, agents: agents,
             working: listing.working(channel, agents: agents),
             attention: listing.attention(channel), now: now, api: item.catalog.api, isCollapsed: isCollapsed,
-            talk: talk.target == item.target ? talk : nil, question: question, check: checks[item.target],
-            cardInset: InboxCard.margin - reach
+            talk: talk.target == item.target ? talk : nil,
+            preview: question ?? current.inboxPreview(agents: agents), openInbox: openInbox,
+            check: checks[item.target], cardInset: InboxCard.margin - reach
         )
     }
 

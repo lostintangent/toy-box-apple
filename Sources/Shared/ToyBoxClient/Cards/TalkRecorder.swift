@@ -137,13 +137,7 @@ package final class TalkRecorder: DictationTextTarget {
 
     /// A server's channels in the order they had when the note began, with any new ones after them.
     package func ordered(_ channels: [Channel], on server: URL) -> [Channel] {
-        guard let order else { return channels }
-        let ranks = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        let ranked = channels.enumerated().map { offset, channel in
-            let target = ChannelTarget(serverURL: server.absoluteString, channelID: channel.id)
-            return (rank: target.flatMap { ranks[$0] } ?? order.count + offset, offset: offset, channel: channel)
-        }
-        return ranked.sorted { ($0.rank, $0.offset) < ($1.rank, $1.offset) }.map(\.channel)
+        ChannelListing.ordered(channels, holding: order, on: server)
     }
 
     package func deactivate() {

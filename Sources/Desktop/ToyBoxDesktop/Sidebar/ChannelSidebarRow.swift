@@ -3,8 +3,8 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 
-/// A Mail-style source-list row: the channel's avatar, name and last activity, then folder or
-/// purpose with the working agents and attention trailing.
+/// A Mail-style source-list row: the channel's avatar, name and last activity, then the newest
+/// message for you, or else its folder or purpose, with the working agents and attention trailing.
 struct ChannelSidebarRow: View {
     let channel: Channel
     let agents: [ChannelAgent]
@@ -12,13 +12,14 @@ struct ChannelSidebarRow: View {
     let attention: Channel.Attention?
     /// Nil when the channel has no directory.
     let folder: ChannelFolderAvailability?
+    /// The newest message for you, which takes the folder's or purpose's place.
+    var preview: String? = nil
     /// The channel's server, which an image avatar loads from.
     var api: ChannelAPI? = nil
     /// The selected row keeps the list's own highlight, so it never lights.
     var isSelected = false
-    /// The request the row answers from its popover, while it waits and isn't selected.
-    var request: ChannelWaitingRequest? = nil
-    var answers: SidebarAnswers? = nil
+    /// The channel's inbox in a popover beside the row, while it has one and isn't selected.
+    var inbox: SidebarInbox? = nil
     /// The done check the avatar wears once the row's reply sends.
     var check: CardChecks.Check? = nil
     /// The recorder, on the row it holds and on the card's copy of it, which never lights.
@@ -46,7 +47,7 @@ private struct ChannelSidebarRowContent: View {
     @Environment(\.backgroundProminence) private var prominence
     @SnapshotRequest private var snapshot
     @ViewState private var folderFrame: CGRect = .null
-    @ViewState private var bubbleFrame: CGRect = .null
+    @ViewState private var markFrame: CGRect = .null
     @ViewState private var micFrame: CGRect = .null
     @ViewState private var isHovered = false
     @ViewState private var isPopoverHovered = false
@@ -66,7 +67,7 @@ private struct ChannelSidebarRowContent: View {
     private var emphasized: Bool { prominence == .increased }
     private var updatedAt: Date? { try? Date(channel.updatedAt, strategy: .iso8601) }
 
-    private var isOpen: Bool { row.answers?.isOpen == true && row.request != nil }
+    private var isOpen: Bool { row.inbox?.isOpen == true }
     /// The pointer's over the row, which the recorder's row ignores.
     private var hovers: Bool { (isHovered || snapshot.state == "hover-all") && row.talk == nil }
     private var isLit: Bool {
@@ -75,7 +76,7 @@ private struct ChannelSidebarRowContent: View {
     private var showsMic: Bool { hovers && row.startTalk != nil }
     /// Leaving the row and its unpinned popover closes it, once the pointer isn't crossing between them.
     private var isLeaving: Bool {
-        isOpen && !isHovered && !isPopoverHovered && row.answers?.isPinned != true
+        isOpen && !isHovered && !isPopoverHovered && row.inbox?.isPinned != true
     }
 
     var body: some View {
@@ -87,10 +88,10 @@ private struct ChannelSidebarRowContent: View {
             .talkValue(row.talk, details: help)
             .accessibilityActions {
                 if let startTalk = row.startTalk { Button("Talk to Lead", action: startTalk) }
-                if row.request != nil {
-                    Button("Answer Request") {
-                        row.answers?.isOpen = true
-                        row.answers?.isPinned = true
+                if row.inbox != nil {
+                    Button("Show Inbox") {
+                        row.inbox?.isOpen = true
+                        row.inbox?.isPinned = true
                     }
                 }
                 if folder == .openable { Button("Open Folder in Finder", action: row.openFolder) }
@@ -99,25 +100,25 @@ private struct ChannelSidebarRowContent: View {
             .coordinateSpace(.named(Self.space))
             .onHover { isHovered = $0 }
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(Self.space)).onEnded { value in
-                if ![folderFrame, bubbleFrame, micFrame].contains(where: { $0.contains(value.location) }) { row.onTap() }
+                if ![folderFrame, markFrame, micFrame].contains(where: { $0.contains(value.location) }) { row.onTap() }
             })
             .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isPressed) { _, pressed, _ in pressed = true })
-            .popover(item: Binding(get: { isOpen ? row.request : nil }, set: { if $0 == nil { row.answers?.isOpen = false } }),
-                     arrowEdge: .trailing) { entry in
-                if let answers = row.answers {
-                    SidebarRequestPopover(entry: entry, answers: answers, isHovered: $isPopoverHovered)
+            .popover(isPresented: Binding(get: { isOpen }, set: { if !$0 { row.inbox?.isOpen = false } }),
+                     arrowEdge: .trailing) {
+                if let inbox = row.inbox {
+                    SidebarInboxPopover(channel: channel, inbox: inbox, isHovered: $isPopoverHovered)
                 }
             }
+            // Only a waiting row opens on hover, since what waits on you is worth the interruption.
             .task(id: hovers) {
-                guard hovers, row.request != nil, (try? await Task.sleep(for: Self.rest)) != nil else { return }
-                row.answers?.isOpen = true
+                guard hovers, attention == .waiting, row.inbox != nil,
+                      (try? await Task.sleep(for: Self.rest)) != nil else { return }
+                row.inbox?.isOpen = true
             }
             .task(id: isLeaving) {
                 guard isLeaving, (try? await Task.sleep(for: Self.crossing)) != nil else { return }
-                row.answers?.isOpen = false
+                row.inbox?.isOpen = false
             }
-            // A request answered, replaced or selected closes its popover.
-            .onChange(of: row.request?.id) { if row.answers?.isOpen == true { row.answers?.isOpen = false } }
     }
 
     /// The hover fill in the row's own shape, or orange on a waiting row, which stays lit while its
@@ -190,10 +191,12 @@ private struct ChannelSidebarRowContent: View {
             .font(.system(size: 11 * scale))
     }
 
-    /// The stack gives up faces before the folder or purpose gives up letters. Only the candidate
-    /// that fits is placed, so only its folder token reports a frame.
+    /// The stack gives up faces before the folder or purpose gives up letters, and keeps only its
+    /// fewest beside a preview, which needs the room. Only the candidate that fits is placed, so only
+    /// its folder token reports a frame.
     private var secondLine: some View {
-        let limits = AgentAvatarStack.faceLimits(for: working.count)
+        let all = AgentAvatarStack.faceLimits(for: working.count)
+        let limits = row.preview == nil ? all : Array(all.suffix(1))
         return ViewThatFits(in: .horizontal) {
             ForEach(limits, id: \.self) { limit in
                 secondLine(faces: limit, detailYields: false)
@@ -210,7 +213,7 @@ private struct ChannelSidebarRowContent: View {
             Spacer(minLength: showsFolder ? 6 : 12)
             if faces > 0 { AgentAvatarStack(agents: working, size: 16, limit: faces).fixedSize() }
             if attention != nil {
-                attentionIndicator.frame(width: 16, height: 16).padding(.leading, 6).talkFades(row.talk)
+                attentionIndicator.frame(minWidth: 16, minHeight: 16).padding(.leading, 6).talkFades(row.talk)
             }
         }
     }
@@ -224,12 +227,17 @@ private struct ChannelSidebarRowContent: View {
     }
 
     private var showsFolder: Bool {
-        channel.directory?.isEmpty == false && folder != nil
+        row.preview == nil && channel.directory?.isEmpty == false && folder != nil
     }
 
     /// Until it yields, a folder keeps its whole name and a purpose asks for about ten characters.
     @ViewBuilder private func detail(yields: Bool) -> some View {
-        if let directory = channel.directory, !directory.isEmpty, let folder {
+        if let preview = row.preview {
+            Text(preview).font(.system(size: 11 * scale))
+                .lineLimit(1).truncationMode(.tail)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+        } else if let directory = channel.directory, !directory.isEmpty, let folder {
             ChannelFolderToken(path: directory, availability: folder, open: row.openFolder)
                 .fixedSize(horizontal: !yields, vertical: false)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { folderFrame = $0 }
@@ -243,34 +251,46 @@ private struct ChannelSidebarRowContent: View {
         }
     }
 
+    /// A waiting row's bubble or an unread row's count opens the inbox, while the row has one. An
+    /// unread row with nothing for you keeps the dot.
     @ViewBuilder private var attentionIndicator: some View {
         switch attention {
         case .waiting:
-            let bubble = Image(systemName: Channel.Attention.waiting.symbol).font(.system(size: 13))
-                .foregroundStyle(emphasized ? .white : Channel.Attention.waiting.color(in: colorScheme))
-            if row.request != nil {
-                Button { row.answers?.isOpen = true } label: { bubble.contentShape(Rectangle()) }
-                    .buttonStyle(.plain)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { bubbleFrame = $0 }
-                    .onDisappear { bubbleFrame = .null }
-            } else {
-                bubble
-            }
+            showsInbox(Image(systemName: Channel.Attention.waiting.symbol).font(.system(size: 13))
+                .foregroundStyle(emphasized ? .white : Channel.Attention.waiting.color(in: colorScheme)))
         case .finished:
             Image(systemName: Channel.Attention.finished.symbol).font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(emphasized ? .white : Channel.Attention.finished.color(in: colorScheme))
         case .unread:
-            Circle().fill(emphasized ? .white : Channel.Attention.unread.color(in: colorScheme))
-                .frame(width: 7, height: 7)
+            if let count = channel.unreadCountLabel {
+                showsInbox(ChannelUnreadCount(count, font: .system(size: 11 * scale, weight: .semibold), height: 16 * scale))
+            } else {
+                Circle().fill(emphasized ? .white : Channel.Attention.unread.color(in: colorScheme))
+                    .frame(width: 7, height: 7)
+            }
         case nil:
             EmptyView()
+        }
+    }
+
+    @ViewBuilder private func showsInbox(_ mark: some View) -> some View {
+        if row.inbox != nil {
+            Button { row.inbox?.isOpen = true } label: { mark.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help("Show Inbox")
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { markFrame = $0 }
+                .onDisappear { markFrame = .null }
+        } else {
+            mark
         }
     }
 
     private var help: String {
         var parts: [String] = channel.group == .pinned ? ["Pinned"] : []
         if let updatedAt { parts.append(ChannelActivityTime.accessibilityLabel(for: updatedAt, now: now)) }
-        if let directory = channel.directory, !directory.isEmpty {
+        if let preview = row.preview {
+            parts.append(preview)
+        } else if let directory = channel.directory, !directory.isEmpty {
             let name = Channel.folderName(of: directory)
             switch folder {
             case .remote: parts.append("Folder \(name), not on this Mac")
@@ -280,7 +300,11 @@ private struct ChannelSidebarRowContent: View {
         } else if let purpose = channel.purposePreview {
             parts.append(purpose)
         }
-        if let attention { parts.append(attention.accessibilityLabel) }
+        if attention == .unread || attention == .waiting, let inbox = channel.inboxSpoken {
+            parts.append(inbox)
+        } else if let attention {
+            parts.append(attention.accessibilityLabel)
+        }
         if !working.isEmpty {
             parts.append(working.map(\.name).formatted(.list(type: .and)) + " working")
         }

@@ -16,8 +16,10 @@ struct ChannelSidebarRow: View {
     var isCollapsed = false
     /// The swipe-to-talk recorder, only while it's on this row.
     var talk: TalkRecorder? = nil
-    /// A waiting request's question, which takes the folder's or purpose's place in one line.
-    var question: String? = nil
+    /// The newest message for you, which takes the folder's or purpose's place in one line.
+    var preview: String? = nil
+    /// Opens the channel's inbox in place from its count, while the row offers it.
+    var openInbox: (() -> Void)? = nil
     /// The done check, once this row's reply sends from its Needs You card.
     var check: CardChecks.Check? = nil
     /// How far a Needs You card's time and chevron sit inside the row's, where a folded list leaves
@@ -26,6 +28,7 @@ struct ChannelSidebarRow: View {
     @Environment(\.backgroundProminence) private var prominence
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .footnote) private var countHeight: CGFloat = 20
 
     var body: some View {
         HStack(spacing: 12) {
@@ -58,6 +61,11 @@ struct ChannelSidebarRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(channel.name)
         .talkValue(talk, details: accessibilityDetails)
+        .accessibilityActions {
+            if let openInbox, attention == .unread, channel.unreadCountLabel != nil {
+                Button("Show Inbox", action: openInbox)
+            }
+        }
     }
 
     @ViewBuilder private var heading: some View {
@@ -88,12 +96,13 @@ struct ChannelSidebarRow: View {
 
     /// Whether line 2 shows anything. A row with only its name centers it.
     private var hasSecondLine: Bool {
-        question != nil || channel.directory?.isEmpty == false || channel.purposePreview != nil
+        preview != nil || channel.directory?.isEmpty == false || channel.purposePreview != nil
             || attention != nil || !working.isEmpty
     }
 
+    /// A preview keeps one face and the overflow, so its words get the room.
     private var secondLine: some View {
-        let limits = AgentAvatarStack.faceLimits(for: working.count)
+        let limits = AgentAvatarStack.faceLimits(for: working.count).suffix(preview == nil ? .max : 1)
         return ViewThatFits(in: .horizontal) {
             ForEach(limits, id: \.self) { limit in
                 secondLine(faceLimit: limit, detailYields: false)
@@ -115,8 +124,8 @@ struct ChannelSidebarRow: View {
     }
 
     @ViewBuilder private func detail(yields: Bool) -> some View {
-        if let question {
-            Text(question)
+        if let preview {
+            Text(preview)
                 .font(.subheadline)
                 .foregroundStyle(prominence == .increased ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
@@ -148,9 +157,17 @@ struct ChannelSidebarRow: View {
         return prominence == .increased ? .white : attention.color(in: colorScheme)
     }
 
+    /// An unread row counts its messages for you, and keeps the dot when none are.
     @ViewBuilder private var attentionLabel: some View {
         if let attention {
-            if attention == .unread {
+            if attention == .unread, let count = channel.unreadCountLabel {
+                if let openInbox {
+                    Button(action: openInbox) { unreadCount(count) }
+                        .buttonStyle(.borderless)
+                } else {
+                    unreadCount(count)
+                }
+            } else if attention == .unread {
                 Circle().fill(attentionColor)
                     .frame(width: 7, height: 7)
             } else {
@@ -161,9 +178,17 @@ struct ChannelSidebarRow: View {
         }
     }
 
+    private func unreadCount(_ label: String) -> some View {
+        ChannelUnreadCount(label, font: .footnote.weight(.semibold), height: countHeight)
+    }
+
     private var accessibilityDetails: String {
-        var parts = [channel.group == .pinned ? "Pinned" : "", question ?? channel.directory ?? channel.purpose ?? ""]
-        if let attention { parts.append(attention.accessibilityLabel) }
+        var parts = [channel.group == .pinned ? "Pinned" : "", preview ?? channel.directory ?? channel.purpose ?? ""]
+        if attention == .unread || attention == .waiting, let inbox = channel.inboxSpoken {
+            parts.append(inbox)
+        } else if let attention {
+            parts.append(attention.accessibilityLabel)
+        }
         if !working.isEmpty { parts.append(working.map(\.name).formatted(.list(type: .and)) + " working") }
         parts.append("Team: " + agents.map(\.name).formatted(.list(type: .and)))
         if let date = try? Date(channel.updatedAt, strategy: .iso8601) {

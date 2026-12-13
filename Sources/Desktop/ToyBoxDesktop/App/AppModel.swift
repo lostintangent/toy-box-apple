@@ -70,6 +70,7 @@ final class AppModel {
     @ObservationIgnored private var catalogGeneration = UUID()
     @ObservationIgnored private var applicationObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var composerSessions: [ChannelTarget: ChannelComposerSession] = [:]
+    @ObservationIgnored private var inboxSessions: [ChannelTarget: ChannelComposerSession] = [:]
 
     init(launchOptions: LaunchOptions = .init()) {
         self.launchOptions = launchOptions
@@ -118,6 +119,7 @@ final class AppModel {
         servers.onRemove = { [weak self] catalog in
             guard let self else { return }
             composerSessions = composerSessions.filter { $0.value.store.api.baseURL != catalog.api.baseURL }
+            inboxSessions = inboxSessions.filter { $0.value.store.api.baseURL != catalog.api.baseURL }
             notifications.forget(catalog.api.baseURL.absoluteString)
             terminals.forget(catalog.api.baseURL.absoluteString)
         }
@@ -214,6 +216,18 @@ final class AppModel {
         Self.composerSession(for: store, in: &composerSessions) {
             launchOptions.isSnapshot ? ComposerDraft() : .shared(serverURL: store.api.baseURL, channelID: store.id)
         }
+    }
+
+    /// A channel's reply from its inbox, outside its conversation: the conversation's own draft, which
+    /// sends while the channel's server is connected, since the channel needn't be open.
+    func inboxSession(for store: ChannelStore) -> ChannelComposerSession {
+        guard let target = store.target else { return composerSession(for: store) }
+        if let session = inboxSessions[target], session.store === store { return session }
+        let session = ChannelComposerSession(store: store, draft: composerSession(for: store).draft) { [weak self] in
+            self?.catalogs.first(at: target.serverURL)?.phase.failure == nil
+        }
+        inboxSessions[target] = session
+        return session
     }
 
     /// Each window on a channel shares its composer for as long as the channel's store lives.

@@ -24,7 +24,8 @@ struct ChannelSidebar: View {
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// A server's channels that match the search, pinned first, held in place while a note records.
+    /// A server's channels that match the search, pinned first, held in place while a note records
+    /// or an inbox popover is open.
     private func channels(in catalog: ChannelCatalogStore) -> [Listed] {
         listed(catalog.channels.listOrder, in: catalog)
     }
@@ -36,7 +37,8 @@ struct ChannelSidebar: View {
     }
 
     private func listed(_ channels: [Channel], in catalog: ChannelCatalogStore) -> [Listed] {
-        talk.ordered(channels, on: catalog.api.baseURL).compactMap { channel in
+        let server = catalog.api.baseURL
+        return talk.ordered(ChannelListing.ordered(channels, holding: heldOrder, on: server), on: server).compactMap { channel in
             guard channel.matches(trimmedQuery), let target = catalog.target(channel.id) else { return nil }
             return Listed(channel: channel, target: target, catalog: catalog)
         }
@@ -77,14 +79,14 @@ struct ChannelSidebar: View {
 
     /// The list's own selection, which follows `selection` except during a Command-click.
     @ViewState private var listSelection: ChannelTarget?
-    /// The waiting rows' answers from their popovers, Talk to Lead's recorder, and the done checks
-    /// rows wear once either sends.
-    @ViewState private var cards: InboxCards
+    /// Talk to Lead's recorder, and the done checks rows wear once it or an inbox sends.
     @ViewState private var talk: TalkRecorder
     @ViewState private var checks: CardChecks
-    /// The row whose request popover is open, since one opens at a time.
+    /// The row whose inbox popover is open, since one opens at a time.
     @ViewState private var answering: ChannelTarget?
     @ViewState private var answeringIsPinned = false
+    /// The list's order when the popover opened, so replying never moves its row out from under it.
+    @ViewState private var heldOrder: [ChannelTarget]?
 
     init(selection: Binding<ChannelTarget?>, searchFocusRequest: UUID, talkRequest: UUID) {
         _selection = selection
@@ -94,7 +96,6 @@ struct ChannelSidebar: View {
         let checks = CardChecks()
         let draft: @MainActor (ChannelStore) -> ComposerDraft = { .shared(serverURL: $0.api.baseURL, channelID: $0.id) }
         _checks = ViewState(initialValue: checks)
-        _cards = ViewState(initialValue: InboxCards(checks: checks, draft: draft))
         _talk = ViewState(initialValue: TalkRecorder(system: .live, checks: checks, draft: draft))
     }
 
@@ -134,7 +135,7 @@ struct ChannelSidebar: View {
         .safeAreaPadding(.top, 4)
         .talkList(talk, targets: listed.map(\.target), onGlass: true, endsWhenChanging: [selection, query]) { target in
             if let listed = listed.first(where: { $0.target == target }) {
-                row(listed, listing: model.listing(for: listed.catalog), request: nil)
+                row(listed, listing: model.listing(for: listed.catalog), showsInbox: false)
             }
         }
         .overlay {
@@ -160,12 +161,19 @@ struct ChannelSidebar: View {
         .navigationTitle("Channels")
         .searchable(text: $query, placement: .sidebar, prompt: "Search Channels")
         .searchFocused($searchFocused)
-        .onChange(of: selection) { _, id in listSelection = id }
+        .onChange(of: selection) { _, id in
+            listSelection = id
+            closeInbox()
+        }
+        .onChange(of: answering) { _, target in
+            heldOrder = target == nil ? nil : heldOrder ?? listed.map(\.target)
+        }
         .onChange(of: searchFocusRequest) { _, _ in searchFocused = true }
         .onChange(of: talkRequest) { _, _ in
             if let open = listed.first(where: { $0.target == selection }) { talk(to: open) }
         }
         .snapshotPose(poseTalk)
+        .snapshotPose(poseInbox)
     }
 
     private func isExpanded(_ catalog: ChannelCatalogStore) -> Binding<Bool> {
@@ -197,9 +205,8 @@ struct ChannelSidebar: View {
     /// The server's channels, then its Archived row and, while it's open, the archived channels.
     @ViewBuilder private func rows(_ catalog: ChannelCatalogStore) -> some View {
         let listing = model.listing(for: catalog)
-        let requests = requests(catalog)
         let archived = archived(in: catalog)
-        rows(channels(in: catalog), listing: listing, requests: requests)
+        rows(channels(in: catalog), listing: listing)
         if !archived.isEmpty {
             let isOpen = isArchiveOpen(catalog)
             SidebarArchivedRow(count: archived.count, isOpen: isOpen, scale: scale) {
@@ -210,14 +217,13 @@ struct ChannelSidebar: View {
             }
             .modifier(SidebarHoverFill())
             .listRowInsets(EdgeInsets())
-            if isOpen { rows(archived, listing: listing, requests: requests) }
+            if isOpen { rows(archived, listing: listing) }
         }
     }
 
-    private func rows(_ channels: [Listed], listing: ChannelListing,
-                      requests: [ChannelTarget: ChannelWaitingRequest]) -> some View {
+    private func rows(_ channels: [Listed], listing: ChannelListing) -> some View {
         ForEach(channels) { listed in
-            row(listed, listing: listing, request: listed.target == listSelection ? nil : requests[listed.target])
+            row(listed, listing: listing, showsInbox: listed.target != listSelection)
                 .listRowInsets(EdgeInsets())
                 .tag(listed.target)
                 .contextMenu { contextMenu(listed, api: listed.catalog.api) }
@@ -244,17 +250,20 @@ struct ChannelSidebar: View {
         }
     }
 
-    private func row(_ listed: Listed, listing: ChannelListing, request: ChannelWaitingRequest?) -> some View {
+    /// A row other than the selected one shows its inbox beside it, and keeps showing it once open,
+    /// so answering the last request leaves the popover caught up rather than gone.
+    private func row(_ listed: Listed, listing: ChannelListing, showsInbox: Bool) -> some View {
         let catalog = listed.catalog
         let channel = listed.channel
         let current = listing.channel(channel)
         let agents = listing.agents(channel)
+        let hasInbox = showsInbox && (!current.inbox.isEmpty || answering == listed.target)
         return ChannelSidebarRow(
             channel: current, agents: agents, working: listing.working(channel, agents: agents),
             attention: listing.attention(channel),
-            folder: folderAvailability(current, api: catalog.api), api: catalog.api,
-            isSelected: listed.target == listSelection, request: request,
-            answers: answers(listed.target, catalog: catalog), check: checks[listed.target],
+            folder: folderAvailability(current, api: catalog.api), preview: current.inboxPreview(agents: agents),
+            api: catalog.api, isSelected: listed.target == listSelection,
+            inbox: hasInbox ? inbox(listed.target, catalog: catalog) : nil, check: checks[listed.target],
             talk: talk.target == listed.target ? talk : nil,
             startTalk: offersTalk ? { talk(to: listed) } : nil,
             openFolder: { if let path = current.directory { model.folders.open(path) } },
@@ -264,17 +273,30 @@ struct ChannelSidebar: View {
 
     private var offersTalk: Bool { talk.isAvailable && !talk.isLifted }
 
-    /// Opens the recorder on the channel's row, closing any request popover, since a note never
-    /// answers one.
+    /// Opens the recorder on the channel's row, closing any inbox popover, since a note never answers
+    /// from it.
     private func talk(to listed: Listed) {
-        if answering != nil {
-            answering = nil
-            answeringIsPinned = false
-            cards.leave()
-        }
+        closeInbox()
         talk.start(listed.catalog.channel(id: listed.channel.id), name: listed.channel.name,
                    contextualNames: model.listing(for: listed.catalog).agents(listed.channel).map(\.name),
                    catalog: listed.catalog, order: self.listed.map(\.target))
+    }
+
+    /// Opens a row's inbox beside it, for `sidebar-inbox-<channel ID>`, pinned so it stays.
+    private func poseInbox(_ state: String) async throws -> Bool {
+        let prefix = "sidebar-inbox-"
+        guard state.hasPrefix(prefix) else { return false }
+        let id = String(state.dropFirst(prefix.count))
+        for await target in Observations({
+            listed.first(where: { $0.channel.id == id && !$0.channel.inbox.isEmpty && $0.target != selection })?.target
+        }) {
+            guard let target else { continue }
+            answering = target
+            answeringIsPinned = true
+            break
+        }
+        try Task.checkCancellation()
+        return true
     }
 
     /// Records a note on the open channel's row with scripted words, and sends it for the Sent beat.
@@ -298,34 +320,24 @@ struct ChannelSidebar: View {
         return true
     }
 
-    /// The server's requests its rows answer, by channel: each whose words are known, and the one
-    /// being answered, which stops waiting once the outbox has its reply.
-    private func requests(_ catalog: ChannelCatalogStore) -> [ChannelTarget: ChannelWaitingRequest] {
-        var requests: [ChannelTarget: ChannelWaitingRequest] = [:]
-        for entry in catalog.waitingRequests(openChannelIDs: model.openChannelIDs(on: catalog)) where entry.request != nil {
-            requests[entry.target] = entry
-        }
-        if let replying = cards.replying, requests[replying.target] == nil,
-           let entry = ChannelWaitingRequest(serverURL: replying.target.serverURL, channel: replying.channel,
-                                             sequence: replying.channel.requestSequence ?? 0,
-                                             requests: replying.channel.requests.map { .init(message: $0, agents: replying.agents) }) {
-            requests[replying.target] = entry
-        }
-        return requests
-    }
-
-    /// One row's popover. Leaving opens no other while the open one is pinned, and closing it
-    /// keeps a typed reply as the channel's draft.
-    private func answers(_ target: ChannelTarget, catalog: ChannelCatalogStore) -> SidebarAnswers {
-        SidebarAnswers(cards: cards, catalog: catalog, isOpen: Binding(get: { answering == target }, set: { open in
+    /// One row's popover. Hovering opens no other while the open one is pinned. Its reply is the
+    /// channel's draft, so closing it keeps what was typed.
+    private func inbox(_ target: ChannelTarget, catalog: ChannelCatalogStore) -> SidebarInbox {
+        SidebarInbox(catalog: catalog, isOpen: Binding(get: { answering == target }, set: { open in
             if open {
                 if answering == nil || !answeringIsPinned { answering = target }
             } else if answering == target {
-                answering = nil
-                answeringIsPinned = false
-                cards.leave()
+                closeInbox()
             }
-        }), isPinned: $answeringIsPinned, select: { selection = target })
+        }), isPinned: $answeringIsPinned, select: { selection = target }, sent: {
+            checks.sent(target)
+            if answering == target { closeInbox() }
+        })
+    }
+
+    private func closeInbox() {
+        answering = nil
+        answeringIsPinned = false
     }
 
     private func folderAvailability(_ channel: Channel, api: ChannelAPI) -> ChannelFolderAvailability? {
