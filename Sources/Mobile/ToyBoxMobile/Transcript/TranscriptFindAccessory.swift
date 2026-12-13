@@ -66,7 +66,7 @@ struct TranscriptFindAccessory: View {
         }
         // The composer's frame, which this replaces.
         .padding(.top, 8)
-        .padding(.horizontal, sizeClass == .compact ? 12 : 16)
+        .padding(.horizontal, ComposerSurface.edgeInset(sizeClass))
         .padding(.bottom, ComposerBottomSpacing.value(compact: sizeClass == .compact,
                                                       keyboardVisible: keyboardIsVisible))
         .accessibilityElement(children: .contain)

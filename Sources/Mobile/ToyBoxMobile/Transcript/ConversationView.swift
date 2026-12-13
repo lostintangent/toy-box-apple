@@ -479,8 +479,8 @@ private struct TranscriptFloatingAccessories: View {
                 status(working, form: .sentence).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        // Aligned with the messages' edges.
-        .padding(.horizontal, transcriptEdgeInset(sizeClass))
+        // On the composer's edges, like the @ list and Find, rather than the messages'.
+        .padding(.horizontal, ComposerSurface.edgeInset(sizeClass))
         .padding(.bottom, 8)
         .animation(.easeOut(duration: 0.2), value: working.map(\.id))
         .animation(.easeOut(duration: 0.2), value: trailing)
