@@ -19,14 +19,17 @@ struct ChannelInbox: View {
     var engaged: () -> Void = {}
     /// A reply or choice sent, which the popover closes on.
     var sent: () -> Void = {}
-    /// Marks the channel read, from above the messages while any are unread.
-    var markRead: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.channelTextScale) private var scale
     @FocusState private var isReplying: Bool
     /// The messages' height when the popover first showed, which it keeps while it's open, so new
     /// ones scroll inside and the reply never moves.
     @ViewState private var heldHeight: CGFloat?
+
+    /// A popover draws `.primary` and `.secondary` vibrant, dimmer than the window's own text.
+    static let label = Color(nsColor: .labelColor)
+    /// The popover's glass is lighter than `secondaryLabelColor` assumes, which leaves its text under 4.5:1.
+    static let secondaryText = label.opacity(0.7)
 
     var body: some View {
         let listing = model.listing(for: catalog)
@@ -39,14 +42,13 @@ struct ChannelInbox: View {
             if messages.isEmpty {
                 caughtUp.frame(height: heldHeight)
             } else {
-                list(messages, agents: agents, open: open, session: session,
-                     markRead: current.unreadCount > 0 ? markRead : nil)
+                list(messages, agents: agents, open: open, session: session)
             }
             if open > 1 {
                 Label("\(open) requests are open, so a choice adds to your reply instead of sending.",
                       systemImage: "info.circle")
                     .font(.system(size: 11 * scale))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Self.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ChannelInboxReply(session: session, prompt: "Reply to \(ChannelAgent(id: channel.id, in: agents).name)",
@@ -58,7 +60,7 @@ struct ChannelInbox: View {
 
     @ViewBuilder
     private func list(_ messages: [ChannelMessage], agents: [ChannelAgent], open: Int,
-                      session: ChannelComposerSession, markRead: (() -> Void)?) -> some View {
+                      session: ChannelComposerSession) -> some View {
         let items = VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                 if index > 0 { Divider().padding(.vertical, 10) }
@@ -79,35 +81,16 @@ struct ChannelInbox: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        VStack(alignment: .leading, spacing: 6) {
-            markReadBar(markRead)
-            if let maxHeight {
-                ScrollView {
-                    items.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        if heldHeight == nil { heldHeight = min(height, maxHeight) }
-                    }
+        if let maxHeight {
+            ScrollView {
+                items.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    if heldHeight == nil { heldHeight = min(height, maxHeight) }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: heldHeight)
-            } else {
-                items
             }
-        }
-    }
-
-    /// A row of its own above the messages, so they never scroll under it.
-    @ViewBuilder private func markReadBar(_ markRead: (() -> Void)?) -> some View {
-        if let markRead {
-            HStack {
-                Spacer()
-                Button("Mark as Read", systemImage: "checkmark.message") {
-                    engaged()
-                    markRead()
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .help("Mark as Read")
-            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: heldHeight)
+        } else {
+            items
         }
     }
 
@@ -115,9 +98,10 @@ struct ChannelInbox: View {
         VStack(spacing: 8) {
             Image(systemName: "checkmark.circle")
                 .font(.system(size: 22 * scale, weight: .light))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(nsColor: .secondaryLabelColor))
             Text("You’re caught up")
                 .font(.system(size: 13 * scale, weight: .semibold))
+                .foregroundStyle(ChannelInbox.label)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -169,9 +153,6 @@ private struct ChannelInboxMessage: View {
     @Environment(\.channelTextScale) private var scale
     @Environment(\.colorScheme) private var colorScheme
 
-    /// A popover draws `.primary` vibrant, dimmer than the transcript's own text.
-    private static let label = Color(nsColor: .labelColor)
-
     private var isRequest: Bool { message.request == true }
     private var sender: ChannelAgent { ChannelAgent(id: message.sender.agentId ?? "", in: agents) }
 
@@ -191,10 +172,10 @@ private struct ChannelInboxMessage: View {
         HStack(spacing: 6) {
             AgentAvatarView(agent: sender, size: 16)
             Text(sender.name).fontWeight(.semibold).lineLimit(1)
-                .foregroundStyle(Self.label)
+                .foregroundStyle(ChannelInbox.label)
             if let date = try? Date(message.timestamp, strategy: .iso8601) {
                 Text(ChannelActivityTime.label(for: date, now: .now))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ChannelInbox.secondaryText)
                     .monospacedDigit()
                     .help(date.formatted(date: .complete, time: .shortened))
             }
@@ -203,7 +184,7 @@ private struct ChannelInboxMessage: View {
                     Image(systemName: Channel.Attention.waiting.symbol)
                         .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
                     Text("Needs your reply").fontWeight(.semibold)
-                        .foregroundStyle(Self.label)
+                        .foregroundStyle(ChannelInbox.label)
                 }
                 .padding(.leading, 4)
             }
@@ -214,7 +195,7 @@ private struct ChannelInboxMessage: View {
 
     private var words: some View {
         TranscriptMarkdown(content: message.text, agents: agents, baseURL: catalog.api.baseURL)
-            .foregroundStyle(Self.label)
+            .foregroundStyle(ChannelInbox.label)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

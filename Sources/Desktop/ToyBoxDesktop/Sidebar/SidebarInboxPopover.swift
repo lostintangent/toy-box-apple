@@ -30,8 +30,7 @@ struct SidebarInboxPopover: View {
 
     var body: some View {
         ChannelInbox(channel: channel, catalog: inbox.catalog, maxHeight: Self.messagesHeight,
-                     select: inbox.select, engaged: { inbox.isPinned = true }, sent: inbox.sent,
-                     markRead: { [catalog = inbox.catalog, id = channel.id] in Task { await catalog.markRead(id) } })
+                     select: inbox.select, engaged: { inbox.isPinned = true }, sent: inbox.sent)
             .padding(Self.inset)
             .frame(width: Self.width)
             .onHover { isHovered = $0 }
