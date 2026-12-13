@@ -12,7 +12,6 @@ struct MenuBarInboxRow: View {
     let isHighlighted: Bool
     let onHover: () -> Void
     let open: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     static let padding: CGFloat = 8
 
@@ -27,7 +26,8 @@ struct MenuBarInboxRow: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                mark.frame(minWidth: 16, minHeight: 16)
+                ChannelAttentionMark(group.isWaiting ? .waiting : .unread, font: .system(size: 13))
+                    .frame(minWidth: 16, minHeight: 16)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
@@ -59,15 +59,5 @@ struct MenuBarInboxRow: View {
     private func spokenDetail(_ channel: Channel) -> String? {
         if let directory = channel.directory, !directory.isEmpty { return "Folder \(Channel.folderName(of: directory))" }
         return channel.purposePreview
-    }
-
-    @ViewBuilder private var mark: some View {
-        if group.isWaiting {
-            Image(systemName: Channel.Attention.waiting.symbol)
-                .font(.system(size: 13))
-                .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
-        } else {
-            Circle().fill(Channel.Attention.unread.color(in: colorScheme)).frame(width: 7, height: 7)
-        }
     }
 }

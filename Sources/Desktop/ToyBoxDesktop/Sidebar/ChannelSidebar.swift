@@ -263,7 +263,7 @@ struct ChannelSidebar: View {
         return ChannelSidebarRow(
             channel: current, agents: agents, working: listing.working(channel, agents: agents),
             attention: listing.attention(channel),
-            folder: folderAvailability(current, api: catalog.api), preview: current.inboxPreview(agents: agents),
+            folder: folderAvailability(current, api: catalog.api),
             api: catalog.api, isSelected: .channel(listed.target) == listSelection,
             inbox: hasInbox ? inbox(listed.target, catalog: catalog) : nil, check: checks[listed.target],
             talk: talk.target == listed.target ? talk : nil,
