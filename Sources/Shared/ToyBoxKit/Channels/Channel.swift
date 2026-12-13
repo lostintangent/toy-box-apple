@@ -153,8 +153,10 @@ extension Channel {
     }
 
     /// Reads the channel through `sequence`. A read only ever moves forward.
+    /// Reading a channel clears its news from the inbox, but its requests stay until they're answered.
     public mutating func read(through sequence: Int) {
         seenThrough = max(seenThrough, sequence)
+        inbox.removeAll { $0.request != true && $0.sequence <= seenThrough }
     }
 
     public var unreadAfter: Int? {

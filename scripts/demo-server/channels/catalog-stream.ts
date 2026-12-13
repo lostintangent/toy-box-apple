@@ -9,8 +9,7 @@ type Catalog = { channels: Entity[]; members: Entity[]; working: string[] };
 // The perf fixture's channels share members, so a member is one agent in one channel.
 const memberKey = (member: Entity) => JSON.stringify([member.channelId, member.id]);
 
-// Like the server, an inbox holds every open request and the newest 6 unread messages for the user,
-// so a count can say "5+".
+// Like the server, an inbox holds every open request and the newest 5 unread messages for the user.
 const inboxLimit = 5;
 const leadingMention = /^\s*@([a-z0-9][a-z0-9-]*)(?=[\s,:]|$)/i;
 const userMention = /(?:^|[^a-z0-9-])@user(?![a-z0-9-])/i;
@@ -34,7 +33,7 @@ export function catalogEntry({ channel, messages = [], lead, revision }: Record<
     const unread = (messages as Message[])
         .filter(message => message.sequence > rest.seenThrough && !message.request && isForUser(message, lead?.id))
         // The server reads the newest unread first, so the inbox keeps those.
-        .slice(-(inboxLimit + 1));
+        .slice(-inboxLimit);
     const inbox = [...requests, ...unread]
         .sort((left, right) => left.sequence - right.sequence)
         .map(({ reactions: _, ...listed }: Message & { reactions?: unknown }) => listed);

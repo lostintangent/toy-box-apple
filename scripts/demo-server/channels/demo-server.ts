@@ -38,7 +38,7 @@ function demoReplies(): string[] | undefined {
 
 // TOY_BOX_DEMO_BOOKMARKS=empty starts with no bookmarks.
 /** TOY_BOX_DEMO_INBOX=1 fills the channel list's inboxes: studio-demo's request gains a second, and the
- *  catalog adds channels at "5+" and with only news. */
+ *  catalog adds channels with a full inbox and with only news. */
 export function demoInbox(): boolean {
   const value = process.env.TOY_BOX_DEMO_INBOX;
   if (value === undefined) return false;

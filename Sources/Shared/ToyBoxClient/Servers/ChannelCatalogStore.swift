@@ -53,7 +53,14 @@ public final class ChannelCatalogStore {
             if let edit = change.edit { channels[index] = channels[index].applying(edit) }
             else { channels.remove(at: index) }
         }
+        for (channelId, through) in reads {
+            channels.firstIndex { $0.id == channelId }.map { channels[$0].read(through: through) }
+        }
         return channels
+    }
+    /// Reads marked outside a channel window that the server hasn't answered yet, by channel.
+    private var reads: [String: Int] = [:] {
+        didSet { syncRows() }
     }
     /// Changes the server hasn't answered yet, oldest first. `channels` shows them over `state`, so a
     /// catalog or change from the stream can't undo one before its answer.
@@ -233,6 +240,19 @@ public final class ChannelCatalogStore {
         answer.read(through: current.seenThrough)
         catalog.apply(.channelUpserted(answer))
         state = catalog
+    }
+
+    /// Marks the channel read through its latest message, as reading its transcript does, so its news
+    /// clears at once. Its requests stay until they're answered. The read shows until its one write
+    /// answers, then the server's marker keeps it, or after a failure the news shows again.
+    public func markRead(_ channelId: String) async {
+        guard let channel = channels.first(where: { $0.id == channelId }), channel.latestSequence > channel.seenThrough,
+              reads[channelId] == nil else { return }
+        reads[channelId] = channel.latestSequence
+        defer { reads[channelId] = nil }
+        guard let seen = try? await api.markRead(channelId: channelId, sequence: channel.latestSequence),
+              let index = state?.channels.firstIndex(where: { $0.id == channelId }) else { return }
+        state?.channels[index].read(through: seen)
     }
 
     /// Removes the channel at once, until its one `DELETE` answers. It then stays gone, or after a

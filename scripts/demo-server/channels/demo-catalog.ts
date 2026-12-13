@@ -26,7 +26,7 @@ const channels = [
 ] as const;
 
 // With TOY_BOX_DEMO_INBOX=1, Release checklist's lead posts 7 updates you haven't read, so its inbox
-// holds 6 and its count reads "5+", and Launch notes has two beside a handoff, which stays out.
+// holds the newest 5, and Launch notes has two beside a handoff, which stays out.
 const inboxChannels = [
     {
         group: "pinned", name: "Release checklist", purpose: "Track what each release needs before it ships.",

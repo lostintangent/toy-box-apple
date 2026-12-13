@@ -184,6 +184,42 @@ struct CatalogTests {
         return (catalog, mock)
     }
 
+    /// Mark as Read clears a channel's news at once, but its open request stays until it's answered.
+    @Test(arguments: [false, true])
+    @MainActor func markingAChannelReadClearsItsNewsAtOnceAndKeepsItsRequest(refused: Bool) async throws {
+        func message(_ sequence: Int, request: Bool? = nil) -> ChannelMessage {
+            .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-01T00:00:00Z", sender: .agent("test"),
+                  content: .text("Update \(sequence)"), request: request)
+        }
+        var listed = testState().channel
+        listed.latestSequence = 6
+        listed.seenThrough = 2
+        listed.requestSequence = 3
+        listed.inbox = [message(3, request: true), message(5), message(6)]
+        let served = ChannelCatalog(lead: testLeadProfile, channels: [listed])
+        let mock = MockTransport(catalogOnly: true) { request, _ in
+            guard request.httpMethod != "GET" else { return try .catalogStream(served) }
+            var response = try refused ? MockResponse(status: 500) : MockResponse.json(["seenThrough": 6])
+            response.keepOpen = true
+            return response
+        }
+        let catalog = ChannelCatalogStore(api: try mock.api())
+        catalog.connect()
+        defer { catalog.disconnect() }
+        try await eventually { catalog.isLoaded }
+
+        let read = Task { await catalog.markRead("test") }
+        try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test/read") == 1 }
+        #expect(catalog.channels[0].inbox.map(\.sequence) == [3] && catalog.channels[0].seenThrough == 6)
+        #expect(catalog.state?.channels[0].seenThrough == 2, "The list shows the read without changing what the server sent")
+        mock.finishPendingResponses(path: "/api/v1/channels/test/read")
+        await read.value
+        #expect(catalog.channels[0].inbox.map(\.sequence) == (refused ? [3, 5, 6] : [3]),
+                "A refused read shows the news again, and an accepted one keeps it read")
+        let body = try JSONDecoder().decode([String: Int].self, from: requestBody(try #require(mock.requests.last)))
+        #expect(body == ["sequence": 6], "It reads through the latest message, as the transcript does")
+    }
+
     /// The answer here is the first the list hears of a request, which then shows with the edit.
     @Test(arguments: [false, true])
     @MainActor func anEditShowsAtOnceKeepsThroughTheStreamAndSettlesToTheServersAnswer(refused: Bool) async throws {
