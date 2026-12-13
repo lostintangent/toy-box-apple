@@ -3,7 +3,7 @@ import ToyBoxKit
 import TranscriptKit
 
 extension TranscriptMarkdown {
-    /// A channel's Markdown: its agents' mentions in `mentionInk`, `@everyone` in the ink for no agent,
+    /// A channel's Markdown: its agents' mentions in `mentionInk`, `@everyone` and `@user` in the ink for no agent,
     /// Find's matches, and the secondary ink of either app.
     public init(content: String, messageID: AnyHashable? = nil, agents: [ChannelAgent] = [], baseURL: URL? = nil,
                 selectable: Bool = true, findHighlight: TranscriptFindHighlight? = nil, lineSpacing: CGFloat = 3,
@@ -26,5 +26,5 @@ public func transcriptInlineMarkdown(_ text: String, agents: [ChannelAgent], tex
 private func mentionColor(_ handle: String, agents: [ChannelAgent],
                           mentionInk: (ChannelAgent?) -> Color) -> Color? {
     if let agent = agents.first(where: { $0.handle == handle }) { return mentionInk(agent) }
-    return handle == "everyone" ? mentionInk(nil) : nil
+    return handle == "everyone" || handle == "user" ? mentionInk(nil) : nil
 }
