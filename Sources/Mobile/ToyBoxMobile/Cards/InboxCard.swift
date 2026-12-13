@@ -115,7 +115,7 @@ struct InboxCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel(channel.name)
             .accessibilityValue(channel.inboxSpoken ?? "")
-            .accessibilityHint("Collapses the inbox")
+            .accessibilityHint(isLifted && !cards.isMessaging ? "Lowers the card, keeping your reply" : "Collapses the inbox")
             Button { model.selection = inbox.target } label: {
                 // The card is the only way to its channel, so its › shows even where rows draw none.
                 ChannelSidebarRow.Activity(channel: channel, now: now, isCollapsed: true)
@@ -128,7 +128,7 @@ struct InboxCard: View {
 
     /// A lifted card lowers back to its row, and a resting one folds into it.
     private func stepBack() {
-        if isLifted { cards.lowerWithKeyboard() } else { cards.fold(inbox.target) }
+        if isLifted { cards.lower() } else { cards.fold(inbox.target) }
     }
 }
 
@@ -424,6 +424,7 @@ struct InboxReplyField: View {
     @ViewState private var photoItems: [PhotosPickerItem] = []
     @ViewState private var reattachingImageID: UUID?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(InboxCardKeyboard.self) private var keyboard: InboxCardKeyboard?
 
     /// Text that centers on the photo button and Send at one line, with the space below it outside
     /// the text view, as in the channel composer, so the caret never scrolls onto the field's edge.
@@ -467,7 +468,7 @@ struct InboxReplyField: View {
                         text: Bindable(draft).text, editor: session.editor, completionIsVisible: false,
                         onSend: send, onCompletionKey: { _ in false },
                         onPasteImages: { providers in for provider in providers { draft.attachProvider(provider) } },
-                        onEscape: cards.lowerWithKeyboard, insets: Self.insets)
+                        onEscape: cards.lower, insets: Self.insets)
                 }
                 .padding(.bottom, Self.insets.top)
                 Button(action: send) { InboxSendFace(isActive: canSend, isSending: isSending) }
@@ -494,6 +495,7 @@ struct InboxReplyField: View {
             Task { await session.importPhotos(items) }
         }
         .onAppear {
+            keyboard?.editor = session.editor
             if let words = cards.takeAddition(for: inbox.target) { session.addToReply(words) } else { session.editor.focus() }
         }
         .onChange(of: cards.addition) {
@@ -615,17 +617,11 @@ private struct InboxCardRow: ViewModifier {
     }
 }
 
-extension InboxCards {
-    /// Lowers the lifted card with the keyboard going down beside it. The card's field would keep
-    /// focus until the card's animation removes it, holding the keyboard up until the card lands.
-    /// Only the card's field can be editing while the card covers the list.
-    func lowerWithKeyboard() {
-        guard isLifted else { return }
-        lower()
-        if !isLifted {
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        }
-    }
+/// The lifted card's reply field, which the list puts the keyboard away from the moment the card stops
+/// being lifted, however it leaves. The field would otherwise keep the focus until the card's motion
+/// removes it, holding the keyboard up until the card lands.
+@MainActor @Observable private final class InboxCardKeyboard {
+    @ObservationIgnored weak var editor: ComposerEditor?
 }
 
 private struct InboxCardList<Card: View, Row: View>: ViewModifier {
@@ -636,6 +632,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
     let lifted: (ChannelTarget, CGFloat) -> Card
     let row: (ChannelTarget) -> Row
     @ViewState private var hold = InboxCardHold()
+    @ViewState private var keyboard = InboxCardKeyboard()
 
     func body(content: Content) -> some View {
         let target = cards.isLifted ? cards.opened : cards.landing
@@ -643,7 +640,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
             .environment(hold)
             // Leaving the app or the channel leaving the list only lowers the card.
             .cardList(isLifted: cards.isLifted, target: cards.opened, targets: targets, endsWhenChanging: [],
-                      end: cards.lowerWithKeyboard) { list in
+                      end: cards.lower) { list in
                 Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                     if !cards.isLifted { bounds = frame }
                 }
@@ -651,7 +648,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                     // Puts the keyboard away, keeping the words, and opens nothing beneath.
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture(perform: cards.lowerWithKeyboard)
+                        .onTapGesture(perform: cards.lower)
                         .accessibilityHidden(true)
                 }
                 if let target, let frame = hold.frame(of: target) {
@@ -665,9 +662,13 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                     // The card is already there in its row, so it lifts without fading in. Only the
                     // keyboard moves it.
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    .environment(keyboard)
                 }
             }
             .onChange(of: context) { cards.leave() }
+            .onChange(of: cards.isLifted) { _, isLifted in
+                if !isLifted { keyboard.editor?.resign() }
+            }
     }
 
     /// The lifted card, or, once it sends, its row with the check, which the card's shape clips as

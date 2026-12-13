@@ -44,6 +44,11 @@ final class ComposerEditor {
         applyPendingFocus()
     }
 
+    func resign() {
+        pendingFocus = false
+        textView?.resignFirstResponder()
+    }
+
     fileprivate func applyPendingFocus() {
         guard pendingFocus, !isReaderCovered, let textView, textView.window != nil else { return }
         if textView.becomeFirstResponder() { pendingFocus = false }
@@ -469,6 +474,7 @@ final class ComposerTextView: UITextView {
     /// probe, where wrapped words fit on one line, so a measurement can't decide this.
     override func layoutSubviews() {
         super.layoutSubviews()
+        guard bounds.width > 0 else { return }
         let scrolls = sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
             > bounds.height + 0.5
         if scrolls != isScrollEnabled {
