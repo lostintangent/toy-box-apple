@@ -5,8 +5,9 @@ import Testing
 @testable import ToyBoxClient
 import ToyBoxTesting
 
-/// The Inbox page's answers, from a choice or the channel's reply to the outbox taking it, with the
-/// choice rule as the catalog has it, the channel's own draft and beats the test ends.
+/// The channel list's inbox cards, opening, lifting and landing, and their answers, from a choice or
+/// the channel's reply to the outbox taking it, with the choice rule as the catalog has it, the
+/// channel's own draft and beats the test ends.
 @Suite(.timeLimit(.minutes(1))) @MainActor
 struct InboxCardsTests {
     let beats: CardBeats
@@ -30,7 +31,7 @@ struct InboxCardsTests {
         await cards.choose("Near the entrance", answering: 7, in: a, on: work.catalog)
         #expect(work.outbox.messages(in: "a", on: work.catalog.api.baseURL).map(\.request) == [7],
                 "A choice answers its request")
-        #expect(cards.sending == nil && cards.addition == nil, "The page lets the reply go while it's still sending")
+        #expect(cards.sending == nil && cards.addition == nil, "The card lets the reply go while it's still sending")
         #expect(announcements == ["Reply sent in a"] && beats.motions == [.sent])
         #expect(work.catalog.unanswered(a.channel).isEmpty, "The request leaves once the outbox has its reply")
 
@@ -47,17 +48,23 @@ struct InboxCardsTests {
         let server = try await CardServer.start(waiting: [("a", 12)], inbox: ["a": [older]])
         defer { server.end() }
         let cards = cards()
-        // The page drew the inbox when only the older request was open.
+        // The card drew the inbox when only the older request was open.
         var drawn = server.inbox("a")
         drawn.channel.inbox = [older]
+        cards.open(drawn.target)
 
         await cards.choose("Near the entrance", answering: 11, in: drawn, on: server.catalog)
         let first = try #require(cards.addition)
         #expect(first.target == drawn.target && first.words == "Near the entrance",
                 "A reply answers both open requests, so the choice joins it")
+        #expect(cards.isLifted, "Its card lifts to edit the reply")
         await cards.choose("Near the entrance", answering: 11, in: drawn, on: server.catalog)
         #expect(cards.addition != first, "The same choice tapped again still asks")
-        #expect(cards.sending == nil && beats.motions.isEmpty)
+        #expect(cards.takeAddition(for: server.target("b")) == nil && cards.addition != nil,
+                "Another card's field leaves it")
+        #expect(cards.takeAddition(for: drawn.target) == "Near the entrance" && cards.addition == nil,
+                "Its own field takes it once")
+        #expect(cards.sending == nil && beats.motions == [.open, .open])
         #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).isEmpty && server.posts.isEmpty)
     }
 
@@ -103,13 +110,72 @@ struct InboxCardsTests {
 
         try await eventually { store.sending.map(\.state) == [.notSent] }
         #expect(cards.sending == nil && announcements == ["Reply sent in b"],
-                "The page says nothing more, since the reply waits in its channel with Retry")
+                "The card says nothing more, since the reply waits in its channel with Retry")
         #expect(server.catalog.unanswered(b.channel).map(\.sequence) == [7], "Its request waits where it was")
     }
 
-    private func cards(announce: @escaping @MainActor (String) -> Void = { _ in }) -> InboxCards {
+    @Test func oneCardOpensAtATimeAndLoweringItKeepsItOpenUntilThePersonLeaves() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)], channels: ["c"])
+        defer { server.end() }
+        let cards = cards()
+        let (a, b, c) = (server.target("a"), server.target("b"), server.target("c"))
+        #expect(cards.hiddenLines(order: [a, b, c]).isEmpty)
+
+        cards.open(a)
+        cards.open(b)
+        #expect(cards.opened == b, "Opening a card folds any other")
+        #expect(cards.hiddenLines(order: [a, b, c]) == [a, b], "It covers its own line and the one above")
+        cards.fold(a)
+        #expect(cards.opened == b, "Folding another card leaves it")
+
+        cards.lift(b)
+        cards.open(a)
+        cards.fold(b)
+        #expect(cards.opened == b && cards.isLifted, "A lifted card holds while its reply is open")
+        cards.lower()
+        #expect(cards.opened == b && !cards.isLifted, "Putting the keyboard away keeps the card open")
+        cards.lift(b)
+        cards.leave()
+        #expect(cards.opened == nil && !cards.isLifted, "Going somewhere from the list folds it")
+        #expect(beats.motions == Array(repeating: .open, count: 6))
+    }
+
+    @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)])
+        defer { server.end() }
+        let checks = CardChecks(animate: beats.animate, pause: beats.pause)
+        let cards = cards(checks: checks)
+        let (a, b) = (server.inbox("a"), server.target("b"))
+        let composer = cards.composer(for: a, on: server.catalog)
+        cards.open(a.target)
+        cards.lift(a.target)
+        draft.text = "Beside the desks"
+
+        let sending = Task {
+            await cards.send(a) {
+                cards.open(b)
+                cards.lower()
+                cards.fold()
+                #expect(cards.opened == a.target && cards.isLifted, "A card holds while its reply is saved")
+                return await composer.send() != nil
+            }
+        }
+        try await eventually { cards.landing == a.target }
+        #expect(cards.opened == nil && !cards.isLifted && cards.sending == nil)
+        #expect(checks[a.target] == .sent, "Its row wears the check as the card lands")
+        try await beats.end(.seconds(0.35))
+        await sending.value
+        #expect(cards.landing == nil, "The row draws itself once the card has landed")
+
+        cards.open(a.target)
+        #expect(checks[a.target] == nil, "A card opened again takes its row's check off")
+    }
+
+    private func cards(checks: CardChecks? = nil,
+                       announce: @escaping @MainActor (String) -> Void = { _ in }) -> InboxCards {
         let draft = draft
-        return InboxCards(draft: { _ in draft }, animate: beats.animate, announce: announce)
+        return InboxCards(checks: checks ?? CardChecks(animate: beats.animate, pause: beats.pause),
+                          draft: { _ in draft }, announce: announce)
     }
 }
 
@@ -137,7 +203,7 @@ struct InboxCardsTests {
         ChannelTarget(serverURL: catalog.api.baseURL.absoluteString, channelID: channelID)!
     }
 
-    /// A channel's inbox, as the Inbox page shows it.
+    /// A channel's inbox, as its card shows it.
     func inbox(_ channelID: String) -> InboxCards.Inbox {
         let channel = catalog.channels.first { $0.id == channelID }!
         return InboxCards.Inbox(target: target(channelID), channel: channel,

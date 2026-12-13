@@ -3,91 +3,138 @@ import ToyBoxKit
 import PhotosUI
 import SwiftUI
 import ToyBoxUI
+import UIKit
 import UniformTypeIdentifiers
 
-/// A channel's inbox on the Inbox page, under the page's title: each message for you, oldest first,
-/// an open request on the transcript's wash with its choices. The channel's reply is the page's
-/// field, pinned below, so one emptied says you're caught up, offering the next channel where there
-/// is one.
+/// A channel's inbox, opened in place from its marked row in the channel list: its heading, which
+/// opens the channel, each message for you, oldest first, then the channel's reply. The card is never
+/// taller than `maxHeight`, so its messages scroll above the reply, which stays in thumb reach.
+/// Tapping the reply lifts the card above the dimmed list and the keyboard, where its `isLifted`
+/// copy edits it. Once you've read through it with nothing typed, it says you're caught up and folds
+/// back into its row 3 seconds later.
 struct InboxCard: View {
-    let channel: Channel
+    /// How far the card's sides sit outside the row's content.
+    static let margin: CGFloat = 12
+    /// The mark's column and its gap, where the messages' dots sit, so their words line up with the name.
+    static let column: CGFloat = 28 + 12
+
+    let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
     let cards: InboxCards
-    /// The page's next channel with something for you, which this one offers once it empties.
-    var next: Next? = nil
+    let now: Date
+    let isCollapsed: Bool
+    var isLifted = false
+    /// The tallest the card can be and still fit in the list's visible area.
+    let maxHeight: CGFloat
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var inbox: InboxCards.Inbox? {
-        guard let target = catalog.target(channel.id) else { return nil }
-        // A choice being saved holds the inbox as it was.
-        if let sending = cards.sending, sending.target == target { return sending }
-        return .init(target: target, channel: channel, agents: model.listing(for: catalog).agents(channel))
-    }
+    @ViewState private var messagesHeight: CGFloat?
+    @ViewState private var chrome: CGFloat = 0
 
     var body: some View {
-        if let inbox {
-            // The outbox answers a request as soon as it has the reply, so a held inbox shows its own.
-            let messages = cards.sending?.target == inbox.target ? inbox.messages : catalog.unanswered(inbox.channel)
+        // A choice being saved holds the card as it was, and the outbox answers a request as soon as
+        // it has the reply, so the held card shows its own.
+        let held = cards.sending.flatMap { $0.target == inbox.target ? $0 : nil }
+        let shown = held ?? inbox
+        let messages = held?.messages ?? catalog.unanswered(shown.channel)
+        let composer = cards.composer(for: inbox, on: catalog)
+        let scroll = InboxCardScroll(words: messagesHeight, fade: Self.fade, limit: maxHeight - chrome)
+        let idle = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted && !isLifted
+        VStack(alignment: .leading, spacing: 0) {
+            heading(shown.channel)
             Group {
                 if messages.isEmpty {
-                    caughtUp
+                    Label("You’re caught up", systemImage: "checkmark.circle")
+                        .foregroundStyle(ChannelInk.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
                 } else {
-                    VStack(alignment: .leading, spacing: 20) {
-                        ForEach(messages) { message in
-                            InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards)
-                                .transition(.opacity)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            ForEach(messages) { message in
+                                InboxCardMessage(message: message, inbox: shown, catalog: catalog, cards: cards, now: now)
+                                    .transition(.opacity)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messagesHeight = $0 }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("\(inbox.channel.name) inbox")
+                    .modifier(scroll)
+                    // Lifted over the keyboard, the newest message stays above the reply.
+                    .defaultScrollAnchor(isLifted ? .bottom : .top)
+                    .accessibilityIdentifier("inbox-card-messages")
                 }
             }
+            .padding(.top, 8)
             // Messages fade as they leave, so you see what a tap read.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
-        }
-    }
-
-    /// "Here" stays honest while another channel waits.
-    private var caughtUp: some View {
-        VStack(spacing: 16) {
-            Label(next == nil ? "You’re caught up" : "You’re caught up here", systemImage: "checkmark.circle")
-                .foregroundStyle(.secondary)
-            if let next {
-                Button(action: next.go) {
-                    HStack(spacing: 6) {
-                        Text("Next: \(next.channel)")
-                        Image(systemName: "arrow.right")
-                    }
+            Group {
+                if isLifted {
+                    InboxReplyField(inbox: shown, composer: composer, cards: cards)
+                } else {
+                    InboxCardField(inbox: shown, composer: composer, cards: cards)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
             }
+            .padding(.leading, Self.column)
+            .padding(.top, 12)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        // The card reaches `margin` past its row on each side, so its content keeps the row's edges.
+        .padding(Self.margin)
+        // Everything but the messages, which are what give way.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            chrome = max(height - (messages.isEmpty ? 0 : scroll.height ?? 0), 0)
+        }
+        // A lifted card's base and shadow come from the list, so they outlast its shrink into its row.
+        .background { CardSurface(surface: shown.surface, tint: shown.tint(in: colorScheme)) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(shown.channel.name) inbox")
+        .accessibilityAction(.escape) {
+            if isLifted { cards.lower() } else { cards.fold(inbox.target) }
+        }
+        .task(id: idle) {
+            guard idle else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { cards.fold(inbox.target) }
+        }
     }
 
-    /// A channel to go on to, by its name.
-    struct Next {
-        let channel: String
-        let go: () -> Void
+    /// The height of the messages' fade, one line of body text.
+    private static var fade: CGFloat { UIFont.preferredFont(forTextStyle: .body).lineHeight }
+
+    /// The channel's mark, name, time and chevron, where the row had them, which open the channel.
+    private func heading(_ channel: Channel) -> some View {
+        Button { model.selection = inbox.target } label: {
+            HStack(spacing: 12) {
+                ChannelMark(channel.avatar, api: catalog.api, size: 28)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(channel.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ChannelSidebarRow.Activity(channel: channel, now: now, isCollapsed: isCollapsed)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(channel.name)
+        .accessibilityValue(channel.inboxSpoken ?? "")
+        .accessibilityHint("Opens the channel")
     }
 }
 
 /// One message for you, with its time ending its first line. The lead, the inbox's usual voice, goes
 /// unnamed, and a member's name and avatar start the line. An ordinary message is unread, with a dot in
-/// its gutter, and tapping it reads through it. An open request says it needs your reply, then sits on
-/// the transcript's wash with its attachments and choices.
+/// the mark's column, and tapping it reads through it. An open request says it needs your reply, then
+/// sits on the transcript's wash with its attachments and choices.
 private struct InboxCardMessage: View {
     let message: ChannelMessage
     let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
     let cards: InboxCards
+    let now: Date
     @Environment(\.colorScheme) private var colorScheme
-
-    static let gutter: CGFloat = 20
 
     private var isRequest: Bool { message.request == true }
     private var date: Date? { try? Date(message.timestamp, strategy: .iso8601) }
@@ -105,12 +152,14 @@ private struct InboxCardMessage: View {
                 }
                 request
             }
+            .padding(.leading, InboxCard.column)
         } else {
             let member = inbox.member(of: message)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     InboxUnreadDot(diameter: 10, font: member == nil ? .body : .footnote)
-                        .frame(width: Self.gutter, alignment: .leading)
+                        .frame(width: 28)
+                        .frame(width: InboxCard.column, alignment: .leading)
                     VStack(alignment: .leading, spacing: 4) {
                         if let member {
                             firstLine {
@@ -130,7 +179,7 @@ private struct InboxCardMessage: View {
                 .accessibilityIdentifier("inbox-message-\(message.sequence)")
                 .accessibilityAction(.default, read)
                 .accessibilityAction(named: "Mark as Read", read)
-                attachments.padding(.leading, Self.gutter)
+                attachments.padding(.leading, InboxCard.column)
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: read)
@@ -148,12 +197,12 @@ private struct InboxCardMessage: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             content().frame(maxWidth: .infinity, alignment: .leading)
             if let date {
-                Text(ChannelActivityTime.label(for: date, now: .now))
+                Text(ChannelActivityTime.label(for: date, now: now))
                     .font(.footnote)
                     .foregroundStyle(ChannelInk.secondary)
                     .monospacedDigit()
                     .fixedSize()
-                    .accessibilityLabel(ChannelActivityTime.spokenLabel(for: date, now: .now))
+                    .accessibilityLabel(ChannelActivityTime.spokenLabel(for: date, now: now))
             }
         }
     }
@@ -186,9 +235,133 @@ private struct InboxCardMessage: View {
     }
 }
 
-/// The channel's reply, pinned under its inbox on the page's glass, on the channel's own draft, so
-/// leaving keeps what you typed. A choice that joins the reply goes in through its editor and takes
-/// the focus, and Send waits for the channel list's connection, as the choices do.
+/// The card's messages, in the scroll view that holds them. They show in full up to `limit`, never
+/// under 2 lines, and past that they scroll, fading out over a line at whichever edge they continue past.
+private struct InboxCardScroll: ViewModifier {
+    /// The messages' whole height, once measured.
+    let words: CGFloat?
+    let fade: CGFloat
+    let limit: CGFloat
+    /// Whether the messages run on above or below what's shown.
+    @ViewState private var hidden: Edge.Set = []
+
+    /// How tall the messages show.
+    var height: CGFloat? {
+        words.map { min($0, max(fade * 2, limit)) }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: Edge.Set.self) { geometry in
+                let visible = geometry.visibleRect
+                return Edge.Set().union(visible.minY > 1 ? .top : [])
+                    .union(visible.maxY < geometry.contentSize.height - 1 ? .bottom : [])
+            } action: { hidden = $1 }
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.black.opacity(hidden.contains(.top) ? 0 : 1), .black],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: fade)
+                    Color.black
+                    LinearGradient(colors: [.black, .black.opacity(hidden.contains(.bottom) ? 0 : 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: fade)
+                }
+            }
+            .frame(height: height)
+    }
+}
+
+/// The reply as the card in its row shows it, the channel's draft or its prompt. Tapping it lifts the
+/// card to edit it, so reading never raises the keyboard, and Send sends what's there.
+private struct InboxCardField: View {
+    let inbox: InboxCards.Inbox
+    let composer: ChannelComposerSession
+    let cards: InboxCards
+
+    var body: some View {
+        let draft = composer.draft
+        let canSend = composer.canSend() && cards.sending == nil
+        HStack(alignment: .bottom, spacing: 0) {
+            Button { cards.lift(inbox.target) } label: {
+                HStack(alignment: .bottom, spacing: 0) {
+                    ComposerAttachmentLabel()
+                    Group {
+                        if draft.text.isEmpty {
+                            InboxReplyPrompt(inbox: inbox)
+                        } else {
+                            Text(draft.text).lineLimit(3)
+                        }
+                    }
+                    .padding(.vertical, InboxReplyField.insets.top)
+                    .padding(.horizontal, InboxReplyField.insets.left)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(draft.text.isEmpty ? InboxReplyPrompt.prompt(for: inbox) : "Reply")
+            .accessibilityValue(draft.text)
+            .accessibilityHint("Edits your reply")
+            Button {
+                Task { await cards.send(inbox) { await composer.send() != nil } }
+            } label: {
+                InboxSendFace(isActive: canSend, isSending: cards.sending?.target == inbox.target)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+            .accessibilityLabel("Send Reply")
+        }
+        .padding(.horizontal, 4)
+        .background(InboxReplyField.fill, in: InboxReplyField.shape)
+    }
+}
+
+/// The reply's prompt, to the lead while the channel asks you something.
+private struct InboxReplyPrompt: View {
+    let inbox: InboxCards.Inbox
+
+    static func prompt(for inbox: InboxCards.Inbox) -> String {
+        inbox.channel.requests.isEmpty ? "Message your team" : "Reply to \(lead(of: inbox))"
+    }
+
+    private static func lead(of inbox: InboxCards.Inbox) -> String {
+        inbox.agents.first { $0.id == inbox.channel.id }?.name ?? "Lead"
+    }
+
+    var body: some View {
+        ComposerPlaceholder(isListening: false, prompt: Self.prompt(for: inbox),
+                            shortPrompt: inbox.channel.requests.isEmpty ? "Message" : "Reply")
+    }
+}
+
+private struct InboxSendFace: View {
+    let isActive: Bool
+    var isSending = false
+
+    var body: some View {
+        Group {
+            if isSending {
+                ProgressView().frame(width: 32, height: 32)
+            } else {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 32, height: 32)
+                    .background(isActive ? Color.accentColor : Color(uiColor: .quaternaryLabel), in: Circle())
+                    .foregroundStyle(isActive ? .white : .secondary)
+            }
+        }
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+        .accessibilityShowsLargeContentViewer()
+    }
+}
+
+/// The lifted card's reply, on the channel's own draft, so leaving keeps what you typed. It takes the
+/// focus as it lifts, and a choice that joins the reply goes in through its editor. Losing the focus,
+/// a tap on the dimmed list or Escape lowers the card with the words kept. Send waits for the channel
+/// list's connection, as the choices do.
 struct InboxReplyField: View {
     let inbox: InboxCards.Inbox
     let cards: InboxCards
@@ -196,21 +369,25 @@ struct InboxReplyField: View {
     @ViewState private var showPhotos = false
     @ViewState private var photoItems: [PhotosPickerItem] = []
     @ViewState private var reattachingImageID: UUID?
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.softwareKeyboardIsVisible) private var keyboardIsVisible
     @Environment(\.scenePhase) private var scenePhase
 
-    init(inbox: InboxCards.Inbox, catalog: ChannelCatalogStore, cards: InboxCards) {
+    /// Text that centers on the photo button and Send at one line.
+    static let insets = UIEdgeInsets(top: 11, left: 4, bottom: 11, right: 4)
+    /// A fill rather than glass, since the field sits on the card's content.
+    static let fill = Color(uiColor: .tertiarySystemFill)
+    static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+
+    init(inbox: InboxCards.Inbox, composer: ChannelComposerSession, cards: InboxCards) {
         self.inbox = inbox
         self.cards = cards
-        _session = .init(initialValue: ComposerSession(composer: cards.composer(for: inbox, on: catalog)))
+        _session = .init(initialValue: ComposerSession(composer: composer))
     }
 
     private var draft: ComposerDraft { session.draft }
     private var isSending: Bool { cards.sending?.target == inbox.target }
     private var canSend: Bool { session.canSend && !isSending }
-    /// Text that centers on the photo button and Send at one line.
-    private static let insets = UIEdgeInsets(top: 12, left: 4, bottom: 12, right: 4)
+    /// The photo picker and file importer take the focus without lowering the card.
+    private var isPicking: Bool { showPhotos || reattachingImageID != nil }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -218,7 +395,7 @@ struct InboxReplyField: View {
                 ComposerImageStrip(draft: draft) { reattachingImageID = $0 }
             }
             if draft.isOverLimit || draft.error != nil {
-                notice.padding(.horizontal, 16).padding(.top, 10)
+                notice.padding(.horizontal, 12).padding(.top, 10)
             }
             HStack(alignment: .bottom, spacing: 0) {
                 Button { showPhotos = true } label: { ComposerAttachmentLabel() }
@@ -226,10 +403,7 @@ struct InboxReplyField: View {
                     .accessibilityShowsLargeContentViewer()
                 ZStack(alignment: .topLeading) {
                     if draft.text.isEmpty {
-                        let lead = inbox.agents.first { $0.id == inbox.channel.id }?.name ?? "Lead"
-                        ComposerPlaceholder(isListening: false,
-                                            prompt: inbox.channel.requests.isEmpty ? "Message your team" : "Reply to \(lead)",
-                                            shortPrompt: inbox.channel.requests.isEmpty ? "Message" : "Reply")
+                        InboxReplyPrompt(inbox: inbox)
                             .padding(.leading, Self.insets.left)
                             .padding(.top, Self.insets.top)
                             .accessibilityHidden(true)
@@ -238,15 +412,16 @@ struct InboxReplyField: View {
                         text: Bindable(draft).text, editor: session.editor, completionIsVisible: false,
                         onSend: send, onCompletionKey: { _ in false },
                         onPasteImages: { providers in for provider in providers { draft.attachProvider(provider) } },
-                        insets: Self.insets)
+                        onEscape: cards.lower, insets: Self.insets)
                 }
-                sendButton
+                Button(action: send) { InboxSendFace(isActive: canSend, isSending: isSending) }
+                    .buttonStyle(.plain)
+                    .disabled(!canSend || scenePhase != .active)
+                    .accessibilityLabel("Send Reply")
             }
             .padding(.horizontal, 4)
         }
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, sizeClass == .compact ? 12 : 16)
-        .padding(.bottom, ComposerBottomSpacing.value(compact: sizeClass == .compact, keyboardVisible: keyboardIsVisible))
+        .background(Self.fill, in: Self.shape)
         .photosPicker(isPresented: $showPhotos, selection: $photoItems, matching: .any(of: [.images, .videos]),
                       preferredItemEncoding: .current)
         .fileImporter(isPresented: Binding(get: { reattachingImageID != nil }, set: { if !$0 { reattachingImageID = nil } }),
@@ -262,9 +437,17 @@ struct InboxReplyField: View {
             let session = session
             Task { await session.importPhotos(items) }
         }
-        .onChange(of: cards.addition) { _, addition in
-            guard let addition, addition.target == inbox.target else { return }
-            session.addToReply(addition.words)
+        .onAppear {
+            if let words = cards.takeAddition(for: inbox.target) { session.addToReply(words) } else { session.editor.focus() }
+        }
+        .onChange(of: cards.addition) {
+            if let words = cards.takeAddition(for: inbox.target) { session.addToReply(words) }
+        }
+        .onChange(of: isPicking) { _, picking in
+            if !picking { session.editor.focus() }
+        }
+        .onChange(of: session.editor.isFocused) { was, isFocused in
+            if was, !isFocused, !isPicking { cards.lower() }
         }
     }
 
@@ -278,30 +461,133 @@ struct InboxReplyField: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var sendButton: some View {
-        Button(action: send) {
-            Group {
-                if isSending {
-                    ProgressView().frame(width: 32, height: 32)
-                } else {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 17, weight: .medium))
-                        .frame(width: 32, height: 32)
-                        .background(canSend ? Color.accentColor : Color(uiColor: .quaternaryLabel), in: Circle())
-                        .foregroundStyle(canSend ? .white : .secondary)
-                }
-            }
-            .frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!canSend || scenePhase != .active)
-        .accessibilityLabel("Send Reply")
-        .accessibilityShowsLargeContentViewer()
-    }
-
     private func send() {
         guard canSend else { return }
         let session = session
         Task { await cards.send(inbox) { await session.send() } }
+    }
+}
+
+extension InboxCards.Inbox {
+    /// A card that waits for you wears the request's wash, and one with only messages the agent bubble's.
+    var surface: TranscriptSurface { isWaiting ? .pendingAgent : .agent }
+
+    func tint(in colorScheme: ColorScheme) -> Color {
+        isWaiting ? Channel.Attention.waiting.color(in: colorScheme) : .secondary
+    }
+}
+
+extension View {
+    /// The row's avatar, which wears the done check once the row's reply sends from its card, then
+    /// settles back to the channel's own avatar.
+    func inboxCheck(_ check: CardChecks.Check?) -> some View {
+        // The check's mark settles on the channel's own avatar, so handing back to it is invisible.
+        ZStack {
+            if let check {
+                InboxCheckMark(check: check, avatar: self).transition(.identity)
+            } else {
+                self.transition(.identity)
+            }
+        }
+    }
+
+    /// Lifts the open card above the list from its row at `card` in global space, drawn by `lifted`,
+    /// and rises above the keyboard. One tap on the dimmed list lowers it. Once its reply sends, the
+    /// card shrinks back into its row, drawn by `row`. Holds the list while lifted, and lowers and folds
+    /// the open card when anything in `context` changes. Reports the list's visible area in global
+    /// space to `bounds` while the card isn't lifted.
+    func inboxCardList<Card: View, Row: View>(
+        _ cards: InboxCards, card: CGRect?, targets: [ChannelTarget], bounds: Binding<CGRect>,
+        endsWhenChanging context: [AnyHashable?],
+        @ViewBuilder lifted: @escaping (_ target: ChannelTarget, _ maxHeight: CGFloat) -> Card,
+        @ViewBuilder row: @escaping (_ target: ChannelTarget) -> Row
+    ) -> some View {
+        modifier(InboxCardList(cards: cards, card: card, targets: targets, bounds: bounds, context: context,
+                               lifted: lifted, row: row))
+    }
+}
+
+private struct InboxCardList<Card: View, Row: View>: ViewModifier {
+    let cards: InboxCards
+    let card: CGRect?
+    let targets: [ChannelTarget]
+    @Binding var bounds: CGRect
+    let context: [AnyHashable?]
+    let lifted: (ChannelTarget, CGFloat) -> Card
+    let row: (ChannelTarget) -> Row
+    /// The lifted card's row, kept while the card shrinks back into it.
+    @ViewState private var cardRow: CGRect?
+
+    func body(content: Content) -> some View {
+        let target = cards.isLifted ? cards.opened : cards.landing
+        content
+            // Leaving the app or the channel leaving the list only lowers the card.
+            .cardList(isLifted: cards.isLifted, target: cards.opened, targets: targets, endsWhenChanging: [],
+                      end: cards.lower) { list in
+                Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    if !cards.isLifted { bounds = frame }
+                }
+                if cards.isLifted {
+                    // Puts the keyboard away, keeping the words, and opens nothing beneath.
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: cards.lower)
+                        .accessibilityHidden(true)
+                }
+                if let target, let cardRow {
+                    let row = cardRow.offsetBy(dx: -list.minX, dy: -list.minY)
+                    // The list's visible area, above the keyboard, inside the safe area and any bar.
+                    let room = CGRect(origin: .zero, size: list.size).insetBy(dx: 0, dy: 8)
+                    CardLayout(placement: .init(row: row, room: room), x: row.minX, isLifted: cards.isLifted) {
+                        landing(target, maxHeight: room.height)
+                            .frame(width: row.width)
+                    }
+                }
+            }
+            .onChange(of: context) { cards.leave() }
+            .onChange(of: card) { _, card in
+                if let card { cardRow = card }
+            }
+            // Another card lifts from its own row, once the list reports it.
+            .onChange(of: target) { cardRow = nil }
+    }
+
+    /// The lifted card, or, once it sends, its row with the check, which the card's shape clips as
+    /// it shrinks onto the list's own. The base and shadow sit outside the clip and fade as it lands,
+    /// and the card draws its own wash and edge.
+    private func landing(_ target: ChannelTarget, maxHeight: CGFloat) -> some View {
+        ZStack(alignment: .top) {
+            if cards.isLifted {
+                lifted(target, maxHeight)
+            } else {
+                row(target)
+                    .environment(\.cardMarkTaps, false)
+            }
+        }
+        .clipShape(CardShape())
+        .background {
+            CardSurface(surface: .agent, tint: .clear, base: cards.isLifted, wash: false, edge: false,
+                        shadow: cards.isLifted)
+        }
+        .accessibilityAddTraits(cards.isLifted ? .isModal : [])
+        .accessibilityHidden(!cards.isLifted)
+        .allowsHitTesting(cards.isLifted)
+    }
+}
+
+/// The card's mark on a row whose card has just shrunk into it. The row only now draws it, so it
+/// starts on the channel's avatar and swaps to the check once it's on screen.
+private struct InboxCheckMark<Avatar: View>: View {
+    let check: CardChecks.Check
+    let avatar: Avatar
+    @ViewState private var glyph = CardMark.Glyph.channel
+
+    var body: some View {
+        avatar.cardMark(glyph)
+            .task(id: check) {
+                withAnimation((check == .sent ? CardMotion.sent : .settle).animation) {
+                    glyph = check == .sent ? .check : .channel
+                }
+            }
     }
 }

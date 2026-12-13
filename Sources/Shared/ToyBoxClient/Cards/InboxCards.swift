@@ -2,61 +2,119 @@ import ToyBoxKit
 import Foundation
 import Observation
 
-/// The answers on the phone's Inbox page. A channel's inbox has one reply field, always there, which
-/// edits the channel's own draft, so its words show in the channel too and leaving keeps every one. A
-/// choice sends as written only while its request is the one open, decided as it's tapped, and
-/// otherwise joins that reply. A reply goes to the outbox, so the page lets it go at once, and one that
-/// ends Not sent waits in its channel with Retry. It holds the page's rules, and the app draws them and
-/// supplies their motion.
+/// The inbox cards in the phone's channel list. A row with something in its inbox opens its card in
+/// place on a tap, one at a time, and nothing opens on its own. The card lists the channel's whole
+/// inbox as it changes, and the app folds it once you've read through it with nothing typed. Its reply
+/// edits the channel's own draft, so its words show in the channel too and leaving keeps every one,
+/// and focusing it lifts the card above the dimmed list. A choice sends as written only while its request is the one open, decided
+/// as it's tapped, and otherwise joins that reply. A reply goes to the outbox, so the card lands back
+/// in its row with the check at once, and one that ends Not sent waits in its channel with Retry. It
+/// holds the cards' rules, and the app draws them and supplies their motion.
 @MainActor @Observable
 public final class InboxCards {
+    /// The row whose card the person opened.
+    public private(set) var opened: ChannelTarget?
+    /// True while the open card's reply is focused, lifted above the list with every other row dimmed.
+    public private(set) var isLifted = false
+    /// A sent lifted card's row while the card shrinks from above the list back into it.
+    package private(set) var landing: ChannelTarget?
     /// The inbox whose answer the outbox is saving, as it was when it went, which holds its choices
     /// for that moment.
     public private(set) var sending: Inbox?
-    /// The latest choice to join a reply, which the inbox's field puts in through its own editor, so
+    /// The latest choice to join a reply, which the card's field puts in through its own editor, so
     /// Undo takes it back out.
     public private(set) var addition: Addition?
-    @ObservationIgnored private var composers: [ChannelTarget: ChannelComposerSession] = [:]
+    @ObservationIgnored private var composer: ChannelComposerSession?
+    @ObservationIgnored private let checks: CardChecks
     @ObservationIgnored private let draft: @MainActor (ChannelStore) -> ComposerDraft
-    @ObservationIgnored private let animate: @MainActor (CardMotion, () -> Void) -> Void
     @ObservationIgnored private let announce: @MainActor (String) -> Void
 
     /// - Parameters:
+    ///   - checks: The list's done checks, which a row wears once its reply sends, and the cards' motion.
     ///   - draft: The channel's composer draft, which the reply field edits.
-    ///   - animate: Plays a reply's beat.
     ///   - announce: Speaks a VoiceOver announcement.
-    public init(draft: @escaping @MainActor (ChannelStore) -> ComposerDraft,
-                animate: @escaping @MainActor (CardMotion, () -> Void) -> Void,
+    public init(checks: CardChecks, draft: @escaping @MainActor (ChannelStore) -> ComposerDraft,
                 announce: @escaping @MainActor (String) -> Void = CardMotion.announce) {
+        self.checks = checks
         self.draft = draft
-        self.animate = animate
         self.announce = announce
     }
 
-    /// The channel's own reply, which the inbox's field edits.
+    /// Opens a row's card, folding any other.
+    public func open(_ target: ChannelTarget) {
+        guard !isLifted, sending == nil, opened != target else { return }
+        checks.clear(target)
+        checks.animate(.open) { opened = target }
+    }
+
+    /// Folds the open card back into its row, or only `target`'s, unless its reply is lifted or saving.
+    public func fold(_ target: ChannelTarget? = nil) {
+        guard let opened, target == nil || target == opened, !isLifted, sending == nil else { return }
+        checks.animate(.open) { self.opened = nil }
+    }
+
+    /// Lifts the open card above the list for its reply.
+    public func lift(_ target: ChannelTarget) {
+        guard opened == target, !isLifted, sending == nil else { return }
+        checks.animate(.open) { isLifted = true }
+    }
+
+    /// Lowers the lifted card back into its row, with its words in the channel's draft. Leaving the
+    /// app lowers it too, and the card stays open.
+    public func lower() {
+        guard isLifted, sending == nil else { return }
+        checks.animate(.open) { isLifted = false }
+    }
+
+    /// Lowers and folds the card when the person goes somewhere from the list.
+    public func leave() {
+        guard opened != nil, sending == nil else { return }
+        checks.animate(.open) {
+            isLifted = false
+            opened = nil
+        }
+    }
+
+    /// The rows whose bottom line the open card covers: its own, and the one above, whose line is the
+    /// card's top. `order` is the list's channels, top to bottom.
+    package func hiddenLines(order: [ChannelTarget]) -> Set<ChannelTarget> {
+        guard let opened, let index = order.firstIndex(of: opened) else { return [] }
+        return Set([opened] + order[..<index].suffix(1))
+    }
+
+    /// The channel's own reply, which the card's field edits.
     public func composer(for inbox: Inbox, on catalog: ChannelCatalogStore) -> ChannelComposerSession {
         let store = catalog.channel(id: inbox.channel.id)
-        if let composer = composers[inbox.target], composer.store === store { return composer }
-        // The page sends without opening the channel, so it waits for the channel list's connection.
+        if let composer, composer.store === store { return composer }
+        // The card sends without opening the channel, so it waits for the channel list's connection.
+        // The draft is shared, so a card opened again picks up the words its last one left.
         let composer = ChannelComposerSession(store: store, draft: draft(store)) { [unowned catalog] in
             catalog.phase.failure == nil
         }
-        composers[inbox.target] = composer
+        self.composer = composer
         return composer
     }
 
     /// A tapped choice, decided from the channel as the catalog has it now. It sends as written while
-    /// its request is the one open, and otherwise joins the reply.
+    /// its request is the one open, and otherwise joins the reply, lifting its card.
     public func choose(_ choice: String, answering request: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) async {
         let channel = catalog.channels.first { $0.id == inbox.channel.id }
         guard channel?.choiceSends(answering: request) == true else {
             addition = Addition(target: inbox.target, words: choice)
+            lift(inbox.target)
             return
         }
         guard sending == nil, let outbox = catalog.outbox else { return }
         sending = inbox
         await outbox.send(choice, to: inbox.channel.id, on: catalog.api.baseURL, answering: request)
-        sent(inbox)
+        await sent(inbox)
+    }
+
+    /// Takes the choice waiting to join `target`'s reply, once, for the field to put in.
+    public func takeAddition(for target: ChannelTarget) -> String? {
+        guard let addition, addition.target == target else { return nil }
+        self.addition = nil
+        return addition.words
     }
 
     /// Sends the channel's reply through `send`, which the field's own send makes, true once the outbox
@@ -68,12 +126,26 @@ public final class InboxCards {
             sending = nil
             return
         }
-        sent(inbox)
+        await sent(inbox)
     }
 
-    private func sent(_ inbox: Inbox) {
-        animate(.sent) { sending = nil }
+    private func sent(_ inbox: Inbox) async {
+        let lands = isLifted && opened == inbox.target
+        // The card shrinks straight back into its row, which wears the check, and nothing else opens.
+        // Each row's check settles on its own, so answering another card leaves this one's in place.
+        checks.animate(.sent) {
+            sending = nil
+            if opened == inbox.target {
+                opened = nil
+                isLifted = false
+            }
+            checks.sent(inbox.target)
+            if lands { landing = inbox.target }
+        }
         announce("Reply sent in \(inbox.channel.name)")
+        guard lands else { return }
+        await checks.pause(.seconds(0.35))
+        if landing == inbox.target { landing = nil }
     }
 }
 
@@ -85,10 +157,10 @@ extension InboxCards {
         private let id = UUID()
     }
 
-    /// A channel's inbox on its server, as the page shows it.
+    /// A channel's inbox on its server, as its card shows it.
     public struct Inbox: Equatable, Identifiable, Sendable {
         public let target: ChannelTarget
-        /// The channel as the sidebar shows it. The Inbox page keeps a channel whose inbox empties.
+        /// The channel as the list shows it.
         public var channel: Channel
         /// The channel's agents, who sent its messages.
         public var agents: [ChannelAgent]
@@ -105,7 +177,7 @@ extension InboxCards {
         public var isWaiting: Bool { messages.contains { $0.request == true } }
 
         /// The member who sent a message, or nil for the lead, the channel's usual voice, which the
-        /// page doesn't name.
+        /// card doesn't name.
         public func member(of message: ChannelMessage) -> ChannelAgent? {
             guard let sender = message.sender.agentId, sender != channel.id else { return nil }
             return ChannelAgent(id: sender, in: agents)
