@@ -92,21 +92,18 @@ public struct TranscriptRequestActions: View {
         self.onReply = onReply
     }
 
-    /// An inbox card's request's actions, whose choices hold while the one chosen is saved. While the
-    /// card holds a typed reply, a choice adds to it and Reply steps aside for its field.
+    /// An inbox's request's actions, whose choices hold while the one chosen is saved. The inbox's
+    /// reply field is always there, so it has no Reply.
     package init(_ request: ChannelMessage, in inbox: InboxCards.Inbox, cards: InboxCards, isConnected: Bool,
-                 spacing: CGFloat, onChoose: @escaping (String) -> Void, onReply: @escaping () -> Void) {
-        let isAnswering = cards.replying?.target == inbox.target
-        let isHeld = isAnswering && cards.phase == .sending
-        let isTyping = isAnswering && cards.phase == .composing
-        let sends = inbox.choiceSends && !isTyping
+                 spacing: CGFloat, onChoose: @escaping (String) -> Void) {
+        let isHeld = cards.sending?.target == inbox.target
         let text = request.text.isEmpty ? ChannelRequestMessage(message: request, agents: inbox.agents).quote : request.text
         self.init(spacing: spacing, sequence: request.sequence,
                   choices: .init(sequence: request.sequence, labels: request.suggestedReplies,
-                                 isConnected: isConnected || isHeld, sends: sends),
-                  replyHelp: "Reply to \(inbox.sender(of: request)?.name ?? "the request")",
+                                 isConnected: isConnected || isHeld,
+                                 sends: inbox.channel.choiceSends(answering: request.sequence)),
                   readAloud: .init(channelID: inbox.channel.id, sequence: request.sequence, text: text),
-                  onChoose: onChoose, onReply: isTyping ? nil : onReply)
+                  onChoose: onChoose)
         self.isHeld = isHeld
     }
 

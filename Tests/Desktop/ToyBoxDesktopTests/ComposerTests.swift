@@ -887,6 +887,64 @@ struct ComposerTests {
         #expect(draft.text.lowercased().contains("tighten"))
     }
 
+    /// An emptied inbox's Next sits above the channel's reply, so Return goes on to the next channel
+    /// only while the reply isn't focused, and sends what you're writing while it is.
+    @Test func inboxNextTakesReturnOnlyWhileTheReplyUnderItIsntFocused() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "tbm-inbox-next-\(UUID())", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // No catalog lists the server, so the outbox keeps the reply without posting it. The store
+        // holds its outbox weakly.
+        let outbox = ChannelOutbox(folder: folder)
+        let store = ChannelStore(id: "test", api: try ChannelAPI(serverURL: "http://127.0.0.1:3210"))
+        store.outbox = outbox
+        let draft = ComposerDraft()
+        let presses = InboxPresses()
+        let host = NSHostingView(rootView: InboxCaughtUpTestHost(
+            session: ChannelComposerSession(store: store, draft: draft) { true }, presses: presses))
+        host.sizingOptions = []
+        host.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        let window = KeyWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        // SwiftUI handles keys only for an ordered-in window, so keep it out of sight.
+        window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
+        window.orderFrontRegardless()
+        defer {
+            window.makeFirstResponder(nil)
+            window.orderOut(nil)
+            window.close()
+        }
+        try await waitUntil("the reply mounts", in: host) { replyField(in: host) != nil }
+        let field = try #require(replyField(in: host))
+        // As AppKit delivers a key, offering it as a shortcut before the focused view types it.
+        func pressReturn() throws {
+            let event = try key("\r", code: 36, in: window)
+            if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+        }
+
+        #expect(window.makeFirstResponder(host))
+        try pressReturn()
+        try await waitUntil("Return takes Next", in: host) { presses.next == 1 }
+
+        draft.text = "On it"
+        try await waitUntil("the reply shows the draft", in: host) { field.stringValue == "On it" }
+        #expect(window.makeFirstResponder(field))
+        try await waitUntil("the reply has the focus", in: host) { presses.engaged > 0 }
+        try pressReturn()
+        try await waitUntil("Return sends the reply or takes Next", in: host) { draft.text.isEmpty || presses.next > 1 }
+        #expect(presses.next == 1, "Return with the reply focused only sends it")
+        #expect(store.sending.map(\.text) == ["On it"])
+    }
+
+    private func replyField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        for child in view.subviews {
+            if let field = replyField(in: child) { return field }
+        }
+        return nil
+    }
+
     private func composerInput(in view: NSView) -> ComposerTextView? {
         if let input = view as? ComposerTextView { return input }
         for child in view.subviews {
@@ -913,6 +971,29 @@ struct ComposerTests {
             )
             .frame(height: height)
         }
+    }
+
+    /// An emptied channel on the Inbox page: Next above the channel's reply, sharing its focus as
+    /// `ChannelInbox` does.
+    private struct InboxCaughtUpTestHost: View {
+        let session: ChannelComposerSession
+        let presses: InboxPresses
+        @FocusState private var replying: Bool
+
+        var body: some View {
+            VStack(spacing: 12) {
+                ChannelInboxCaughtUp(next: .init(channel: "Launch notes") { presses.next += 1 }, replying: $replying)
+                ChannelInboxReply(session: session, prompt: "Message the team", isFocused: $replying,
+                                  engaged: { presses.engaged += 1 }, sent: {})
+            }
+            .padding()
+        }
+    }
+
+    /// Counts as key without taking the focus from the person's own windows.
+    private final class KeyWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var canBecomeKey: Bool { true }
     }
 
     /// Like a window switching channels, one composer that the shown draft passes through.
@@ -1083,4 +1164,10 @@ private extension DictationSystem {
         recognizers.indices.contains(session)
             && recognizers[session].results.contains { $0.text.localizedCaseInsensitiveContains(word) }
     }
+}
+
+/// What the inbox test's Next and reply were asked to do, observable so it can wait for each.
+@MainActor @Observable private final class InboxPresses {
+    var next = 0
+    var engaged = 0
 }

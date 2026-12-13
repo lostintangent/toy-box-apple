@@ -62,8 +62,6 @@ struct InboxPage: View {
                 }
             }
         }
-        // A reply's words stay in its channel's draft, which the channel's own composer opens with.
-        .onDisappear { cards.leave() }
     }
 
     private func page(_ group: Inbox.Group, next: Inbox.Group?) -> some View {
@@ -72,19 +70,18 @@ struct InboxPage: View {
                 ForEach(model.servers.shown.filter(\.connection.isFailing), id: \.api.baseURL) { catalog in
                     InboxServerProblem(catalog: catalog)
                 }
-                if group.isCaughtUp, let next {
-                    InboxNext(channel: next.channel.name) {
-                        cards.leave()
-                        inbox.selection = next.target
-                    }
-                } else {
-                    InboxCard(channel: group.channel, catalog: group.catalog, cards: cards)
-                }
+                InboxCard(channel: group.channel, catalog: group.catalog, cards: cards,
+                          next: next.map { next in .init(channel: next.channel.name) { inbox.selection = next.target } })
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
-        // Each channel starts at its top.
+        // The channel's reply, always there, on its own draft, so leaving keeps every word.
+        .safeAreaInset(edge: .bottom) {
+            InboxReplyField(inbox: .init(target: group.target, channel: group.channel, agents: group.agents),
+                            catalog: group.catalog, cards: cards)
+        }
+        // Each channel starts at its top, with its own reply.
         .id(group.target)
     }
 
@@ -93,10 +90,7 @@ struct InboxPage: View {
     @ViewBuilder
     private func channelPicker(_ groups: [Inbox.Group], selected: Inbox.Group) -> some View {
         let servers = model.servers.shown.filter { catalog in groups.contains { $0.catalog === catalog } }
-        Picker("Channel", selection: Binding(get: { selected.target }, set: { target in
-            cards.leave()
-            inbox.selection = target
-        })) {
+        Picker("Channel", selection: Binding(get: { selected.target }, set: { inbox.selection = $0 })) {
             if servers.count > 1 {
                 ForEach(servers, id: \.api.baseURL) { catalog in
                     Section(catalog.name) { channelItems(groups.filter { $0.catalog === catalog }) }
@@ -118,29 +112,6 @@ struct InboxPage: View {
     private func open(_ group: Inbox.Group) {
         let sequence = group.channel.inbox.first?.sequence
         Task { await model.openChannel(id: group.channel.id, sequence: sequence, on: group.target.serverURL) }
-    }
-}
-
-/// What a channel you've emptied shows while another has something for you: the way to it.
-private struct InboxNext: View {
-    let channel: String
-    let action: () -> Void
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Label("You’re caught up here", systemImage: "checkmark.circle")
-                .foregroundStyle(.secondary)
-            Button(action: action) {
-                HStack(spacing: 6) {
-                    Text("Next: \(channel)")
-                    Image(systemName: "arrow.right")
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
     }
 }
 

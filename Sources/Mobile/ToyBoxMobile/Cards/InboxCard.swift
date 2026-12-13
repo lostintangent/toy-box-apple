@@ -1,300 +1,294 @@
 import ToyBoxClient
 import ToyBoxKit
+import PhotosUI
 import SwiftUI
 import ToyBoxUI
+import UniformTypeIdentifiers
 
-// A channel's inbox card on the Inbox page: its open requests and unread messages for you, oldest
-// first, each with who sent it, and each request with its own choices and Reply.
-
-/// A channel's inbox, under the channel's heading, which opens the channel. It stays open, keeps its
-/// place once the inbox empties, and a typed reply's field and its Cancel and Send take its last line.
+/// A channel's inbox on the Inbox page, under the page's title: each message for you, oldest first,
+/// an open request on the transcript's wash with its choices. The channel's reply is the page's
+/// field, pinned below, so one emptied says you're caught up, offering the next channel where there
+/// is one.
 struct InboxCard: View {
     let channel: Channel
     let catalog: ChannelCatalogStore
     let cards: InboxCards
-    /// Names the channel's server under its name.
-    var showsServer = false
+    /// The page's next channel with something for you, which this one offers once it empties.
+    var next: Next? = nil
     @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var colorScheme
 
     private var inbox: InboxCards.Inbox? {
         guard let target = catalog.target(channel.id) else { return nil }
-        // A reply being saved holds the card as it was.
-        if let replying = cards.replying, replying.target == target, cards.phase == .sending { return replying }
+        // A choice being saved holds the inbox as it was.
+        if let sending = cards.sending, sending.target == target { return sending }
         return .init(target: target, channel: channel, agents: model.listing(for: catalog).agents(channel))
-    }
-
-    /// Whether the card shows the typed reply's field.
-    private var isTyping: Bool {
-        cards.phase == .composing && cards.replying?.target == inbox?.target
     }
 
     var body: some View {
         if let inbox {
-            card(inbox)
-        }
-    }
-
-    private func card(_ inbox: InboxCards.Inbox) -> some View {
-        HStack(alignment: .cardMark, spacing: 12) {
-            ChannelMark(inbox.channel.avatar, api: catalog.api, size: 28)
-            VStack(alignment: .leading, spacing: 0) {
-                heading(inbox)
-                    // Centers the mark on the name, like a channel row.
-                    .alignmentGuide(.cardMark) { $0[VerticalAlignment.center] }
-                    .padding(.bottom, 8)
-                messages(inbox)
-                footer(inbox)
-            }
-        }
-        .padding(12)
-        .background { CardSurface(surface: inbox.surface, tint: inbox.tint(in: colorScheme)) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(inbox.channel.name) inbox")
-        .accessibilityAction(.escape) {
-            if isTyping { cards.cancel() }
-        }
-    }
-
-    private func messages(_ inbox: InboxCards.Inbox) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if inbox.messages.isEmpty {
-                Text("You’re caught up")
-                    .font(.body)
-                    .foregroundStyle(ChannelInk.secondary)
-            }
-            ForEach(Array(inbox.messages.enumerated()), id: \.element.id) { index, message in
-                if index > 0 {
-                    Divider().padding(.vertical, 12)
-                }
-                InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards) { choice in
-                    Task { await cards.send(choice, to: message, in: inbox, on: catalog) }
-                } reply: {
-                    cards.reply(in: inbox, on: catalog)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func heading(_ inbox: InboxCards.Inbox) -> some View {
-        let channel = inbox.channel
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Button { open(inbox) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(channel.name)
-                        .font(.headline)
-                        .lineLimit(1)
-                    if showsServer {
-                        Text(catalog.name)
-                            .font(.footnote)
-                            .foregroundStyle(ChannelInk.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+            // The outbox answers a request as soon as it has the reply, so a held inbox shows its own.
+            let messages = cards.sending?.target == inbox.target ? inbox.messages : catalog.unanswered(inbox.channel)
+            if messages.isEmpty {
+                caughtUp
+            } else {
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(messages) { message in
+                        InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards)
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(showsServer ? "\(channel.name), \(catalog.name)" : channel.name)
-            .accessibilityValue(channel.inboxSpoken ?? "")
-            .accessibilityHint("Opens the channel")
-            ChannelSidebarRow.Activity(channel: channel, now: .now, isCollapsed: true)
-                .contentShape(Rectangle())
-                .onTapGesture { open(inbox) }
-                .accessibilityHidden(true)
-        }
-    }
-
-    @ViewBuilder private func footer(_ inbox: InboxCards.Inbox) -> some View {
-        if isTyping, let draft = cards.typedReply {
-            InboxReplyField(cards: cards, draft: draft, catalog: catalog,
-                            prompt: "Reply to \(inbox.agents.first?.name ?? inbox.channel.name)")
-                .padding(.top, 12)
-        } else {
-            let several = inbox.channel.requests.count > 1
-            // Messages without a request have nothing to answer, so the card offers one Reply to the channel.
-            let replies = inbox.channel.requests.isEmpty
-            // The row's own count, so Mark as Read shows exactly while the row looks unread.
-            let unread = inbox.channel.unreadCount > 0
-            if several || replies || unread {
-                VStack(alignment: .leading, spacing: 12) {
-                    if several {
-                        Label("\(inbox.channel.requests.count) requests are open, so a choice adds to your reply instead of sending.",
-                              systemImage: "info.circle")
-                            .font(.footnote)
-                            .foregroundStyle(ChannelInk.secondary)
-                            .labelStyle(InlineLabelStyle())
-                    }
-                    if replies || unread {
-                        ChoiceFlowLayout(spacing: 8) {
-                            if replies {
-                                Button { cards.reply(in: inbox, on: catalog) } label: {
-                                    Label("Reply", systemImage: "arrowshape.turn.up.left")
-                                }
-                                .accessibilityIdentifier("inbox-reply")
-                            }
-                            if unread {
-                                Button { Task { await catalog.markRead(inbox.channel.id) } } label: {
-                                    Label("Mark as Read", systemImage: "checkmark.message")
-                                }
-                                .accessibilityIdentifier("inbox-mark-read")
-                            }
+                    // The row's own count, so Mark as Read shows exactly while the row looks unread.
+                    if inbox.channel.unreadCount > 0 {
+                        Button { Task { await catalog.markRead(inbox.channel.id) } } label: {
+                            Label("Mark as Read", systemImage: "checkmark.message")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .font(.footnote)
-                        .labelStyle(InlineLabelStyle())
                         .tint(.primary)
+                        .accessibilityIdentifier("inbox-mark-read")
                     }
                 }
-                .padding(.top, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("\(inbox.channel.name) inbox")
             }
         }
     }
 
-    private func open(_ inbox: InboxCards.Inbox) {
-        let sequence = inbox.messages.first?.sequence
-        Task { await model.openChannel(id: inbox.channel.id, sequence: sequence, on: inbox.target.serverURL) }
+    /// "Here" stays honest while another channel waits.
+    private var caughtUp: some View {
+        VStack(spacing: 16) {
+            Label(next == nil ? "You’re caught up" : "You’re caught up here", systemImage: "checkmark.circle")
+                .foregroundStyle(.secondary)
+            if let next {
+                Button(action: next.go) {
+                    HStack(spacing: 6) {
+                        Text("Next: \(next.channel)")
+                        Image(systemName: "arrow.right")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
+    }
+
+    /// A channel to go on to, by its name.
+    struct Next {
+        let channel: String
+        let go: () -> Void
     }
 }
 
-/// One message in an inbox card: who sent it and when, whether it needs your reply, its words and
-/// attachments, then a request's own choices and Reply.
+/// One message for you, with its time ending its first line. The lead, the inbox's usual voice, goes
+/// unnamed, and a member's name and avatar start the line. An ordinary message keeps the gutter where
+/// its unread dot goes. An open request says it needs your reply, then sits on the transcript's wash
+/// with its attachments and choices.
 private struct InboxCardMessage: View {
     let message: ChannelMessage
     let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
     let cards: InboxCards
-    let choose: (String) -> Void
-    let reply: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    static let gutter: CGFloat = 20
 
     private var isRequest: Bool { message.request == true }
+    private var date: Date? { try? Date(message.timestamp, strategy: .iso8601) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            header
-            if !message.text.isEmpty {
-                TranscriptBody(text: message.text, agents: inbox.agents, baseURL: catalog.api.baseURL,
-                               surface: inbox.surface)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if !(message.attachments ?? []).isEmpty {
-                TranscriptRequestAttachments(message: message, agents: inbox.agents, api: catalog.api)
-            }
-            if isRequest {
-                // A choice holds the card as it was while it's saved, as the talk card holds its note.
-                TranscriptRequestActions(message, in: inbox, cards: cards, isConnected: catalog.phase.failure == nil,
-                                         spacing: 8, onChoose: choose, onReply: reply)
-                    .controlSize(.small)
+        if isRequest {
+            VStack(alignment: .leading, spacing: 8) {
+                firstLine {
+                    HStack(spacing: 6) {
+                        Image(systemName: Channel.Attention.waiting.symbol)
+                            .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
+                        Text("Needs your reply").fontWeight(.semibold)
+                    }
                     .font(.footnote)
-                    .labelStyle(InlineLabelStyle())
-                    .padding(.top, 4)
+                }
+                request
             }
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                if let member = inbox.member(of: message) {
+                    firstLine {
+                        HStack(spacing: 6) {
+                            AgentAvatarView(agent: member, size: 18)
+                            Text(member.name).fontWeight(.semibold).lineLimit(1)
+                        }
+                        .font(.footnote)
+                    }
+                    words(on: .canvas)
+                } else {
+                    firstLine { words(on: .canvas) }
+                }
+                attachments
+            }
+            .padding(.leading, Self.gutter)
         }
     }
 
-    private var header: some View {
-        let sender = inbox.sender(of: message)
-        let date = try? Date(message.timestamp, strategy: .iso8601)
-        return HStack(alignment: .center, spacing: 6) {
-            if let sender {
-                AgentAvatarView(agent: sender, size: 18)
-                Text(sender.name)
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-            }
+    /// A line that ends with the message's time.
+    private func firstLine(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            content().frame(maxWidth: .infinity, alignment: .leading)
             if let date {
                 Text(ChannelActivityTime.label(for: date, now: .now))
                     .font(.footnote)
                     .foregroundStyle(ChannelInk.secondary)
+                    .monospacedDigit()
                     .fixedSize()
-            }
-            if isRequest {
-                HStack(spacing: 4) {
-                    Image(systemName: Channel.Attention.waiting.symbol)
-                        .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
-                    Text("Needs your reply")
-                        .font(.footnote.weight(.semibold))
-                }
-                .fixedSize()
+                    .accessibilityLabel(ChannelActivityTime.spokenLabel(for: date, now: .now))
             }
         }
-        .font(.footnote)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([sender?.name, date.map { ChannelActivityTime.spokenLabel(for: $0, now: .now) },
-                             isRequest ? "Needs your reply" : nil].compactMap { $0 }.joined(separator: ", "))
     }
 
-    @Environment(\.colorScheme) private var colorScheme
-}
+    private func words(on surface: TranscriptSurface) -> some View {
+        TranscriptBody(text: message.text, agents: inbox.agents, baseURL: catalog.api.baseURL, surface: surface)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
-/// A list draws a bare label as its row's icon, in a column of its own, so Reply sets its arrow
-/// beside its title instead.
-private struct InlineLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            configuration.icon
-            configuration.title
+    @ViewBuilder private var attachments: some View {
+        if message.attachments?.isEmpty == false {
+            TranscriptRequestAttachments(message: message, agents: inbox.agents, api: catalog.api)
         }
     }
+
+    private var request: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !message.text.isEmpty { words(on: .pendingAgent) }
+            attachments
+            // A choice holds the inbox as it was while it's saved, as the talk card holds its note.
+            TranscriptRequestActions(message, in: inbox, cards: cards, isConnected: catalog.phase.failure == nil,
+                                     spacing: 8) { choice in
+                Task { await cards.choose(choice, answering: message.sequence, in: inbox, on: catalog) }
+            }
+            .controlSize(.small)
+            .font(.footnote)
+        }
+        .padding(12)
+        .transcriptBubble(.pendingAgent, cornerStyle: .continuous, canvasIsBlack: true)
+    }
 }
 
-/// A typed reply's field at the card's foot, then Cancel and Send. It edits the channel's own draft,
-/// so the words show in the channel too. Send waits for a connection to the channel's server, as the
-/// choices do, and the words stay until it's back.
+/// The channel's reply, pinned under its inbox on the page's glass, on the channel's own draft, so
+/// leaving keeps what you typed. A choice that joins the reply goes in through its editor and takes
+/// the focus, and Send waits for the channel list's connection, as the choices do.
 struct InboxReplyField: View {
+    let inbox: InboxCards.Inbox
     let cards: InboxCards
-    @Bindable var draft: ComposerDraft
-    let catalog: ChannelCatalogStore
-    let prompt: String
-    @FocusState private var focused: Bool
+    @ViewState private var session: ComposerSession
+    @ViewState private var showPhotos = false
+    @ViewState private var photoItems: [PhotosPickerItem] = []
+    @ViewState private var reattachingImageID: UUID?
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.softwareKeyboardIsVisible) private var keyboardIsVisible
+    @Environment(\.scenePhase) private var scenePhase
 
-    private var isConnected: Bool { catalog.phase.failure == nil }
+    init(inbox: InboxCards.Inbox, catalog: ChannelCatalogStore, cards: InboxCards) {
+        self.inbox = inbox
+        self.cards = cards
+        _session = .init(initialValue: ComposerSession(composer: cards.composer(for: inbox, on: catalog)))
+    }
+
+    private var draft: ComposerDraft { session.draft }
+    private var isSending: Bool { cards.sending?.target == inbox.target }
+    private var canSend: Bool { session.canSend && !isSending }
+    /// Text that centers on the photo button and Send at one line.
+    private static let insets = UIEdgeInsets(top: 12, left: 4, bottom: 12, right: 4)
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            TextField(prompt, text: $draft.text, axis: .vertical)
-                .font(.body)
-                .lineLimit(1...5)
-                .focused($focused)
-                .disabled(cards.phase != .composing)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAction(.escape) { cards.cancel() }
+        VStack(spacing: 0) {
             if !draft.attachments.isEmpty {
-                // The draft's attachments send with the reply, so the card says they're there.
-                Label(draft.attachments.count == 1 ? "1 attachment" : "\(draft.attachments.count) attachments",
-                      systemImage: "paperclip")
-                    .font(.footnote)
-                    .foregroundStyle(ChannelInk.secondary)
-                    .labelStyle(InlineLabelStyle())
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                ComposerImageStrip(draft: draft) { reattachingImageID = $0 }
             }
-            CardControls(canSend: cards.canSend && isConnected,
-                         isSending: cards.phase == .sending, sendLabel: "Send Reply", cancel: cards.cancel,
-                         send: { if isConnected { Task { await cards.send() } } })
-                // The circles end where the card's content does.
-                .padding(.trailing, -6)
+            if draft.isOverLimit || draft.error != nil {
+                notice.padding(.horizontal, 16).padding(.top, 10)
+            }
+            HStack(alignment: .bottom, spacing: 0) {
+                Button { showPhotos = true } label: { ComposerAttachmentLabel() }
+                    .accessibilityLabel("Attach images and videos")
+                    .accessibilityShowsLargeContentViewer()
+                ZStack(alignment: .topLeading) {
+                    if draft.text.isEmpty {
+                        let lead = inbox.agents.first { $0.id == inbox.channel.id }?.name ?? "Lead"
+                        ComposerPlaceholder(isListening: false,
+                                            prompt: inbox.channel.requests.isEmpty ? "Message your team" : "Reply to \(lead)",
+                                            shortPrompt: inbox.channel.requests.isEmpty ? "Message" : "Reply")
+                            .padding(.leading, Self.insets.left)
+                            .padding(.top, Self.insets.top)
+                            .accessibilityHidden(true)
+                    }
+                    NativeComposerInput(
+                        text: Bindable(draft).text, editor: session.editor, completionIsVisible: false,
+                        onSend: send, onCompletionKey: { _ in false },
+                        onPasteImages: { providers in for provider in providers { draft.attachProvider(provider) } },
+                        insets: Self.insets)
+                }
+                sendButton
+            }
+            .padding(.horizontal, 4)
         }
-        .task { focused = true }
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal, sizeClass == .compact ? 12 : 16)
+        .padding(.bottom, ComposerBottomSpacing.value(compact: sizeClass == .compact, keyboardVisible: keyboardIsVisible))
+        .photosPicker(isPresented: $showPhotos, selection: $photoItems, matching: .any(of: [.images, .videos]),
+                      preferredItemEncoding: .current)
+        .fileImporter(isPresented: Binding(get: { reattachingImageID != nil }, set: { if !$0 { reattachingImageID = nil } }),
+                      allowedContentTypes: [.image, .movie]) { [draft] result in
+            if let id = reattachingImageID, case .success(let url) = result {
+                Task { _ = await draft.reattach(id: id, from: url) }
+            }
+            reattachingImageID = nil
+        }
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            photoItems = []
+            let session = session
+            Task { await session.importPhotos(items) }
+        }
+        .onChange(of: cards.addition) { _, addition in
+            guard let addition, addition.target == inbox.target else { return }
+            session.addToReply(addition.words)
+        }
     }
-}
 
-extension InboxCards.Inbox {
-    /// A card that waits for you wears the request's wash, and one with only messages the agent bubble's.
-    var surface: TranscriptSurface { isWaiting ? .pendingAgent : .agent }
-
-    func tint(in colorScheme: ColorScheme) -> Color {
-        isWaiting ? Channel.Attention.waiting.color(in: colorScheme) : .secondary
-    }
-}
-
-private extension VerticalAlignment {
-    /// Centers the channel's mark on the card's heading.
-    enum CardMark: AlignmentID {
-        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[VerticalAlignment.center] }
+    private var notice: some View {
+        Label {
+            Text(draft.isOverLimit ? "Messages are limited to 12,000 characters." : draft.error ?? "")
+        } icon: {
+            Image(systemName: "exclamationmark.circle").foregroundStyle(.red)
+        }
+        .font(.footnote)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    static let cardMark = VerticalAlignment(CardMark.self)
+    private var sendButton: some View {
+        Button(action: send) {
+            Group {
+                if isSending {
+                    ProgressView().frame(width: 32, height: 32)
+                } else {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 17, weight: .medium))
+                        .frame(width: 32, height: 32)
+                        .background(canSend ? Color.accentColor : Color(uiColor: .quaternaryLabel), in: Circle())
+                        .foregroundStyle(canSend ? .white : .secondary)
+                }
+            }
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canSend || scenePhase != .active)
+        .accessibilityLabel("Send Reply")
+        .accessibilityShowsLargeContentViewer()
+    }
+
+    private func send() {
+        guard canSend else { return }
+        let session = session
+        Task { await cards.send(inbox) { await session.send() } }
+    }
 }

@@ -15,6 +15,13 @@ extension Channel {
         return "\(ChannelAgent(id: sender, in: agents).name): \(line)"
     }
 
+    /// Whether a choice on the request at `sequence` sends at once, asked as it's drawn and again as
+    /// it's tapped: only while it's the one open request. A reply answers every open request, so with
+    /// several, or once this one is gone, the choice joins the reply instead.
+    public func choiceSends(answering sequence: Int) -> Bool {
+        SuggestedReplies.choiceSends(openRequests: requests.count) && requests.contains { $0.sequence == sequence }
+    }
+
     /// The inbox's unread messages. An open request you've read stays in the inbox without counting.
     public var unreadCount: Int {
         inbox.count { $0.sequence > seenThrough }

@@ -40,9 +40,21 @@ struct ChannelTests {
         #expect(channel.attention == .unread && channel.canMarkRead)
     }
 
-    private func message(_ sequence: Int) -> ChannelMessage {
+    @Test func aChoiceSendsOnlyWhileItsRequestIsTheOneOpen() {
+        var channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
+                              latestSequence: 12, inbox: [message(10, request: true), message(11)],
+                              updatedAt: "2026-10-01T00:00:00Z")
+        #expect(channel.choiceSends(answering: 10))
+        channel.inbox.append(message(12, request: true))
+        #expect(!channel.choiceSends(answering: 10) && !channel.choiceSends(answering: 12),
+                "A reply answers both, so a choice joins it")
+        channel.inbox = [message(12, request: true)]
+        #expect(!channel.choiceSends(answering: 10), "A choice on a request that's gone joins the reply")
+    }
+
+    private func message(_ sequence: Int, request: Bool = false) -> ChannelMessage {
         .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-01T00:00:00Z", sender: .agent("test"),
-              content: .text("For you"))
+              content: .text("For you"), request: request ? true : nil)
     }
 
     @Test func anArchivedChannelKeepsItsRowsAttentionButNothingCountsIt() {

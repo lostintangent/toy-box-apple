@@ -394,12 +394,15 @@ struct ComposerMentionList: View {
 
 struct ComposerPlaceholder: View {
     let isListening: Bool
+    var prompt = "Message your team"
+    /// What the prompt drops to where it doesn't fit.
+    var shortPrompt = "Message"
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            Text(isListening ? "Listening\u{2026}" : "Message your team")
+            Text(isListening ? "Listening\u{2026}" : prompt)
                 .fixedSize(horizontal: true, vertical: false)
-            Text(isListening ? "Listening" : "Message")
+            Text(isListening ? "Listening" : shortPrompt)
                 .fixedSize(horizontal: true, vertical: false)
         }
         .font(.body)
