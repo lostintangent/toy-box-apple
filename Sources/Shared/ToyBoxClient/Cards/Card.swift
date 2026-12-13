@@ -5,8 +5,8 @@ import Observation
 
 // What the cards share, the talk card and the inbox's cards, so they move, sit and settle alike.
 
-/// A card's beats, which the app animates. A card that closes without
-/// sending plays `open` in reverse.
+/// A card's beats, which the app animates. A talk card that closes without sending plays `open` in
+/// reverse, and an inbox card lowered without sending lands in `sent`'s.
 public enum CardMotion: Sendable {
     case open, sent, settle
 
