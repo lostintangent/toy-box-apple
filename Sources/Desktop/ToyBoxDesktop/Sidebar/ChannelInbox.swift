@@ -160,7 +160,7 @@ private struct ChannelInboxMessage: View {
                           body: .system(size: TranscriptKit.TranscriptMarkdown.bodySize * scale),
                           caption: .system(size: 12 * scale), avatar: 16,
                           label: ChannelInbox.label, secondary: ChannelInbox.secondaryText,
-                          bubble: (spacing: 8, inset: 10, canvasIsBlack: false),
+                          bubble: (spacing: 8, inset: 10),
                           choices: (spacing: 6, font: .system(size: 11 * scale)))
     }
 }

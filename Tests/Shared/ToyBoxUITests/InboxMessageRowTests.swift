@@ -1,4 +1,3 @@
-import CoreGraphics
 @testable import ToyBoxClient
 import ToyBoxKit
 import SwiftUI
@@ -16,7 +15,7 @@ struct InboxMessageRowTests {
                                      channel: channel, agents: [])
         let style = InboxMessageStyle(gutter: 22, mark: 16, dot: 7, symbol: .system(size: 13), body: .system(size: 14),
                                       caption: .system(size: 12), avatar: 16, label: .black, secondary: .gray,
-                                      bubble: (spacing: 8, inset: 10, canvasIsBlack: false),
+                                      bubble: (spacing: 8, inset: 10),
                                       choices: (spacing: 6, font: .system(size: 11)))
         func markRows(_ text: String) throws -> ClosedRange<Int> {
             let request = ChannelMessage(
@@ -29,30 +28,19 @@ struct InboxMessageRowTests {
             } attachments: {
                 Color.blue.frame(width: 48, height: 48)
             }
-            return try #require(inkedRows(of: row.frame(width: 320).background(.white), leading: 22))
+            return try #require(try inkedRows(of: row.frame(width: 320).background(.white), leading: 22))
         }
         // Without the blank first line, the mark would center on the choices' labels, below the image.
         #expect(try markRows("") == markRows("Where should the library go?"))
     }
 
     /// The rows where anything but the white background shows in the leading `width` points.
-    private func inkedRows(of content: some View, leading width: Int) -> ClosedRange<Int>? {
-        let renderer = ImageRenderer(content: content)
-        var rows: [Int] = []
-        renderer.render { size, draw in
-            let (columns, height) = (Int(size.width.rounded(.up)), Int(size.height.rounded(.up)))
-            var pixels = [UInt8](repeating: 0, count: columns * height * 4)
-            pixels.withUnsafeMutableBytes { bytes in
-                guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
-                    data: bytes.baseAddress, width: columns, height: height, bitsPerComponent: 8, bytesPerRow: columns * 4,
-                    space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-                draw(context)
-            }
-            rows = (0..<height).filter { row in
-                (0..<width).contains { column in
-                    let pixel = (row * columns + column) * 4
-                    return pixels[pixel..<pixel + 3].contains { $0 < 200 }
-                }
+    private func inkedRows(of content: some View, leading width: Int) throws -> ClosedRange<Int>? {
+        let image = try rendered(content, scale: 1)
+        let rows = (0..<image.height).filter { row in
+            (0..<width).contains { column in
+                let pixel = (row * image.width + column) * 4
+                return image.pixels[pixel..<pixel + 3].contains { $0 < 200 }
             }
         }
         return rows.first.flatMap { first in rows.last.map { first...$0 } }

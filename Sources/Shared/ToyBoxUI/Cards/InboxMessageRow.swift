@@ -133,8 +133,7 @@ package struct InboxMessageRow<Words: View, Attachments: View>: View {
             }
         }
         .padding(style.bubble.inset)
-        .transcriptBubble(.pendingAgent, cornerRadius: style.bubble.inset, cornerStyle: .continuous,
-                          canvasIsBlack: style.bubble.canvasIsBlack)
+        .transcriptBubble(.pendingAgent, cornerRadius: style.bubble.inset, cornerStyle: .continuous)
     }
 }
 
@@ -149,13 +148,12 @@ package struct InboxMessageStyle {
     let avatar: CGFloat
     /// The sender's name and the time.
     let label: Color, secondary: Color
-    /// A request's bubble: the space between its parts, its padding, which its corners match, and
-    /// whether it sits on the phone's black canvas.
-    let bubble: (spacing: CGFloat, inset: CGFloat, canvasIsBlack: Bool)
+    /// A request's bubble: the space between its parts, and its padding, which its corners match.
+    let bubble: (spacing: CGFloat, inset: CGFloat)
     let choices: (spacing: CGFloat, font: Font)
 
     package init(gutter: CGFloat, mark: CGFloat, dot: CGFloat, symbol: Font, body: Font, caption: Font, avatar: CGFloat,
-                 label: Color, secondary: Color, bubble: (spacing: CGFloat, inset: CGFloat, canvasIsBlack: Bool),
+                 label: Color, secondary: Color, bubble: (spacing: CGFloat, inset: CGFloat),
                  choices: (spacing: CGFloat, font: Font)) {
         (self.gutter, self.mark, self.dot, self.symbol) = (gutter, mark, dot, symbol)
         (self.body, self.caption, self.avatar, self.label, self.secondary) = (body, caption, avatar, label, secondary)

@@ -174,7 +174,7 @@ private struct InboxCardMessage: View {
     private static let style = InboxMessageStyle(
         gutter: InboxCard.column, mark: 28, dot: 10, symbol: .footnote.weight(.semibold), body: .body,
         caption: .footnote, avatar: 18, label: .primary, secondary: ChannelInk.secondary,
-        bubble: (spacing: 10, inset: 12, canvasIsBlack: true), choices: (spacing: 8, font: .footnote))
+        bubble: (spacing: 10, inset: 12), choices: (spacing: 8, font: .footnote))
 }
 
 /// Stacks the card's heading, messages and reply, giving the messages, marked `GivesWay`, whatever
