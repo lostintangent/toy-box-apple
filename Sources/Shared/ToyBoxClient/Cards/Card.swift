@@ -52,18 +52,26 @@ public final class CardChecks {
     /// The rows wearing a check, by channel on its server.
     package private(set) var rows: [ChannelTarget: Check] = [:]
     @ObservationIgnored private var settles: [ChannelTarget: Task<Void, Never>] = [:]
-    /// Applies one beat's change in that beat's motion.
-    @ObservationIgnored package let animate: @MainActor (CardMotion, () -> Void) -> Void
+    @ObservationIgnored private let play: @MainActor (CardMotion, () -> Void, @escaping @MainActor () -> Void) -> Void
     /// Waits while a beat's motion plays, before the next beat.
     @ObservationIgnored package let pause: @MainActor (Duration) async -> Void
 
-    public init(animate: @escaping @MainActor (CardMotion, () -> Void) -> Void,
+    /// - Parameters:
+    ///   - animate: Applies one beat's change in that beat's motion, and calls back once it has played.
+    ///   - pause: Waits a set time, as a check holds before it settles.
+    public init(animate: @escaping @MainActor (CardMotion, () -> Void, _ completion: @escaping @MainActor () -> Void) -> Void,
                  pause: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
-        self.animate = animate
+        self.play = animate
         self.pause = pause
     }
 
     public subscript(target: ChannelTarget) -> Check? { rows[target] }
+
+    /// Applies one beat's change in that beat's motion, calling `completion` once the motion has played.
+    package func animate(_ motion: CardMotion, _ change: () -> Void,
+                         completion: @escaping @MainActor () -> Void = {}) {
+        play(motion, change, completion)
+    }
 
     /// Puts the check on the row as its card starts closing, and settles it `hold` later, about two
     /// seconds after the card lands.

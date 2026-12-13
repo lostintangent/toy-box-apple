@@ -193,15 +193,27 @@ struct TalkRecorderTests {
     }
 }
 
-/// Holds each pause in a card's motion until the test ends it, and logs each beat's motion.
+/// Holds each pause in a card's motion until the test ends it, and each beat's motion playing until the
+/// test finishes it, and logs each beat's motion.
 @MainActor @Observable final class CardBeats {
     private(set) var waiting: [Duration] = []
     private(set) var motions: [CardMotion] = []
     @ObservationIgnored private var held: [(id: UUID, continuation: CheckedContinuation<Void, Never>)] = []
+    @ObservationIgnored private var playing: [(motion: CardMotion, completion: @MainActor () -> Void)] = []
 
-    func animate(_ motion: CardMotion, _ change: () -> Void) {
+    func animate(_ motion: CardMotion, _ change: () -> Void, completion: @escaping @MainActor () -> Void) {
         change()
         motions.append(motion)
+        playing.append((motion, completion))
+    }
+
+    /// Finishes the earliest beat of `motion` still playing, as its animation ending would.
+    func finish(_ motion: CardMotion) {
+        guard let index = playing.firstIndex(where: { $0.motion == motion }) else {
+            Issue.record("No \(motion) beat is playing")
+            return
+        }
+        playing.remove(at: index).completion()
     }
 
     func pause(_ duration: Duration) async {

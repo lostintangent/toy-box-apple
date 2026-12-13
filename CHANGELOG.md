@@ -4,6 +4,7 @@
 
 ### Bugs/Polish
 
+- On an unfolded iPhone Duo, opening a channel from a card in your list now puts the keyboard away at once, instead of leaving it up after the card has gone.
 - Typing @ now lists your team first and Everyone last, so the one you usually mean is right at the top.
 
 ## iPhone 0.1.69
