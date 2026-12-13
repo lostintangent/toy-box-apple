@@ -629,7 +629,8 @@ struct ConversationTranscript: View {
     private func makeCatchUp(unreadAfter: Int) -> TranscriptCatchUp? {
         guard let state = store.state, !snapshot.isActive else { return nil }
         return TranscriptCatchUp.make(
-            server: store.api.baseURL, state: state, unreadAfter: unreadAfter, filter: interaction.messageView,
+            server: store.api.baseURL, state: state, openRequests: store.requests, unreadAfter: unreadAfter,
+            filter: interaction.messageView,
             isOn: IntelligenceSettings.isOn(IntelligenceSettings.summarizesNewMessages), using: intelligence)
     }
 

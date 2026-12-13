@@ -12,7 +12,7 @@ struct CatchUpSessionTests {
                       filter: TranscriptFilter = .all, boundaryIsLoaded: Bool = true, isOn: Bool = true,
                       using service: any ChannelIntelligenceService = ScriptedIntelligence(),
                       timeout: Duration = .seconds(15)) -> TranscriptCatchUpSession? {
-        TranscriptCatchUpSession.make(server: server, state: state, unreadAfter: unreadAfter, filter: filter,
+        TranscriptCatchUpSession.make(server: server, state: state, openRequests: [], unreadAfter: unreadAfter, filter: filter,
                                      boundaryIsLoaded: boundaryIsLoaded, isOn: isOn, using: service, timeout: timeout)
     }
 
@@ -49,7 +49,7 @@ struct CatchUpSessionTests {
             try key(): summarySessionResult(), try key(through: 36): summarySessionResult(through: 36),
         ])
         let session = try #require(make(using: service))
-        session.update(from: summarySessionState(through: 36), server: server)
+        session.update(from: summarySessionState(through: 36), openRequests: [], server: server)
         #expect(session.phase == .ready(.init(catchUp: summarySessionResult(through: 36), count: 26)))
         #expect(session.request.through == 36)
         #expect(session.generation == nil)
@@ -60,7 +60,7 @@ struct CatchUpSessionTests {
             try key(): summarySessionResult(), try key(through: 36): nil,
         ])))
         let first = declined.phase
-        declined.update(from: summarySessionState(through: 36), server: server)
+        declined.update(from: summarySessionState(through: 36), openRequests: [], server: server)
         #expect(declined.phase == first)
         #expect(declined.request.through == 30)
         #expect(declined.generation == nil)
@@ -75,7 +75,7 @@ struct CatchUpSessionTests {
         #expect(make(summarySessionState(channel: "another")) != nil)
         let otherServer = URL(string: server.absoluteString + "/another")!
         #expect(TranscriptCatchUpSession.make(
-            server: otherServer, state: summarySessionState(), unreadAfter: 10, filter: .all,
+            server: otherServer, state: summarySessionState(), openRequests: [], unreadAfter: 10, filter: .all,
             boundaryIsLoaded: true, isOn: true, using: ScriptedIntelligence()) != nil)
         await session.run()
         #expect(session.summary == nil)
@@ -85,7 +85,7 @@ struct CatchUpSessionTests {
         let session = try #require(make(using: ScriptedIntelligence(results: [summarySessionResult()])))
         await session.run()
         session.dismiss()
-        session.update(from: summarySessionState(through: 36), server: server)
+        session.update(from: summarySessionState(through: 36), openRequests: [], server: server)
         #expect(session.generation == nil)
         #expect(session.request.through == 30)
         #expect(make() == nil)
@@ -105,14 +105,14 @@ struct CatchUpSessionTests {
         let summary = try #require(session.summary)
         #expect(summary.newerMessageCount(in: summarySessionState(through: 33).messages) == nil)
         #expect(summary.newerMessageCount(in: summarySessionState(through: 34).messages) == 4)
-        session.update(from: summarySessionState(through: 33), server: server)
+        session.update(from: summarySessionState(through: 33), openRequests: [], server: server)
         #expect(session.phase == first)
         #expect(session.request.through == 30)
-        session.update(from: summarySessionState(through: 36, channel: "another"), server: server)
-        session.update(from: summarySessionState(through: 36), server: URL(string: server.absoluteString + "/other")!)
+        session.update(from: summarySessionState(through: 36, channel: "another"), openRequests: [], server: server)
+        session.update(from: summarySessionState(through: 36), openRequests: [], server: URL(string: server.absoluteString + "/other")!)
         #expect(session.phase == first)
         #expect(session.request.through == 30)
-        session.update(from: summarySessionState(through: 34), server: server)
+        session.update(from: summarySessionState(through: 34), openRequests: [], server: server)
         #expect(session.phase == .updating(try #require(session.summary)))
         #expect(session.request.through == 34)
     }
@@ -125,7 +125,7 @@ struct CatchUpSessionTests {
         await session.run()
         let first = try #require(session.summary)
         let oldGeneration = session.generation
-        session.update(from: summarySessionState(through: 36), server: server)
+        session.update(from: summarySessionState(through: 36), openRequests: [], server: server)
         #expect(session.phase == .updating(first))
         #expect(session.title == "Summarizing 26 new messages")
         #expect(session.generation != oldGeneration)
@@ -133,7 +133,7 @@ struct CatchUpSessionTests {
         #expect(session.phase == .ready(first))
         #expect(session.request.through == 30)
         #expect(session.title == "Summary of 20 new messages")
-        session.update(from: summarySessionState(through: 36), server: server)
+        session.update(from: summarySessionState(through: 36), openRequests: [], server: server)
         await session.run()
         #expect(session.summary?.catchUp.through == 36)
         #expect(session.summary?.count == 26)
@@ -184,7 +184,7 @@ struct CatchUpSessionTests {
         let service = ScriptedIntelligence(cached: [try key(): summarySessionResult()], holding: true)
         let session = try #require(make(using: service, timeout: .zero))
         let previous = try #require(session.summary)
-        session.update(from: summarySessionState(through: 36), server: server)
+        session.update(from: summarySessionState(through: 36), openRequests: [], server: server)
         await session.run()
         #expect(session.phase == .ready(previous))
         #expect(session.request.through == 30)
@@ -200,7 +200,7 @@ struct CatchUpSessionTests {
         #expect(make(summarySessionState(through: 31), using: service)?.phase == .loading)
         let otherServer = URL(string: server.absoluteString + "/another")!
         let other = TranscriptCatchUpSession.make(
-            server: otherServer, state: summarySessionState(), unreadAfter: 10, filter: .all,
+            server: otherServer, state: summarySessionState(), openRequests: [], unreadAfter: 10, filter: .all,
             boundaryIsLoaded: true, isOn: true, using: service)
         #expect(other?.phase == .loading)
     }

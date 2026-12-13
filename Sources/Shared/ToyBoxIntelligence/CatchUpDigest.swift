@@ -19,7 +19,7 @@ public struct CatchUpDigest: Sendable, Hashable {
         public let images: Int
     }
 
-    /// The pending request, whether or not it's been read.
+    /// The newest open request, whether or not it's been read or loaded.
     public let request: Message?
     /// Unread agent messages other than the request, oldest first.
     public let unread: [Message]
@@ -27,9 +27,10 @@ public struct CatchUpDigest: Sendable, Hashable {
     /// its newest part.
     public let isComplete: Bool
 
-    public init(state: ChannelState, unreadAfter: Int?) {
+    /// `openRequests` are the channel's, oldest first, like `ChannelStore.requests`.
+    public init(state: ChannelState, openRequests: [ChannelMessage], unreadAfter: Int?) {
         let limit = 280
-        let pending = state.channel.requestSequence.flatMap { state.message(at: $0) }
+        let pending = openRequests.last
         // A request's ask is usually at its end, so a long one keeps both ends like the model's.
         request = pending.flatMap { Message($0, state: state) { $0.condensed(limit: limit) } }
         guard let unreadAfter else {

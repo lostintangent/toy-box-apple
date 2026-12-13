@@ -237,7 +237,8 @@ struct ConversationView: View {
         // The summary sits in New's divider row.
         if divider != nil, catchUp == nil, let state = store.state {
             catchUp = TranscriptCatchUpSession.make(
-                server: store.api.baseURL, state: state, unreadAfter: visit.unreadAfter(in: store), filter: interaction.messageView,
+                server: store.api.baseURL, state: state, openRequests: store.requests,
+                unreadAfter: visit.unreadAfter(in: store), filter: interaction.messageView,
                 boundaryIsLoaded: true, isOn: IntelligenceSettings.isOn(IntelligenceSettings.summarizesNewMessages),
                 using: intelligence)
         }

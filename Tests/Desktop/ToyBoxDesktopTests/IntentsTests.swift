@@ -515,8 +515,9 @@ struct IntentsTests {
     private func answerWithCard(_ state: ChannelState, unreadAfter: Int? = nil,
                                 summary: (catchUp: CatchUp, count: Int)? = nil) -> CatchUpAnswer.Answer {
         let boundary = unreadAfter ?? state.channel.unreadAfter
+        let digest = CatchUpDigest(state: state, openRequests: openRequests(state), unreadAfter: boundary)
         let answer = CatchUpAnswer.channelAnswer(state, on: target(state.channel.id), unreadAfter: boundary,
-                                                 digest: CatchUpDigest(state: state, unreadAfter: boundary), summary: summary)
+                                                 digest: digest, summary: summary)
         #expect(answer.spoken == self.answer(state, unreadAfter: unreadAfter, summary: summary))
         return answer
     }
@@ -525,7 +526,14 @@ struct IntentsTests {
                         summary: (catchUp: CatchUp, count: Int)? = nil) -> String {
         let boundary = unreadAfter ?? state.channel.unreadAfter
         return CatchUpAnswer.channel(state.channel, unreadAfter: boundary,
-                                     digest: CatchUpDigest(state: state, unreadAfter: boundary), summary: summary)
+                                     digest: CatchUpDigest(state: state, openRequests: openRequests(state),
+                                                           unreadAfter: boundary),
+                                     summary: summary)
+    }
+
+    /// The list row's open requests, for a state whose request is loaded.
+    private func openRequests(_ state: ChannelState) -> [ChannelMessage] {
+        state.messages.filter { $0.sequence == state.channel.requestSequence }
     }
 }
 

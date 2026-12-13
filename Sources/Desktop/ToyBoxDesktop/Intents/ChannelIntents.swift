@@ -257,11 +257,12 @@ final class ChannelIntents {
         guard channel.attention != nil else { return .init(spoken: CatchUpAnswer.caughtUp(in: channel.name)) }
         let state = try await connectedState(listed.target)
         let unreadAfter = state.channel.unreadAfter
-        let digest = CatchUpDigest(state: state, unreadAfter: unreadAfter)
+        let digest = CatchUpDigest(state: state, openRequests: channel.requests, unreadAfter: unreadAfter)
         var summary: (catchUp: CatchUp, count: Int)?
         // The model's catch-up, shared with the transcript's card through the service's cache.
         if summarizes(), intelligence.availability.isAvailable, let api = host.api(listed.target.serverURL),
-           let request = CatchUpRequest(server: api.baseURL, state: state, unreadAfter: unreadAfter),
+           let request = CatchUpRequest(server: api.baseURL, state: state, openRequests: channel.requests,
+                                        unreadAfter: unreadAfter),
            let catchUp = await intelligence.catchUp(request, within: .seconds(15)) {
             summary = (catchUp, request.unreadFromOthers)
         }

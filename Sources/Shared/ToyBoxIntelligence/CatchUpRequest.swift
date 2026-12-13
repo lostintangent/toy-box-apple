@@ -21,6 +21,8 @@ public struct CatchUpRequest: Sendable, Hashable {
         public let channelId: String
         public let unreadAfter: Int
         public let through: Int
+        /// The waiting request can be older than the loaded messages, so `through` doesn't settle it.
+        public let request: Int?
         public let scope: Scope
     }
 
@@ -37,7 +39,7 @@ public struct CatchUpRequest: Sendable, Hashable {
 
     /// Unread messages from others, oldest first, without the pending request or repeated text.
     var entries: [CatchUpEntry] { selection.lines.entries }
-    /// The pending request, condensed into `needsYou`.
+    /// The newest open request, loaded or not, condensed into `needsYou`.
     var request: CatchUpEntry? { selection.lines.request }
     /// Lowercased names of everyone in the channel, for grounding checks.
     var participants: Set<String> { selection.lines.participants }
@@ -45,7 +47,8 @@ public struct CatchUpRequest: Sendable, Hashable {
     /// Nil when there's nothing worth summarizing: no unread boundary, or fewer than `minimumUnread`
     /// unread agent messages, or agent text shorter than `minimumCharacters` in total. Agent text that
     /// long always leaves lines to summarize, and if it somehow didn't, generation would decline.
-    public init?(server: URL, state: ChannelState, unreadAfter: Int?,
+    /// `openRequests` are the channel's, oldest first, like `ChannelStore.requests`.
+    public init?(server: URL, state: ChannelState, openRequests: [ChannelMessage], unreadAfter: Int?,
                  minimumUnread: Int = CatchUpRequest.defaultMinimumUnread,
                  minimumCharacters: Int = CatchUpRequest.defaultMinimumCharacters,
                  scope: Scope = .unread) {
@@ -55,13 +58,12 @@ public struct CatchUpRequest: Sendable, Hashable {
         guard fromAgents.count >= minimumUnread,
               fromAgents.reduce(0, { $0 + $1.text.count }) >= minimumCharacters else { return nil }
 
-        let pendingSequence = state.channel.requestSequence
-        let candidates = unread.filter { $0.sender.type != "user" && $0.sequence != pendingSequence }
-        let pending = pendingSequence.flatMap { state.message(at: $0) }
+        let pending = openRequests.last
+        let candidates = unread.filter { $0.sender.type != "user" && $0.sequence != pending?.sequence }
         let describer = CatchUpDescriber(agents: state.agents, leadId: state.lead.id)
         let through = max(state.messages.last?.sequence ?? unreadAfter, unreadAfter)
         key = Key(server: ChannelTarget.normalizedServer(server), channelId: state.channel.id,
-                  unreadAfter: unreadAfter, through: through, scope: scope)
+                  unreadAfter: unreadAfter, through: through, request: pending?.sequence, scope: scope)
         unreadFromOthers = fromAgents.count
         selection = CatchUpSelection {
             CatchUpSelection.Lines(candidates: candidates, pending: pending, describer: describer)

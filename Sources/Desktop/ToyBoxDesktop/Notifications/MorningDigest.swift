@@ -219,8 +219,10 @@ extension MorningDigest {
             }
             guard line(state, serverURL: api.baseURL.absoluteString) != nil else { continue }
             var summary: CatchUp?
+            // The window keeps a request only when it was asked inside it.
+            let asked = state.messages.filter { $0.sequence == state.channel.requestSequence }
             if summarizes, intelligence.availability.isAvailable,
-               let request = CatchUpRequest(server: api.baseURL, state: state,
+               let request = CatchUpRequest(server: api.baseURL, state: state, openRequests: asked,
                                             unreadAfter: (state.messages.first?.sequence ?? 1) - 1,
                                             scope: .dailyDigest) {
                 summary = await intelligence.catchUp(request, within: .seconds(15))

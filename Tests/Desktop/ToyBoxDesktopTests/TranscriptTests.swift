@@ -2564,8 +2564,8 @@ struct TranscriptCatchUpTests {
     let server = URL(string: "https://catch-up-\(UUID().uuidString.lowercased()).invalid")!
 
     func make(unreadAfter: Int = 10, availability: IntelligenceAvailability = .available) -> TranscriptCatchUp? {
-        TranscriptCatchUp.make(server: server, state: catchUpTestState(), unreadAfter: unreadAfter, filter: .all,
-                               isOn: true, using: StubChannelIntelligence(availability: availability))
+        TranscriptCatchUp.make(server: server, state: catchUpTestState(), openRequests: [], unreadAfter: unreadAfter,
+                               filter: .all, isOn: true, using: StubChannelIntelligence(availability: availability))
     }
 
     /// The shared session's own suite covers eligibility, results and updates. The Mac adds the hold.
