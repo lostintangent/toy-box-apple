@@ -68,7 +68,7 @@ struct AgentMentionsTests {
             .init(id: "p", name: "Pixel", role: "Design"),
         ]
         #expect(AgentMentions.Choice.choices(matching: "", among: agents).map(\.name)
-                == ["Everyone", "Lead", "Ada", "Pixel", "Zebra"])
+                == ["Lead", "Ada", "Pixel", "Zebra", "Everyone"], "Everyone comes after the people")
         #expect(AgentMentions.Choice.choices(matching: "a", among: agents).filter { !$0.isCreate }.map(\.name)
                 == ["Lead", "Ada", "Zebra"])
         #expect(AgentMentions.Choice.choices(matching: "design", among: agents).allSatisfy { $0.isCreate },
@@ -91,10 +91,10 @@ struct AgentMentionsTests {
             .init(id: "a", name: "Ada"),
         ]
         let choices = AgentMentions.Choice.choices(matching: "", among: agents)
-        #expect(choices.map(\.name) == ["Everyone", "Ada"])
-        #expect(choices.last?.isMember == true)
-        #expect(choices.last?.detail == "Onboarding")
-        #expect(choices.last?.handle == "@ada")
+        #expect(choices.map(\.name) == ["Ada", "Everyone"])
+        #expect(choices.first?.isMember == true)
+        #expect(choices.first?.detail == "Onboarding")
+        #expect(choices.first?.handle == "@ada")
     }
 
     @Test func wholeMentionsUseTheTranscriptBoundaries() {

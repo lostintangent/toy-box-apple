@@ -344,7 +344,6 @@ struct ComposerTests {
         // With the mention list open, Tab accepts like Return. Shift still moves back, as in the pane,
         // and Option-Tab is still a literal tab.
         try await type("@")
-        try press(125, "\u{f701}")
         try press(48, "\t")
         #expect(window.firstResponder === input)
         #expect(draft.text == "@lead ")
@@ -368,7 +367,6 @@ struct ComposerTests {
         try await type("@")
         let undo = try #require(input.undoManager)
         undo.removeAllActions()
-        try press(125, "\u{f701}")
         try press(48, "\t")
         #expect(draft.text == "@lead ")
         undo.undo()

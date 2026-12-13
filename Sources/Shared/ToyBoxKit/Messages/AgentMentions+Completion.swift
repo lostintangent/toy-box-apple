@@ -43,16 +43,18 @@ extension AgentMentions {
             if case .member = kind { true } else { false }
         }
 
+        /// The lead and members in team order, then Everyone, which is rarely the one you want, then a new
+        /// agent for a handle nobody has. The web lists Everyone first.
         public static func choices(matching query: String, among agents: [ChannelAgent], allowsCreation: Bool = true) -> [Self] {
             var items: [Self] = []
-            if query.isEmpty || "everyone".contains(query) {
-                items.append(.init(id: "everyone", name: "Everyone", detail: "Notify everyone in the channel",
-                                   handle: "@everyone", kind: .everyone))
-            }
             for agent in agents.teamOrder where agent.deleted != true && agent.matches(mentionQuery: query) {
                 items.append(.init(id: agent.id, name: agent.name, detail: agent.role ?? "Onboarding",
                                    handle: "@\(agent.handle)",
                                    kind: agent.id == agents.first?.id ? .lead(agent) : .member(agent)))
+            }
+            if query.isEmpty || "everyone".contains(query) {
+                items.append(.init(id: "everyone", name: "Everyone", detail: "Notify everyone in the channel",
+                                   handle: "@everyone", kind: .everyone))
             }
             let words = query.split(separator: "-")
             if allowsCreation, !words.isEmpty && !items.contains(where: { $0.handle == "@\(query)" }) {
