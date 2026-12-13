@@ -16,7 +16,7 @@ struct ChannelSidebarRow: View {
     var api: ChannelAPI? = nil
     /// The selected row keeps the list's own highlight, so it never lights.
     var isSelected = false
-    /// The channel's inbox in a popover beside the row, while it has one and isn't selected.
+    /// The channel's inbox in a popover beside the row, while it isn't selected.
     var inbox: SidebarInbox? = nil
     /// The done check the avatar wears once the row's reply sends.
     var check: CardChecks.Check? = nil
@@ -50,7 +50,7 @@ private struct ChannelSidebarRowContent: View {
     @GestureState private var isPressed = false
 
     private static let space = "ChannelSidebarRow"
-    /// How long the pointer rests on a waiting row before its popover opens, and how long it may
+    /// How long the pointer rests on a row before its popover opens, and how long it may
     /// spend crossing between the row and the popover before leaving closes it.
     private static let rest = Duration.seconds(0.5)
     private static let crossing = Duration.seconds(0.3)
@@ -103,9 +103,8 @@ private struct ChannelSidebarRowContent: View {
                     SidebarInboxPopover(channel: channel, inbox: inbox, isHovered: $isPopoverHovered)
                 }
             }
-            // Only a waiting row opens on hover, since what waits on you is worth the interruption.
             .task(id: hovers) {
-                guard hovers, attention == .waiting, row.inbox != nil,
+                guard hovers, row.inbox != nil,
                       (try? await Task.sleep(for: Self.rest)) != nil else { return }
                 row.inbox?.isOpen = true
             }
