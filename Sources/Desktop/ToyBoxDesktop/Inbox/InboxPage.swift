@@ -85,13 +85,15 @@ private struct InboxGroup: View {
                 Button { open(group.target) } label: {
                     HStack(spacing: 8) {
                         ChannelMark(group.channel.avatar, api: group.catalog.api, size: 24 * scale)
-                        Text(group.channel.name)
-                            .font(.system(size: 15 * scale, weight: .semibold))
-                            .lineLimit(1)
-                        Text(group.catalog.name)
-                            .font(.system(size: 12 * scale))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(group.channel.name)
+                                .font(.system(size: 15 * scale, weight: .semibold))
+                                .lineLimit(1)
+                            Text(group.catalog.name)
+                                .font(.system(size: 12 * scale))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                     .contentShape(Rectangle())
                 }
