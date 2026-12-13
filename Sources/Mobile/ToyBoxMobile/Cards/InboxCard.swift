@@ -10,9 +10,9 @@ import UniformTypeIdentifiers
 /// folds the card and whose › opens the channel, each message for you, oldest first, then the
 /// channel's reply. The card is never taller than `maxHeight`, so its messages scroll above the reply,
 /// which stays in thumb reach. Tapping the reply lifts the card above the dimmed list and the keyboard,
-/// where its `isLifted` copy edits it. Once you've read through a card you tapped open, with nothing
-/// typed, it says you're caught up and folds back into its row 3 seconds later. One from Message shows
-/// only what's for you.
+/// where its `isLifted` copy edits it, and putting the keyboard away lands that copy back on it. Once
+/// you've read through a card you tapped open, with nothing typed, it says you're caught up and folds
+/// back into its row 3 seconds later. One from Message shows only what's for you.
 struct InboxCard: View {
     /// How far the card's sides sit outside the row's content.
     static let margin: CGFloat = 12
@@ -23,6 +23,7 @@ struct InboxCard: View {
     let catalog: ChannelCatalogStore
     let cards: InboxCards
     let now: Date
+    /// Whether this is the list's lifted copy, which draws as the card at rest once the list lowers it.
     var isLifted = false
     /// The tallest the card can be and still fit in the list's visible area.
     let maxHeight: CGFloat
@@ -61,7 +62,7 @@ struct InboxCard: View {
                     }
                     .modifier(InboxCardScroll(fade: Self.fade))
                     // Lifted over the keyboard, the newest message stays above the reply.
-                    .defaultScrollAnchor(isLifted ? .bottom : .top)
+                    .defaultScrollAnchor(isUp ? .bottom : .top)
                     .accessibilityIdentifier("inbox-card-messages")
                     .padding(.top, Self.gap)
                     .layoutValue(key: InboxCardColumn.GivesWay.self, value: true)
@@ -70,7 +71,7 @@ struct InboxCard: View {
             // Messages fade as they leave, so you see what a tap read.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
             Group {
-                if isLifted {
+                if isUp {
                     InboxReplyField(inbox: shown, composer: composer, cards: cards)
                 } else {
                     InboxCardField(inbox: shown, draft: composer.draft, cards: cards)
@@ -92,6 +93,9 @@ struct InboxCard: View {
             if !Task.isCancelled { cards.fold(inbox.target) }
         }
     }
+
+    /// Whether the card is up for its reply, as the lifted copy while the list holds it there.
+    private var isUp: Bool { isLifted && cards.isLifted }
 
     /// The height of the messages' fade, one line of body text.
     private static var fade: CGFloat { UIFont.preferredFont(forTextStyle: .body).lineHeight }
@@ -550,8 +554,9 @@ extension View {
     }
 
     /// Lifts the open card above the list from its row, which `inboxCardRow` marks, drawn by `lifted`,
-    /// and rises above the keyboard. One tap on the dimmed list lowers it. Once its reply sends, the
-    /// card shrinks back into its row, drawn by `row`. Holds the list while lifted, and lowers and folds
+    /// and rises above the keyboard. One tap on the dimmed list lowers it. Lowered, a card tapped open
+    /// lands back on itself in the list, and once its reply sends, or lowered from Message, the card
+    /// shrinks back into its row, drawn by `row`. Holds the list while lifted, and lowers and folds
     /// the open card when anything in `context` changes. Reports the list's visible area in global
     /// space to `bounds` while the card isn't lifted.
     func inboxCardList<Card: View, Row: View>(
@@ -596,12 +601,14 @@ private struct InboxCardRow: ViewModifier {
 
     func body(content: Content) -> some View {
         let isLifted = cards.isLifted && cards.opened == target
-        let isCovered = isLifted && hold?.frame(of: target) != nil
+        let isLanding = cards.landing == target
+        // A card that stays open lands on itself, so this copy stays hidden until the landing one is gone.
+        let isCovered = (isLifted || isLanding && cards.opened == target) && hold?.frame(of: target) != nil
         content
             .animation(nil) { $0.opacity(isCovered ? 0 : 1) }
             .background {
-                // A sent card lands back on its row, so the row reports until it has.
-                if isLifted || cards.landing == target {
+                // A card lands back on its row, so the row reports until it has.
+                if isLifted || isLanding {
                     // Measured inside the padding, since the padded view keeps the row's narrower frame.
                     Color.clear
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
@@ -671,12 +678,15 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
             }
     }
 
-    /// The lifted card, or, once it sends, its row with the check, which the card's shape clips as
-    /// it shrinks onto the list's own. The base and shadow sit outside the clip and fade as it lands,
-    /// and the card draws its own wash and edge.
+    /// The lifted card, or, as it lands, the card at rest while it's still open, or its row, with the
+    /// check once it sends, which the card's shape clips as it shrinks onto the list's own. The base
+    /// and shadow sit outside the clip, and the card draws its own wash and edge. The shadow fades as
+    /// it lands, and so does the base on the way to a row, which shows through, while a card that stays
+    /// open keeps its base over its own hidden copy.
     private func landing(_ target: ChannelTarget, maxHeight: CGFloat) -> some View {
-        ZStack(alignment: .top) {
-            if cards.isLifted {
+        let isOpen = cards.isLifted || cards.opened == target
+        return ZStack(alignment: .top) {
+            if isOpen {
                 lifted(target, maxHeight)
             } else {
                 row(target)
@@ -685,7 +695,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
         }
         .clipShape(CardShape())
         .background {
-            CardSurface(surface: .agent, tint: .clear, base: cards.isLifted, wash: false, edge: false,
+            CardSurface(surface: .agent, tint: .clear, base: isOpen, wash: false, edge: false,
                         shadow: cards.isLifted)
         }
         .accessibilityAddTraits(cards.isLifted ? .isModal : [])

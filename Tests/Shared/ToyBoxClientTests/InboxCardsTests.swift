@@ -151,7 +151,7 @@ struct InboxCardsTests {
         cards.lift(b)
         cards.leave()
         #expect(cards.opened == nil && !cards.isLifted, "Going somewhere from the list folds it")
-        #expect(beats.motions == Array(repeating: .open, count: 6))
+        #expect(beats.motions == [.open, .open, .open, .sent, .open, .open], "Lowering lands it as a send does")
     }
 
     @Test func messageOpensAnyRowsCardLiftedAndPuttingTheKeyboardAwayFoldsItWithTheWordsKept() async throws {
@@ -175,6 +175,38 @@ struct InboxCardsTests {
         cards.lift(a)
         cards.lower()
         #expect(cards.opened == a && !cards.isMessaging, "A card tapped open stays open as before")
+    }
+
+    @Test func puttingTheKeyboardAwayLandsTheCardInItsRowWithoutTheCheckUntilThatShrinkHasPlayed() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)], channels: ["c"])
+        defer { server.end() }
+        let checks = CardChecks(animate: beats.animate, pause: beats.pause)
+        let cards = cards(checks: checks)
+        let (a, b, c) = (server.target("a"), server.target("b"), server.target("c"))
+
+        cards.message(c)
+        cards.lower()
+        #expect(cards.landing == c && cards.opened == nil, "A card from Message lands as its plain row")
+        #expect(checks[c] == nil, "Nothing sent, so the row wears no check")
+        beats.finish(.sent)
+        #expect(cards.landing == nil)
+
+        cards.open(a)
+        cards.lift(a)
+        cards.lower()
+        #expect(cards.landing == a && cards.opened == a, "A card tapped open lands back on itself")
+        cards.lift(a)
+        #expect(cards.landing == nil, "Lifting it again before it lands ends that landing")
+        cards.lower()
+        beats.finish(.sent)
+        #expect(cards.landing == a, "The first shrink ending leaves the newer one landing")
+        beats.finish(.sent)
+        #expect(cards.landing == nil)
+
+        cards.lift(a)
+        cards.lower()
+        cards.message(b)
+        #expect(cards.landing == nil, "Another card lifting ends the last one's landing, so only it holds the row")
     }
 
     @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {

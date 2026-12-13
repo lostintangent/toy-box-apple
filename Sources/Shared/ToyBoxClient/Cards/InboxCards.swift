@@ -9,7 +9,8 @@ import Observation
 /// one, and focusing it lifts the card above the dimmed list. A choice sends as written only while
 /// its request is the one open, decided as it's tapped, and otherwise joins that reply. A reply goes
 /// to the outbox, so the card lands back in its row with the check at once, and one that ends Not
-/// sent waits in its channel with Retry. It holds the cards' rules, and the app draws them and
+/// sent waits in its channel with Retry. Putting the keyboard away lands it the same way, without the
+/// check. It holds the cards' rules, and the app draws them and
 /// supplies their motion.
 @MainActor @Observable
 public final class InboxCards {
@@ -20,8 +21,9 @@ public final class InboxCards {
     /// True while the open card came from Message, to type to its channel. It never says you're
     /// caught up or folds on its own, and lowering it folds it.
     public private(set) var isMessaging = false
-    /// A sent lifted card's row while the card shrinks from above the list back into it.
-    package private(set) var landing: ChannelTarget?
+    /// The row a lifted card shrinks back into from above the list, once it sends or lowers.
+    package var landing: ChannelTarget? { currentLanding?.target }
+    private var currentLanding: Landing?
     /// The inbox whose answer the outbox is saving, as it was when it went, which holds its choices
     /// for that moment.
     public private(set) var sending: Inbox?
@@ -66,6 +68,7 @@ public final class InboxCards {
             opened = target
             isLifted = true
             isMessaging = true
+            currentLanding = nil
         }
     }
 
@@ -78,14 +81,18 @@ public final class InboxCards {
     /// Lifts the open card above the list for its reply.
     public func lift(_ target: ChannelTarget) {
         guard opened == target, !isLifted, sending == nil else { return }
-        checks.animate(.open) { isLifted = true }
+        checks.animate(.open) {
+            isLifted = true
+            currentLanding = nil
+        }
     }
 
-    /// Lowers the lifted card back into its row, with its words in the channel's draft. Leaving the
-    /// app lowers it too, and the card stays open, unless it came from Message, which folds.
+    /// Lowers the lifted card, landing it back in its row as a send does, with its words in the
+    /// channel's draft. Leaving the app lowers it too, and the card stays open, unless it came from
+    /// Message, which folds.
     public func lower() {
-        guard isLifted, sending == nil else { return }
-        checks.animate(.open) {
+        guard isLifted, sending == nil, let opened else { return }
+        land(opened) {
             isLifted = false
             if isMessaging { close() }
         }
@@ -174,10 +181,9 @@ public final class InboxCards {
     }
 
     private func sent(_ inbox: Inbox) {
-        let lands = isLifted && opened == inbox.target
         // The card shrinks straight back into its row, which wears the check, and nothing else opens.
         // Each row's check settles on its own, so answering another card leaves this one's in place.
-        checks.animate(.sent) {
+        land(isLifted && opened == inbox.target ? inbox.target : nil) {
             sending = nil
             if opened == inbox.target {
                 isLifted = false
@@ -185,15 +191,35 @@ public final class InboxCards {
             }
             checks.sent(inbox.target)
             answered = inbox.target
-            if lands { landing = inbox.target }
-        } completion: { [weak self] in
-            if lands, self?.landing == inbox.target { self?.landing = nil }
         }
         announce("Reply sent in \(inbox.channel.name)")
+    }
+
+    /// Plays `change` in the shrink a sent card makes, with `target`'s card, if any, landing in its row
+    /// until the shrink has played.
+    private func land(_ target: ChannelTarget?, _ change: () -> Void) {
+        let landing = target.map(Landing.init)
+        checks.animate(.sent) {
+            change()
+            if let landing { currentLanding = landing }
+        } completion: { [weak self] in
+            if let landing, self?.currentLanding == landing { self?.currentLanding = nil }
+        }
     }
 }
 
 extension InboxCards {
+    /// A card's shrink back into `target`'s row, each one its own, so one that ends never ends a newer
+    /// one, as when the card lifts and lowers again before it lands.
+    private struct Landing: Equatable {
+        let target: ChannelTarget
+        private let id = UUID()
+
+        init(_ target: ChannelTarget) {
+            self.target = target
+        }
+    }
+
     /// Words for a channel's reply, each tap its own, so the same choice tapped again still asks.
     public struct Addition: Equatable, Sendable {
         public let target: ChannelTarget
