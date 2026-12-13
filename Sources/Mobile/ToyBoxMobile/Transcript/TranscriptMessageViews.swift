@@ -207,6 +207,7 @@ struct TranscriptAgentMessage: View {
     var onChoose: (String) -> Void = { _ in }
     var setExpanded: (Bool) -> Void = { _ in }
     @Environment(ChannelInteraction.self) private var interaction
+    @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
     @ViewState private var selectsText = false
     private var surface: TranscriptSurface { entry.request == .pending ? .pendingAgent : .agent }
@@ -330,7 +331,8 @@ struct TranscriptAgentMessage: View {
         switch entry.request {
         case .pending:
             // The wash says the rest, and the row's label already speaks "Needs your reply".
-            Image(systemName: "questionmark.bubble.fill").foregroundStyle(.orange).accessibilityHidden(true)
+            Image(systemName: "questionmark.bubble.fill").foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
+                .accessibilityHidden(true)
         case .acknowledged:
             // Without the wash, a lone check would read as sent.
             Label("Replied", systemImage: "checkmark").foregroundStyle(ChannelInk.secondary)

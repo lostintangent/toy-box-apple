@@ -290,6 +290,7 @@ struct TranscriptAgentMessage: View, @MainActor Equatable {
     var onSetExpanded: (String, Bool) -> Void
     var onChoose: (String) -> Void = { _ in }
     @Environment(\.channelTextScale) private var textScale
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.transcriptPointer) private var pointer
     @ViewState private var isHovered = false
     /// Stays on once the pointer has reached the message, so a selection outlasts the pointer leaving.
@@ -411,7 +412,7 @@ struct TranscriptAgentMessage: View, @MainActor Equatable {
         switch entry.request {
         case .pending:
             // The wash says the rest, and the row's label already speaks "Needs your reply".
-            Image(systemName: "questionmark.bubble.fill").foregroundStyle(.orange)
+            Image(systemName: "questionmark.bubble.fill").foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
                 .help("Needs your reply").accessibilityHidden(true)
         case .acknowledged:
             // Without the wash, a lone check would read as sent.

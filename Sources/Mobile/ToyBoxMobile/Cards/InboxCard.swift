@@ -450,7 +450,7 @@ extension InboxCards.Inbox {
     var surface: TranscriptSurface { isWaiting ? .pendingAgent : .agent }
 
     func tint(in colorScheme: ColorScheme) -> Color {
-        isWaiting ? Channel.Attention.waiting.color(in: colorScheme) : .secondary
+        isWaiting ? .orange : .secondary
     }
 }
 

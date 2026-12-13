@@ -193,7 +193,7 @@ struct ComposerRequestLabel: View {
     private var icon: some View {
         Image(systemName: "questionmark.circle.fill")
             .font(.system(size: 17))
-            .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
+            .foregroundStyle(.orange)
     }
 }
 
