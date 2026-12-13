@@ -33,7 +33,9 @@ struct MenuBarInbox: View {
         let rows = groups.map { rows($0, servers: servers) } ?? []
         VStack(spacing: 0) {
             if let channel {
+                let next = groups.flatMap(inbox.next(in:))
                 MenuBarChannelInbox(group: channel, messagesHeight: min(420, max(maximumHeight - Self.footerHeight - 160, 120)),
+                                    next: next.map { next in .init(channel: next.channel.name) { show(next.target) } },
                                     back: back, open: { closeThen { model.activate(channel.target) } })
                     .id(channel.target)
             } else {
@@ -151,14 +153,9 @@ struct MenuBarInbox: View {
 
     private func inboxSection(_ rows: [Inbox.Group], servers: [ChannelCatalogStore]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Inbox").font(.system(size: 15, weight: .semibold))
-                Text(rows.count == 1 ? "1 channel" : "\(rows.count) channels")
-                    .font(.system(size: 13)).foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .padding(.bottom, 6)
+            Text("Inbox").font(.system(size: 15, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 6)
             if servers.count > 1 {
                 ForEach(servers, id: \.api.baseURL) { catalog in
                     Text(catalog.name)

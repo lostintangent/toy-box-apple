@@ -10,13 +10,15 @@ struct MenuBarChannelInbox: View {
     let group: Inbox.Group
     /// How tall the messages grow before they scroll, leaving the window room for the rest.
     let messagesHeight: CGFloat
+    /// The next channel with something for you, which this one offers once it empties.
+    let next: ChannelInbox.Next?
     let back: () -> Void
     let open: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            ChannelInbox(channel: group.channel, catalog: group.catalog, maxHeight: messagesHeight)
+            ChannelInbox(channel: group.channel, catalog: group.catalog, maxHeight: messagesHeight, next: next)
         }
         .padding(16)
     }

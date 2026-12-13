@@ -3,8 +3,9 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 
-/// One channel in the menu bar's Inbox list: its mark and name, what's waiting for you, and the
-/// row's own mark, with a chevron, since clicking it shows the channel's inbox in place.
+/// One channel in the menu bar's Inbox list, which only says it has something for you, like its
+/// sidebar row: its mark, name, and folder or purpose, the reply bubble while it needs you or else
+/// the unread dot, and a chevron, since clicking it shows the channel's inbox in place.
 struct MenuBarInboxRow: View {
     let group: Inbox.Group
     /// The one highlight the pointer and the arrow keys share.
@@ -17,19 +18,16 @@ struct MenuBarInboxRow: View {
 
     var body: some View {
         let channel = group.channel
-        let preview = channel.inboxPreview(agents: group.agents)
         Button(action: open) {
             HStack(spacing: 8) {
                 ChannelMark(channel.avatar, api: group.catalog.api, size: 24)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(channel.name).font(.system(size: 13, weight: .medium))
-                    if let preview {
-                        Text(preview).font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
+                    detail(channel)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                mark(channel)
+                mark.frame(minWidth: 16, minHeight: 16)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
@@ -42,17 +40,34 @@ struct MenuBarInboxRow: View {
                                           inks: false))
         .onHover { if $0 { onHover() } }
         .accessibilityLabel(channel.name)
-        .accessibilityValue([channel.inboxSpoken, preview].compactMap(\.self).joined(separator: ", "))
+        .accessibilityValue([channel.inboxSpoken, spokenDetail(channel)].compactMap(\.self).joined(separator: ", "))
         .accessibilityHint("Shows its inbox")
     }
 
-    @ViewBuilder private func mark(_ channel: Channel) -> some View {
+    @ViewBuilder private func detail(_ channel: Channel) -> some View {
+        if let directory = channel.directory, !directory.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Image(systemName: "folder")
+                Text(Channel.folderName(of: directory)).truncationMode(.middle)
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary)
+        } else if let purpose = channel.purposePreview {
+            Text(purpose).font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+    }
+
+    private func spokenDetail(_ channel: Channel) -> String? {
+        if let directory = channel.directory, !directory.isEmpty { return "Folder \(Channel.folderName(of: directory))" }
+        return channel.purposePreview
+    }
+
+    @ViewBuilder private var mark: some View {
         if group.isWaiting {
             Image(systemName: Channel.Attention.waiting.symbol)
                 .font(.system(size: 13))
                 .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
-        } else if let count = channel.unreadCountLabel {
-            ChannelUnreadCount(count, font: .system(size: 11, weight: .semibold), height: 16)
+        } else {
+            Circle().fill(Channel.Attention.unread.color(in: colorScheme)).frame(width: 7, height: 7)
         }
     }
 }
