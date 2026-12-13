@@ -126,7 +126,8 @@ struct ChannelSidebar: View {
     var body: some View {
         // Every server has its section, even one, so adding a second never reshapes the list.
         List(selection: listSelectionBinding) {
-            if !model.servers.shown.isEmpty {
+            // The Inbox isn't a channel, so a search hides its row, and a shown page stays.
+            if !model.servers.shown.isEmpty, trimmedQuery.isEmpty {
                 Section {
                     SidebarInboxRow(summary: Inbox.summary(in: model.servers.shown, open: model.openChannels))
                         .modifier(SidebarHoverFill())
