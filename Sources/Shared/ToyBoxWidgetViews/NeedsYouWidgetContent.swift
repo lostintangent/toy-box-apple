@@ -130,7 +130,7 @@ package struct NeedsYouEmptyState: View {
         VStack(spacing: 6) {
             Image(systemName: "checkmark.circle")
                 .font(.system(size: 16, weight: .regular)).accessibilityHidden(true)
-            Text("You're all caught up").font(.system(size: 13, weight: .regular)).lineLimit(1)
+            Text("No open requests").font(.system(size: 13, weight: .regular)).lineLimit(1)
         }
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

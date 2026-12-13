@@ -48,7 +48,7 @@ extension NeedsYouSnapshot.Status {
     var controlStatus: String {
         switch self {
         case .notConnected: "Open Toy Box to connect"
-        case .empty: "You’re caught up"
+        case .empty: "No open requests"
         case .waiting(let count): "\(count) waiting"
         case .stale(let count, _): count > 0 ? "\(count) waiting · May be out of date" : "May be out of date"
         }
