@@ -14,7 +14,7 @@ struct ChannelInboxTests {
                 seenThrough: seenThrough, inbox: inbox, updatedAt: "2026-10-01T00:00:00Z")
     }
 
-    @Test func anOpenRequestWinsThePreviewOverNewerNews() {
+    @Test func anOpenRequestWinsThePreviewOverNewerMessages() {
         let agents = [ChannelAgent(id: "c", name: "Lead"), ada]
         let inbox = [message(3, "Should the grid snap to **8** or 16?\nMore detail", request: true), message(5, "Shipped it")]
         #expect(channel(inbox).inboxPreview(agents: agents) == "Should the grid snap to 8 or 16?")
@@ -30,15 +30,15 @@ struct ChannelInboxTests {
     @Test func theCountIsUnreadOnly() {
         let request = message(2, "Which one?", request: true)
         #expect(channel([request], seenThrough: 2).unreadCountLabel == nil)
-        #expect(channel([request, message(3, "News")], seenThrough: 2).unreadCountLabel == "1")
+        #expect(channel([request, message(3, "Shipped it")], seenThrough: 2).unreadCountLabel == "1")
     }
 
     @Test func voiceOverSpeaksTheCountAWaitingRowDoesntDraw() {
         let request = message(2, "Which one?", request: true)
-        #expect(channel([request, message(3, "News")], seenThrough: 2).inboxSpoken == "Needs your reply, 1 unread")
+        #expect(channel([request, message(3, "Shipped it")], seenThrough: 2).inboxSpoken == "Needs your reply, 1 unread")
         #expect(channel([request]).inboxSpoken == "Needs your reply, 1 unread")
         #expect(channel([request], seenThrough: 2).inboxSpoken == "Needs your reply")
-        #expect(channel([message(3, "News"), message(4, "More")]).inboxSpoken == "2 unread")
+        #expect(channel([message(3, "Shipped it"), message(4, "More")]).inboxSpoken == "2 unread")
         #expect(channel([]).inboxSpoken == nil)
     }
 }

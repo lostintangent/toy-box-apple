@@ -184,9 +184,9 @@ struct CatalogTests {
         return (catalog, mock)
     }
 
-    /// Mark as Read clears a channel's news at once, but its open request stays until it's answered.
+    /// Mark as Read clears a channel's inbox messages at once, but its open request stays until it's answered.
     @Test(arguments: [false, true])
-    @MainActor func markingAChannelReadClearsItsNewsAtOnceAndKeepsItsRequest(refused: Bool) async throws {
+    @MainActor func markingAChannelReadClearsItsMessagesAtOnceAndKeepsItsRequest(refused: Bool) async throws {
         func message(_ sequence: Int, request: Bool? = nil) -> ChannelMessage {
             .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-01T00:00:00Z", sender: .agent("test"),
                   content: .text("Update \(sequence)"), request: request)
@@ -215,7 +215,7 @@ struct CatalogTests {
         mock.finishPendingResponses(path: "/api/v1/channels/test/read")
         await read.value
         #expect(catalog.channels[0].inbox.map(\.sequence) == (refused ? [3, 5, 6] : [3]),
-                "A refused read shows the news again, and an accepted one keeps it read")
+                "A refused read shows the messages again, and an accepted one keeps them read")
         let body = try JSONDecoder().decode([String: Int].self, from: requestBody(try #require(mock.requests.last)))
         #expect(body == ["sequence": 6], "It reads through the latest message, as the transcript does")
     }

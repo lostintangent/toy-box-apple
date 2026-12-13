@@ -60,10 +60,10 @@ struct ChannelWaitingRequestsTests {
     }
 
     @Test func aChannelWaitsOnItsNewestRequestWithEveryOpenOneFromItsInbox() async throws {
-        let news = ChannelMessage(id: "m5", sequence: 5, timestamp: "2026-10-22T08:05:00Z", sender: .agent("test"),
+        let update = ChannelMessage(id: "m5", sequence: 5, timestamp: "2026-10-22T08:05:00Z", sender: .agent("test"),
                                   content: .text("The layout shipped."))
         var channel = listed("test", request: asked(6, in: "test", "Ship it?", at: "08:06"))
-        channel.inbox = [asked(4, in: "test", "Which font?", at: "08:04"), news] + channel.inbox
+        channel.inbox = [asked(4, in: "test", "Which font?", at: "08:04"), update] + channel.inbox
         let list = ChannelCatalog(lead: testLeadProfile, channels: [channel])
         let transport = MockTransport { _, _ in try .json(list) }
         let catalog = ChannelCatalogStore(api: try transport.api())

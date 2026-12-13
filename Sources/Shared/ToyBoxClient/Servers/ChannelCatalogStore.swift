@@ -242,9 +242,9 @@ public final class ChannelCatalogStore {
         state = catalog
     }
 
-    /// Marks the channel read through its latest message, as reading its transcript does, so its news
-    /// clears at once. Its requests stay until they're answered. The read shows until its one write
-    /// answers, then the server's marker keeps it, or after a failure the news shows again.
+    /// Marks the channel read through its latest message, as reading its transcript does, so its inbox's
+    /// messages clear at once. Its requests stay until they're answered. The read shows until its one
+    /// write answers, then the server's marker keeps it, or after a failure the messages show again.
     public func markRead(_ channelId: String) async {
         guard let channel = channels.first(where: { $0.id == channelId }), channel.latestSequence > channel.seenThrough,
               reads[channelId] == nil else { return }

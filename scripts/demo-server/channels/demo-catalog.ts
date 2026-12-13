@@ -41,9 +41,9 @@ const inboxChannels = [
     channels[1],
 ] as const;
 
-/** `source` is the demo fixture, and each grouped channel's ID is the demo's and its group, like
- *  `studio-demo-pinned`. The catalog streams every change to any of them. Creating a channel adds
- *  one more, empty and read, as the server's begins. */
+/** `source` is the demo fixture, and each channel's ID is the demo's and its group, or its name when
+ *  it has none, like `studio-demo-pinned` and `studio-demo-launch-notes`. The catalog streams every
+ *  change to any of them. Creating a channel adds one more, empty and read, as the server's begins. */
 export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange" | "isDeleted">, source: Snapshot,
                                   now = Date.now()) {
     const base = demo.snapshot().channel.id;
@@ -70,7 +70,7 @@ export function createDemoCatalog(demo: Pick<DemoServer, "snapshot" | "onChange"
         }, at);
     };
     const demos = (demoInbox() ? inboxChannels : channels).map(({ group, name, purpose, age, messages, ...rest }) =>
-        conversation(`${base}-${group ?? "news"}`, { name, purpose, group }, messages, now - age,
+        conversation(`${base}-${group ?? name.toLowerCase().replaceAll(" ", "-")}`, { name, purpose, group }, messages, now - age,
                      "unread" in rest ? rest.unread : []));
     const catalog = createCatalogRoute(() => {
         const { lead: { name, role, avatar } } = demo.snapshot();
