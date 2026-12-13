@@ -6,6 +6,7 @@
 
 - On an unfolded iPhone Duo, opening a channel from a card in your list now puts the keyboard away at once, instead of leaving it up after the card has gone.
 - Typing @ now lists your team first and Everyone last, so the one you usually mean is right at the top.
+- On a folded iPhone Duo, replying from your channel list no longer squeezes the buttons beside it under the keyboard. Search and Settings step aside until you're done.
 
 ## iPhone 0.1.69
 
