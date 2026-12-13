@@ -5,12 +5,9 @@ import SwiftUI
 import ToyBoxUI
 import UniformTypeIdentifiers
 
-/// Shared editing surface for Quick Send and a single expanded inbox request.
+/// Quick Send's editing surface, for a new message or a reply to a request.
 struct AuxiliaryComposer: View {
-    enum Style { case quickSend, reply }
-
     @Bindable var session: AuxiliaryComposerSession
-    var style: Style
     var isPresented: Bool
     var presentationID: UUID
     var onConfirmed: (AuxiliaryComposerSession.Confirmation) -> Void
@@ -35,7 +32,7 @@ struct AuxiliaryComposer: View {
     private var draftID: ObjectIdentifier { ObjectIdentifier(draft) }
     private var noticeRegionHeight: CGFloat { noticeHeight > 0 ? min(noticeHeight, 84) + 16 : 0 }
     private var canEdit: Bool { session.confirmation == nil }
-    /// QuickSend and the menu bar wait on the channel list, not the channel itself.
+    /// Quick Send waits on the channel list, not the channel itself.
     private var isOffline: Bool { !session.isConnected }
     private var canSend: Bool { !dictation.holdsSend && session.canSend(hasAdditionalContent: dictation.hasWords) }
 
@@ -46,7 +43,7 @@ struct AuxiliaryComposer: View {
                       systemImage: "checkmark.circle.fill")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: style == .reply ? 84 : 144)
+                    .frame(maxWidth: .infinity, minHeight: 144)
                     .onAppear {
                         guard let confirmation = session.takeConfirmationPresentation() else { return }
                         if isPresented, let window = NSApp.keyWindow {
@@ -68,7 +65,7 @@ struct AuxiliaryComposer: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { imageHeight = $0 }
                 }
                 editor
-                controls.padding(.top, style == .quickSend ? 12 : 4)
+                controls.padding(.top, 12)
             }
         }
         .fileImporter(isPresented: $showPicker, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { result in
@@ -106,30 +103,26 @@ struct AuxiliaryComposer: View {
         return ZStack(alignment: .topLeading) {
             if draft.text.isEmpty && !dictation.hasWords {
                 Text(dictation.isListening ? "Listening…" : "Message this channel, or @mention an agent")
-                    .font(.system(size: (style == .quickSend ? 16 : 14) * textScale))
+                    .font(.system(size: 16 * textScale))
                     .foregroundStyle(.secondary)
                     .padding(12)
                     .accessibilityHidden(true)
             }
             NativeComposerInput(
                 text: $draft.text, document: draftID, height: $inputHeight, dragging: $dragging,
-                fontSize: (style == .quickSend ? 16 : 14) * textScale, focusRequest: focusRequest,
+                fontSize: 16 * textScale, focusRequest: focusRequest,
                 agents: store.roster, onSend: { send(opensChannel: false) },
                 onFiles: draft.attachFiles, onImage: draft.append, onError: { draft.error = $0 },
                 dictation: dictation, isEditable: canEdit,
-                minimumHeight: style == .quickSend ? 100 : 84, maximumLineCount: style == .quickSend ? 10 : 3,
+                minimumHeight: 100, maximumLineCount: 10,
                 startsAtEnd: true,
                 onSendAndOpen: { send(opensChannel: true) }, onEscape: dismissOrStopDictation,
                 onChooseChannel: onChooseChannel,
                 onPrepareForExternalEdit: { session.prepareForExternalEdit = $0 }
             )
-            .frame(height: style == .quickSend
-                   ? min(inputHeight, max(100, 300 - noticeRegionHeight
-                                          - (draft.attachments.isEmpty ? 0 : imageHeight)))
-                   : 60 * textScale + 24)
+            .frame(height: min(inputHeight, max(100, 300 - noticeRegionHeight
+                                                - (draft.attachments.isEmpty ? 0 : imageHeight))))
         }
-        .background(style == .reply ? Color.primary.opacity(0.05) : .clear,
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var controls: some View {
@@ -157,8 +150,8 @@ struct AuxiliaryComposer: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
-                .help(style == .reply ? "Reply \u{00b7} Return" : "Send \u{00b7} Return")
-                .accessibilityLabel(style == .reply ? "Reply" : "Send message")
+                .help("Send \u{00b7} Return")
+                .accessibilityLabel("Send message")
                 .accessibilityHint(sendUnavailableReason ?? (session.requestChanged ? session.requestChangeNotice : ""))
                 .contextMenu {
                     Button("Send and Open Channel") { send(opensChannel: true) }
@@ -222,7 +215,7 @@ struct AuxiliaryComposer: View {
     }
 
     private var confirmationText: String {
-        style == .reply ? "Reply sent" : "Sent to \(store.details?.name ?? "channel")"
+        "Sent to \(store.details?.name ?? "channel")"
     }
 
     private func registerDraft() {

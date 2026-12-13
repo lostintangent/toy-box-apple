@@ -25,7 +25,7 @@ final class AuxiliaryComposerSession {
     var store: ChannelStore { composer.store }
     var draft: ComposerDraft { composer.draft }
     var isSubmitting: Bool { composer.isSubmitting }
-    /// QuickSend and the menu bar send without opening the channel, so they pass the catalog's state.
+    /// Quick Send sends without opening the channel, so it passes the catalog's state.
     var isConnected: Bool { connected() }
 
     init(store: ChannelStore, scope: ComposerDraft.Scope, requester: ChannelAgent? = nil,
@@ -46,11 +46,6 @@ final class AuxiliaryComposerSession {
     func seedRequesterIfNew(_ requester: ChannelAgent) {
         guard draft.isNew, !draft.hasContent, requestSequence != nil else { return }
         draft.text = "@\(requester.handle) "
-    }
-
-    /// Puts a choice after the reply, the way it joins the channel's own reply while several requests are open.
-    func addToReply(_ words: String) {
-        composer.addToReply(words)
     }
 
     func invalidateRequest(replacementSequence: Int? = nil) {

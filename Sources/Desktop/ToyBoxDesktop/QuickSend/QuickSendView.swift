@@ -47,7 +47,7 @@ struct QuickSendView: View {
             if showsHeader { header }
             if let session {
                 AuxiliaryComposer(
-                    session: session, style: .quickSend, isPresented: model.quickSend.isPresented,
+                    session: session, isPresented: model.quickSend.isPresented,
                     presentationID: model.quickSend.presentationID, onConfirmed: { confirmed($0, session: session) },
                     onOpenChannel: { open(session) }, onDismiss: model.quickSend.dismiss,
                     onChooseChannel: { showsChooser = true }, onDraggingChanged: { isDragging = $0 },
