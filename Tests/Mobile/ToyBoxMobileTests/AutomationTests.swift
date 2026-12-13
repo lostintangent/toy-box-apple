@@ -1,6 +1,8 @@
 #if DEBUG
 import Foundation
+import SwiftUI
 import Testing
+import ToyBoxTesting
 import UIKit
 @testable import ToyBoxMobile
 
@@ -599,6 +601,45 @@ struct AutomationTests {
         #expect(window.escapes == 1)
         #expect(tree.activateBack(nil) == handlesEscape)
         #expect(window.escapes == 2)
+    }
+
+    /// A card that holds a field and lowers on escape, as the inbox's lifted card does.
+    private struct EscapingCard: View {
+        let escape: () -> Void
+
+        private struct Field: UIViewRepresentable {
+            func makeUIView(context: Context) -> UITextView { UITextView() }
+            func updateUIView(_ view: UITextView, context: Context) {}
+        }
+
+        var body: some View {
+            VStack {
+                Text("Which typeface?")
+                Field().frame(height: 44)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape, escape)
+        }
+    }
+
+    @Test func backEscapesFromTheFieldBeingTypedInThroughTheContainersAroundIt() async throws {
+        var escapes = 0
+        let window = EscapeWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        window.rootViewController = UIHostingController(rootView: EscapingCard { escapes += 1 })
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func field(in view: UIView) -> UITextView? {
+            view as? UITextView ?? view.subviews.lazy.compactMap(field).first
+        }
+        try await waitUntil("the card's field is hosted", in: window) { field(in: window) != nil }
+        let typing = try #require(field(in: window))
+        #expect(typing.becomeFirstResponder())
+
+        #expect(MobileAutomationTree(windows: [window]).activateBack(nil))
+        #expect(escapes == 1 && window.escapes == 0, "The card around the field escapes before the window")
+        typing.resignFirstResponder()
+        #expect(MobileAutomationTree(windows: [window]).activateBack(nil))
+        #expect(escapes == 1 && window.escapes == 1, "With nothing focused, the window escapes as before")
     }
 
     @Test func disabledBackTargetsNeverActivateOrEscape() {

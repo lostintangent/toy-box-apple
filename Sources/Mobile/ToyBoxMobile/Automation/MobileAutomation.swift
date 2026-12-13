@@ -239,6 +239,8 @@ struct MobileAutomationTree {
     let windows: [UIWindow]
     let elements: [Element]
     private let identifiedObjects: [String: [NSObject]]
+    /// The accessibility containers each visited object sits in, outermost first.
+    private let containers: [ObjectIdentifier: [NSObject]]
 
     struct Traits: Encodable, Equatable {
         let contentSizeCategory: String
@@ -259,8 +261,10 @@ struct MobileAutomationTree {
         var seen = Set<ObjectIdentifier>()
         var elements: [Element] = []
         var identifiedObjects: [String: [NSObject]] = [:]
-        func visit(_ object: NSObject, containers: [String]) {
+        var ancestry: [ObjectIdentifier: [NSObject]] = [:]
+        func visit(_ object: NSObject, containers: [String], within ancestors: [NSObject] = []) {
             guard seen.count < 5_000, seen.insert(ObjectIdentifier(object)).inserted else { return }
+            ancestry[ObjectIdentifier(object)] = ancestors
             if let view = object as? UIView, view.isHidden || view.alpha == 0 { return }
             guard !object.accessibilityElementsHidden else { return }
             let identifier: String
@@ -273,6 +277,7 @@ struct MobileAutomationTree {
             }
             if !identifier.isEmpty { identifiedObjects[identifier, default: []].append(object) }
             let descendants = identifier.isEmpty ? containers : containers + [identifier]
+            let within = ancestors + [object]
             if object.isAccessibilityElement || !(object.accessibilityCustomActions ?? []).isEmpty {
                 let element = Element(object: object, label: object.accessibilityLabel ?? "",
                                       value: object.accessibilityValue ?? "",
@@ -282,24 +287,27 @@ struct MobileAutomationTree {
                 if object.isAccessibilityElement { return }
             }
             if let children = object.accessibilityElements {
-                for case let child as NSObject in children { visit(child, containers: descendants) }
+                for case let child as NSObject in children { visit(child, containers: descendants, within: within) }
             } else {
                 let count = object.accessibilityElementCount()
                 if count > 0 && count < 5_000 {
                     for index in 0..<count {
-                        if let child = object.accessibilityElement(at: index) as? NSObject { visit(child, containers: descendants) }
+                        if let child = object.accessibilityElement(at: index) as? NSObject {
+                            visit(child, containers: descendants, within: within)
+                        }
                     }
                 }
             }
             if let view = object as? UIView {
                 // Like VoiceOver, skip what a visible modal view covers, such as the content under a sheet.
                 let covering = view.subviews.lastIndex { $0.accessibilityViewIsModal && !$0.isHidden && $0.alpha > 0 }
-                for child in view.subviews[(covering ?? 0)...] { visit(child, containers: descendants) }
+                for child in view.subviews[(covering ?? 0)...] { visit(child, containers: descendants, within: within) }
             }
         }
         for window in self.windows { visit(window, containers: []) }
         self.elements = elements
         self.identifiedObjects = identifiedObjects
+        self.containers = ancestry
     }
 
     static var current: Self {
@@ -390,10 +398,35 @@ struct MobileAutomationTree {
         return labels.isEmpty ? elements.filter { $0.label.isEmpty && $0.value == target } : labels
     }
 
+    /// Escapes as VoiceOver does from what has focus: the field you're typing in, then each container
+    /// around it, nearest first, so a card that lowers on escape does. Then Back, then the windows.
     func activateBack(_ back: Element?) -> Bool {
         if let back, !back.isEnabled { return false }
-        return back?.activate(in: windows) == true
+        return focusedEscapeChain.contains { $0.accessibilityPerformEscape() }
+            || back?.activate(in: windows) == true
             || windows.reversed().contains { $0.accessibilityPerformEscape() }
+    }
+
+    /// The focused field and its containers, nearest first and short of its window. Without VoiceOver,
+    /// only a field you're typing in shows focus, so nothing else starts the walk.
+    private var focusedEscapeChain: [NSObject] {
+        func firstResponder(in view: UIView) -> UIView? {
+            if view.isFirstResponder { return view }
+            return view.subviews.lazy.compactMap(firstResponder).first
+        }
+        guard let field = windows.lazy.compactMap(firstResponder).first else { return [] }
+        var chain: [NSObject] = []
+        var view: UIView? = field
+        // A field the tree reached through a container carries its containers. One it only reached
+        // as a subview carries its superviews until one does.
+        while let current = view, !(current is UIWindow) {
+            chain.append(current)
+            if let ancestors = containers[ObjectIdentifier(current)], !ancestors.isEmpty {
+                return chain + ancestors.reversed().filter { !($0 is UIWindow) && !chain.contains($0) }
+            }
+            view = current.superview
+        }
+        return chain
     }
 
     func contains(_ target: String) -> Bool {
