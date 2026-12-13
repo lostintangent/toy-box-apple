@@ -13,11 +13,6 @@ public struct TranscriptRequestChoices: Equatable, Sendable {
     /// `SuggestedReplies.choiceSends(openRequests:)`.
     public let sends: Bool
 
-    public init?(request: ChannelMessage?, isConnected: Bool) {
-        guard let request else { return nil }
-        self.init(sequence: request.sequence, labels: request.suggestedReplies, isConnected: isConnected)
-    }
-
     /// A channel's own choices, on each of its open requests: none on a request the outbox holds an
     /// answer to, Sending or Not sent, since a Not sent answer sits right below with Retry. Elsewhere
     /// a Not sent answer brings the request back, through the catalog's `waitingRequests`. A committed
@@ -45,11 +40,6 @@ public struct TranscriptRequestChoices: Equatable, Sendable {
     /// The labels for a transcript entry, only when it's one of these requests.
     public func labels(for sequence: Int) -> [String] {
         bySequence[sequence] ?? []
-    }
-
-    /// The newest request's labels, for a surface that shows only that one.
-    public var labels: [String] {
-        bySequence.max { $0.key < $1.key }?.value ?? []
     }
 
     /// Whether any of `messages` offers choices, so a row without them never redraws for them.
@@ -83,29 +73,23 @@ public struct TranscriptRequestActions: View {
     let choices: TranscriptRequestChoices?
     let replyHelp: String
     let readAloud: TranscriptReadAloud.Request?
-    /// The choices already in the reply, which show a check while several requests are open.
-    let drafted: Set<String>
     let onChoose: (String) -> Void
     let onReply: (() -> Void)?
     /// Whether a chosen reply is being saved, which holds the choices as they were until it confirms.
-    fileprivate var isHeld = false
-    fileprivate var offersReply = true
-    @Environment(\.transcriptReplyDraft) fileprivate var replyDraft
-    @Environment(ChannelInteraction.self) private var interaction: ChannelInteraction?
+    private var isHeld = false
+    @ViewState private var chosen = false
 
     /// `sequence` is the pending request's own message, which shows `choices` only when they're its own.
     public init(spacing: CGFloat, sequence: Int, choices: TranscriptRequestChoices?, replyHelp: String = "",
-                readAloud: TranscriptReadAloud.Request? = nil, drafted: Set<String> = [],
+                readAloud: TranscriptReadAloud.Request? = nil,
                 onChoose: @escaping (String) -> Void, onReply: (() -> Void)? = nil) {
         self.spacing = spacing
         self.sequence = sequence
         self.choices = choices
         self.replyHelp = replyHelp
         self.readAloud = readAloud
-        self.drafted = drafted
         self.onChoose = onChoose
         self.onReply = onReply
-        self.offersReply = onReply != nil
     }
 
     /// An inbox card's request's actions, whose choices hold while the one chosen is saved. While the
@@ -117,86 +101,34 @@ public struct TranscriptRequestActions: View {
         let isTyping = isAnswering && cards.phase == .composing
         let sends = inbox.choiceSends && !isTyping
         let text = request.text.isEmpty ? ChannelRequestMessage(message: request, agents: inbox.agents).quote : request.text
-        let draft = isTyping ? cards.typedReply : nil
         self.init(spacing: spacing, sequence: request.sequence,
                   choices: .init(sequence: request.sequence, labels: request.suggestedReplies,
                                  isConnected: isConnected || isHeld, sends: sends),
                   replyHelp: "Reply to \(inbox.sender(of: request)?.name ?? "the request")",
                   readAloud: .init(channelID: inbox.channel.id, sequence: request.sequence, text: text),
-                  drafted: Set(request.suggestedReplies.filter { draft?.holds(choice: $0) == true }),
-                  onChoose: onChoose, onReply: onReply)
+                  onChoose: onChoose, onReply: isTyping ? nil : onReply)
         self.isHeld = isHeld
-        self.offersReply = !isTyping
     }
 
     /// A choice that joins the reply stays, since the reply can still change.
-    fileprivate var sends: Bool { choices?.sends ?? true }
+    private var sends: Bool { choices?.sends ?? true }
 
-    /// A transcript's choices that join the reply read its draft, which typing changes on every key.
-    /// Only the set they find reaches the chips, so typing redraws them only when a choice comes or goes.
     public var body: some View {
-        let drafted = replyDraft.map { draft in
-            sends ? [] : Set((choices?.labels(for: sequence) ?? []).filter(draft.holds(choice:)))
-        } ?? self.drafted
-        TranscriptRequestChips(actions: self, drafted: drafted).equatable()
-    }
-
-    static func didDrawChips(_ sequence: Int, replyDraft: ComposerDraft?) {
-        #if DEBUG
-        chipsDrew(sequence, replyDraft)
-        #endif
-    }
-
-    #if DEBUG
-    /// Each draw of a request's chips, by its sequence and the reply it reads, which a test counts to
-    /// prove typing redraws none.
-    package static var chipsDrew: (Int, ComposerDraft?) -> Void = { _, _ in }
-    #endif
-
-    /// A choice already in a transcript's reply takes you to the reply, as it does in the popover, rather
-    /// than adding it twice. Elsewhere the host decides.
-    fileprivate func chooseDrafted(_ label: String) {
-        guard replyDraft != nil else { return onChoose(label) }
-        interaction?.focusComposer()
-    }
-}
-
-/// A request's chips, which compare only what they draw, since their actions only call back to the host.
-private struct TranscriptRequestChips: View, @MainActor Equatable {
-    let actions: TranscriptRequestActions
-    let drafted: Set<String>
-    @ViewState private var chosen = false
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        let (l, r) = (lhs.actions, rhs.actions)
-        return lhs.drafted == rhs.drafted && l.spacing == r.spacing && l.sequence == r.sequence
-            && l.choices == r.choices && l.replyHelp == r.replyHelp && l.readAloud == r.readAloud
-            && l.isHeld == r.isHeld && l.offersReply == r.offersReply
-    }
-
-    var body: some View {
-        TranscriptRequestActions.didDrawChips(actions.sequence, replyDraft: actions.replyDraft)
-        let (spacing, sequence, choices, sends) = (actions.spacing, actions.sequence, actions.choices, actions.sends)
-        let (replyHelp, readAloud, isHeld) = (actions.replyHelp, actions.readAloud, actions.isHeld)
-        return ChoiceFlowLayout(spacing: spacing) {
+        ChoiceFlowLayout(spacing: spacing) {
             if !chosen || isHeld {
                 ForEach(Array((choices?.labels(for: sequence) ?? []).enumerated()), id: \.offset) { index, label in
-                    let isDrafted = !sends && drafted.contains(label)
                     Button {
-                        if isDrafted { return actions.chooseDrafted(label) }
                         if sends {
                             chosen = true
                             // An answered request loses its Stop button, so it stops reading too.
                             if let readAloud { TranscriptReadAloud.shared.stop(readAloud) }
                         }
-                        actions.onChoose(label)
+                        onChoose(label)
                     } label: {
                         // A Mac bordered button keeps one line unless told otherwise, and would truncate. A
                         // label that wraps fills the row, rather than stopping at its widest line.
                         Group {
-                            if isDrafted {
-                                Label(label, systemImage: "checkmark")
-                            } else if sends {
+                            if sends {
                                 Text(label)
                             } else {
                                 // The "+" ends the label's last line, and the non-breaking space keeps it
@@ -210,7 +142,6 @@ private struct TranscriptRequestChips: View, @MainActor Equatable {
                     }
                     // Adding to the reply needs no connection.
                     .disabled(sends && choices?.canSend != true)
-                    .accessibilityAddTraits(isDrafted ? .isSelected : [])
                     .help(sends ? "Send \u{201C}\(label)\u{201D}" : "Add \u{201C}\(label)\u{201D} to Your Reply")
                     .accessibilityLabel(sends ? label : "Add to reply: \(label)")
                     .accessibilityHint(sends ? "Sends this reply" : "")
@@ -218,7 +149,7 @@ private struct TranscriptRequestChips: View, @MainActor Equatable {
                     .modifier(TouchTarget())
                 }
             }
-            if actions.offersReply, let onReply = actions.onReply {
+            if let onReply {
                 Button(action: onReply) {
                     Label("Reply", systemImage: "arrowshape.turn.up.left")
                 }
@@ -240,19 +171,6 @@ private struct TranscriptRequestChips: View, @MainActor Equatable {
         // is already primary.
         .tint(.primary)
         #endif
-    }
-}
-
-private struct TranscriptReplyDraftKey: EnvironmentKey {
-    static let defaultValue: ComposerDraft? = nil
-}
-
-extension EnvironmentValues {
-    /// The channel's own draft, set over its transcript, whose request choices show a check once
-    /// they're in it.
-    public var transcriptReplyDraft: ComposerDraft? {
-        get { self[TranscriptReplyDraftKey.self] }
-        set { self[TranscriptReplyDraftKey.self] = newValue }
     }
 }
 

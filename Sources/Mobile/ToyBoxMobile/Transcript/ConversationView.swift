@@ -101,7 +101,6 @@ struct ConversationView: View {
             // The rows scroll under the bars and keyboard, which reach them as the list's insets.
             .ignoresSafeArea()
             .opacity(landsOnReveal ? 0 : 1)
-            .environment(\.transcriptReplyDraft, model.composerSession(for: store).draft)
         }
         // The conversation owns the generation, so a card that leaves the list never cancels it.
         .task(id: catchUp?.generation) { await catchUp?.run() }

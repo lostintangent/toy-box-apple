@@ -396,58 +396,6 @@ struct TranscriptTests {
         #expect(abs(harness.scrollView.contentView.bounds.minY - origin) < 1, "Retry moved the reader")
     }
 
-    /// While several requests are open, a choice already in the reply shows its check, and typing redraws
-    /// a request's chips only when a choice comes or goes, and never a row.
-    @MainActor
-    @Test func typingRedrawsChoicesOnlyWhenAChoiceComesOrGoes() async throws {
-        let requests = [31, 32].map { sequence in
-            var message = transcriptTestMessage(sequence)
-            message.request = true
-            message.replies = ["Inter", "Plex"]
-            return message
-        }
-        // Tests run in parallel, so each hook counts only this transcript's draws, by its draft and store.
-        let draft = ComposerDraft()
-        var chips = 0, drawn: [(store: ChannelStore, id: String)] = []
-        TranscriptRequestActions.chipsDrew = { if $0 == 32 && $1 === draft { chips += 1 } }
-        TranscriptRowContent.drew = { drawn.append(($0, $1)) }
-        defer {
-            TranscriptRequestActions.chipsDrew = { _, _ in }
-            TranscriptRowContent.drew = { _, _ in }
-        }
-        let harness = try await TranscriptHarness(messages: (1...30).map(transcriptTestMessage) + requests,
-                                                  replyDraft: draft)
-        defer { await harness.close() }
-        var rows: [String] { drawn.filter { $0.store === harness.store }.map(\.id) }
-        try await harness.waitUntil { harness.store.requests.count == 2 && harness.store.phase.isConnected }
-        // Settled means the layout and the draws both held still.
-        func settled() async throws { try await harness.settled { "\(chips) \(rows.count)" } }
-        try await settled()
-        #expect(chips > 0 && !rows.isEmpty, "The counters never saw a draw")
-
-        /// The chips' and rows' draws while the draft becomes `text`, as "chips rows".
-        func type(_ text: String) async throws -> String {
-            chips = 0
-            drawn = []
-            draft.text = text
-            try await settled()
-            return "\(chips) \(rows.count)\(rows.isEmpty ? "" : " \(rows)")"
-        }
-        func expect(_ text: String, _ draws: String) async throws {
-            let drew = try await type(text)
-            #expect(drew == draws, "Typing \(text.debugDescription)")
-        }
-        // On a loaded machine the chips can draw once more on the first keystroke with none of their inputs
-        // changed, so counting starts after it.
-        _ = try await type("S")
-        try await expect("Su", "0 0")
-        try await expect("Sure", "0 0")
-        try await expect("Sure\n\nInter", "1 0")
-        try await expect("Sure\n\nInter\n\nThanks", "0 0")
-        try await expect("Sure\n\nThanks", "1 0")
-        try await expect("Sure\n\nThanks!", "0 0")
-    }
-
     /// While its page loads, the Load Older row is one line. A failure grows it to fit Retry, reaching
     /// the top again retries, and once history ends the row is gone, with no Beginning label or space left.
     // Quarantined after m31's frame went missing in CI 44954848528 (t1292). Owner: Transcript.
@@ -2862,7 +2810,6 @@ private final class TranscriptHarness {
          find: TranscriptFind = TranscriptFind(),
          slowSendDelay: Duration = .seconds(1),
          observesKeyWindow: Bool = false,
-         replyDraft: ComposerDraft? = nil,
          onTurn: (@MainActor (TranscriptHarness) -> Void)? = nil) async throws {
         let latest = messages.last?.sequence ?? 0
         let channel = Channel(id: "harness", name: "Harness", model: .init(provider: "test", name: "test"),
@@ -2892,7 +2839,6 @@ private final class TranscriptHarness {
                 .onPreferenceChange(TranscriptLanded.self) { capture.hasLanded = $0 }
                 .safeAreaBar(edge: .bottom, spacing: 0) { Color.clear.frame(height: 100) }
                 .environment(interaction)
-                .environment(\.transcriptReplyDraft, replyDraft)
                 .environment(ArtifactOpener())
                 .environment(\.channelIntelligence, intelligence)
                 .modifier(TranscriptKeyWindow(isObserved: observesKeyWindow))
@@ -3070,12 +3016,6 @@ private final class TranscriptHarness {
             Layout(frames: capture.frames, clip: scrollView.contentView.bounds,
                    document: scrollView.documentView?.bounds)
         }
-    }
-
-    /// Settles, then waits until `value` also holds still across display frames.
-    func settled<Value: Equatable>(holding value: () -> Value) async throws {
-        try await settled()
-        try await transcriptSettled(in: try #require(window.contentView), reading: value)
     }
 
     /// AppKit ignores synthesized wheel events while the screen is locked or the display sleeps.

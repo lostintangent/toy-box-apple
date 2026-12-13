@@ -36,6 +36,15 @@ struct ChannelComposerSessionTests {
         #expect(!session.addToReply(" \n"))
     }
 
+    @Test func aChoiceJoinsTheReplyOnce() throws {
+        let draft = ComposerDraft(imageIsReadable: { _ in false })
+        let session = ChannelComposerSession(store: ChannelStore(id: "test", api: try ChannelAPI(serverURL: "http://localhost:3210")),
+                                             draft: draft)
+        #expect(session.addToReply("Inter"))
+        #expect(!session.addToReply("Inter"))
+        #expect(draft.text == "Inter")
+    }
+
     @Test func aSendHandsTheDraftToTheOutboxAndFreesSendBeforeItsRequestEnds() async throws {
         let folder = ChannelOutboxTests.folder()
         defer { try? FileManager.default.removeItem(at: folder) }

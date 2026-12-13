@@ -82,15 +82,7 @@ struct TranscriptRowContent: View, @MainActor Equatable {
         TranscriptBookmark(sequence: sequence, bookmarks: bookmarks, isConnected: isConnected, store: store)
     }
 
-    #if DEBUG
-    /// Each draw of a row, by its store and item, which a test counts to prove typing redraws none.
-    static var drew: (ChannelStore, String) -> Void = { _, _ in }
-    #endif
-
     var body: some View {
-        #if DEBUG
-        let _ = Self.drew(store, item.id)
-        #endif
         VStack(alignment: .leading, spacing: TranscriptSpacing.divider) {
             if let divider = item.divider {
                 // A frame, so a card starting in the viewport keeps the reader's place and grows downward.
