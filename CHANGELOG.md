@@ -5,7 +5,7 @@
 ### Bugs/Polish
 
 - On an unfolded iPhone Duo, opening a channel from a card in your list now puts the keyboard away at once, instead of leaving it up after the card has gone.
-- Typing @ now lists your team first and Everyone last, so the one you usually mean is right at the top.
+- Typing @ now lists your team first and Everyone last, in a taller list lined up with your message, so the one you usually mean is right at the top.
 - On a folded iPhone Duo, replying from your channel list no longer squeezes the buttons beside it under the keyboard. Search and Settings step aside until you're done.
 - A question waiting for your reply now carries just its orange mark instead of a label, in your conversations and your inbox, so the question itself is the first thing you read.
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.

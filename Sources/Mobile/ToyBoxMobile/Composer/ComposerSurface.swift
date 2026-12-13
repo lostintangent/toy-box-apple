@@ -48,9 +48,12 @@ struct ComposerSurface: View {
         draft.error != nil || draft.isOverLimit || session.isLoadingAttachments || dictation.notice != nil
     }
 
+    /// The glass's inset from the screen's edges, which the @ list shares.
+    static func edgeInset(_ sizeClass: UserInterfaceSizeClass?) -> CGFloat { sizeClass == .compact ? 12 : 16 }
+
     var body: some View {
         container
-        .padding(.horizontal, sizeClass == .compact ? 12 : 16)
+        .padding(.horizontal, Self.edgeInset(sizeClass))
         .padding(.bottom, ComposerBottomSpacing.value(
             compact: sizeClass == .compact, keyboardVisible: keyboardIsVisible))
         .frame(maxWidth: .infinity)
@@ -321,12 +324,19 @@ struct ComposerMentionList: View {
     private var store: ChannelStore { session.store }
     private var choices: [AgentMentions.Choice] { session.mentionChoices }
 
+    /// One row taller than the composer glass, up to 264 points.
+    private var maxHeight: CGFloat {
+        let glass = min(264, session.mentionListMaxHeight > 0 ? session.mentionListMaxHeight : 264)
+        // Every row has the same two single-line labels, so the stack splits evenly into rows.
+        let row = completionHeight / CGFloat(max(choices.count, 1))
+        return min(completionHeight, glass + row)
+    }
+
     var body: some View {
         if !choices.isEmpty {
             completion
-                .padding(.horizontal, 12)
                 .padding(.bottom, 8 + session.mentionBarHeight)
-                .padding(.horizontal, sizeClass == .compact ? 12 : 16)
+                .padding(.horizontal, ComposerSurface.edgeInset(sizeClass))
         }
     }
 
@@ -354,7 +364,7 @@ struct ComposerMentionList: View {
             }
         }
         .frame(maxWidth: 320)
-        .frame(maxHeight: min(264, completionHeight, session.mentionListMaxHeight > 0 ? session.mentionListMaxHeight : 264))
+        .frame(maxHeight: maxHeight)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
