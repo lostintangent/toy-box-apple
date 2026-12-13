@@ -73,7 +73,8 @@ extension ChannelInteraction {
 /// A pending request's answers inside its bubble: its suggested replies in the lead's order, then Reply
 /// with its arrow, as small bordered buttons at their natural widths that wrap onto the next line like
 /// words. Long labels wrap in full, so the bubble grows taller, never wider. Without replies, Reply alone
-/// still ends the request. Read Aloud follows Reply when the host passes the request's text. The host picks the spacing, control size and font. A chosen reply leaves at
+/// still ends the request. A host whose reply field is always open passes no Reply. Read Aloud follows
+/// Reply when the host passes the request's text. The host picks the spacing, control size and font. A chosen reply leaves at
 /// once, before its send reaches the outbox, so a second tap can't send it twice. While several requests
 /// are open, a choice adds to the reply instead and stays.
 public struct TranscriptRequestActions: View {
@@ -85,7 +86,7 @@ public struct TranscriptRequestActions: View {
     /// The choices already in the reply, which show a check while several requests are open.
     let drafted: Set<String>
     let onChoose: (String) -> Void
-    let onReply: () -> Void
+    let onReply: (() -> Void)?
     /// Whether a chosen reply is being saved, which holds the choices as they were until it confirms.
     fileprivate var isHeld = false
     fileprivate var offersReply = true
@@ -93,9 +94,9 @@ public struct TranscriptRequestActions: View {
     @Environment(ChannelInteraction.self) private var interaction: ChannelInteraction?
 
     /// `sequence` is the pending request's own message, which shows `choices` only when they're its own.
-    public init(spacing: CGFloat, sequence: Int, choices: TranscriptRequestChoices?, replyHelp: String,
+    public init(spacing: CGFloat, sequence: Int, choices: TranscriptRequestChoices?, replyHelp: String = "",
                 readAloud: TranscriptReadAloud.Request? = nil, drafted: Set<String> = [],
-                onChoose: @escaping (String) -> Void, onReply: @escaping () -> Void) {
+                onChoose: @escaping (String) -> Void, onReply: (() -> Void)? = nil) {
         self.spacing = spacing
         self.sequence = sequence
         self.choices = choices
@@ -104,6 +105,7 @@ public struct TranscriptRequestActions: View {
         self.drafted = drafted
         self.onChoose = onChoose
         self.onReply = onReply
+        self.offersReply = onReply != nil
     }
 
     /// An inbox card's request's actions, whose choices hold while the one chosen is saved. While the
@@ -215,8 +217,8 @@ private struct TranscriptRequestChips: View, @MainActor Equatable {
                     .modifier(TouchTarget())
                 }
             }
-            if actions.offersReply {
-                Button(action: actions.onReply) {
+            if actions.offersReply, let onReply = actions.onReply {
+                Button(action: onReply) {
                     Label("Reply", systemImage: "arrowshape.turn.up.left")
                 }
                 .help(replyHelp)
