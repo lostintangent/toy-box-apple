@@ -7,7 +7,8 @@ import ToyBoxUI
 /// A channel's inbox, beside its row and on the Inbox page: each message for you, oldest first, an
 /// open request on the transcript's wash with its choices, then the channel's own reply, which is
 /// always there. A quiet channel shows the reply alone, and one you've just emptied says you're caught
-/// up above it. Its host names the channel, so it draws no header, and it fills the width it's given.
+/// up above it, offering the next channel where there is one. Its host names the channel, so it draws
+/// no header, and it fills the width it's given.
 struct ChannelInbox: View {
     let channel: Channel
     let catalog: ChannelCatalogStore
@@ -15,12 +16,13 @@ struct ChannelInbox: View {
     var maxHeight: CGFloat? = nil
     /// Shows the channel in this window, so an image opens over its conversation.
     var select: (() -> Void)? = nil
+    /// The Inbox page's next channel with something for you, which this one offers once it empties.
+    var next: Next? = nil
     /// Any click inside, which keeps the popover open once the pointer leaves it.
     var engaged: () -> Void = {}
     /// A reply or choice sent, which the popover closes on.
     var sent: () -> Void = {}
     @Environment(AppModel.self) private var model
-    @Environment(\.channelTextScale) private var scale
     @FocusState private var isReplying: Bool
     /// The messages' height when the popover first showed, which it keeps while it's open, so new
     /// ones scroll inside and the reply never moves.
@@ -45,8 +47,8 @@ struct ChannelInbox: View {
         VStack(alignment: .leading, spacing: 12) {
             if !messages.isEmpty {
                 list(messages, in: current, agents: agents, session: session)
-            } else if heldMessages {
-                caughtUp.frame(height: heldHeight)
+            } else if heldMessages || next != nil {
+                ChannelInboxCaughtUp(next: next, replying: $isReplying).frame(height: heldHeight)
             }
             ChannelInboxReply(session: session,
                               prompt: asks ? "Reply to \(ChannelAgent(id: channel.id, in: agents).name)" : "Message the team",
@@ -91,12 +93,10 @@ struct ChannelInbox: View {
         }
     }
 
-    private var caughtUp: some View {
-        Label("You’re caught up", systemImage: "checkmark.circle")
-            .font(.system(size: 13 * scale, weight: .semibold))
-            .foregroundStyle(ChannelInbox.label)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
+    /// A channel to go on to, by its name.
+    struct Next {
+        let channel: String
+        let go: () -> Void
     }
 
     /// A choice answers the channel's one open request at once, decided from the channel as the catalog
@@ -224,6 +224,44 @@ private struct ChannelInboxMessage: View {
                         id: \.offset) { $0.element }
             }
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+}
+
+/// An emptied inbox, which says you're caught up and offers the next channel where there is one. "Here"
+/// stays honest while another channel waits. Next takes Return unless the reply under it has the focus,
+/// where Return sends.
+struct ChannelInboxCaughtUp: View {
+    let next: ChannelInbox.Next?
+    var replying: FocusState<Bool>.Binding
+    @Environment(\.channelTextScale) private var scale
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Label(next == nil ? "You’re caught up" : "You’re caught up here", systemImage: "checkmark.circle")
+                .font(.system(size: 13 * scale, weight: .semibold))
+                .foregroundStyle(ChannelInbox.label)
+            if let next {
+                Button(action: next.go) {
+                    Label("Next: \(next.channel)", systemImage: "arrow.right")
+                        .labelStyle(TrailingIconLabelStyle())
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .keyboardShortcut(replying.wrappedValue ? nil : .defaultAction)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+    }
+}
+
+/// A label whose symbol follows its title, as Next's arrow points onward.
+private struct TrailingIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.title
+            configuration.icon
         }
     }
 }

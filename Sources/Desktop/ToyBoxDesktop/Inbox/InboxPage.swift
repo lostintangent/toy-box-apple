@@ -64,11 +64,8 @@ struct InboxPage: View {
                 ForEach(model.servers.shown.filter(\.connection.isFailing), id: \.api.baseURL) { catalog in
                     InboxServerProblem(catalog: catalog)
                 }
-                if group.isCaughtUp, let next {
-                    InboxNext(channel: next.channel.name) { inbox.selection = next.target }
-                } else {
-                    ChannelInbox(channel: group.channel, catalog: group.catalog, select: { open(group.target) })
-                }
+                ChannelInbox(channel: group.channel, catalog: group.catalog, select: { open(group.target) },
+                             next: next.map { next in .init(channel: next.channel.name) { inbox.selection = next.target } })
             }
             .frame(maxWidth: 720, alignment: .leading)
             .padding(.horizontal, 24)
@@ -107,38 +104,6 @@ struct InboxPage: View {
             Text(group.channel.name)
                 .badge(group.isWaiting ? Text("Input Needed") : group.isCaughtUp ? nil : Text("Unread"))
                 .tag(group.target)
-        }
-    }
-}
-
-/// What a channel you've emptied shows while another has something for you: the way to it.
-private struct InboxNext: View {
-    let channel: String
-    let action: () -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Label("You’re caught up here", systemImage: "checkmark.circle")
-                .foregroundStyle(.secondary)
-            Button(action: action) {
-                Label("Next: \(channel)", systemImage: "arrow.right")
-                    .labelStyle(TrailingIconLabelStyle())
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .keyboardShortcut(.defaultAction)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
-    }
-}
-
-/// A label whose symbol follows its title, as Next's arrow points onward.
-private struct TrailingIconLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            configuration.title
-            configuration.icon
         }
     }
 }

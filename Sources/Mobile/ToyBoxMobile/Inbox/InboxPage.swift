@@ -70,11 +70,8 @@ struct InboxPage: View {
                 ForEach(model.servers.shown.filter(\.connection.isFailing), id: \.api.baseURL) { catalog in
                     InboxServerProblem(catalog: catalog)
                 }
-                if group.isCaughtUp, let next {
-                    InboxNext(channel: next.channel.name) { inbox.selection = next.target }
-                } else {
-                    InboxCard(channel: group.channel, catalog: group.catalog, cards: cards)
-                }
+                InboxCard(channel: group.channel, catalog: group.catalog, cards: cards,
+                          next: next.map { next in .init(channel: next.channel.name) { inbox.selection = next.target } })
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -115,29 +112,6 @@ struct InboxPage: View {
     private func open(_ group: Inbox.Group) {
         let sequence = group.channel.inbox.first?.sequence
         Task { await model.openChannel(id: group.channel.id, sequence: sequence, on: group.target.serverURL) }
-    }
-}
-
-/// What a channel you've emptied shows while another has something for you: the way to it.
-private struct InboxNext: View {
-    let channel: String
-    let action: () -> Void
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Label("You’re caught up here", systemImage: "checkmark.circle")
-                .foregroundStyle(.secondary)
-            Button(action: action) {
-                HStack(spacing: 6) {
-                    Text("Next: \(channel)")
-                    Image(systemName: "arrow.right")
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
     }
 }
 

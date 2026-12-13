@@ -7,11 +7,14 @@ import UniformTypeIdentifiers
 
 /// A channel's inbox on the Inbox page, under the page's title: each message for you, oldest first,
 /// an open request on the transcript's wash with its choices. The channel's reply is the page's
-/// field, pinned below, so one emptied says you're caught up.
+/// field, pinned below, so one emptied says you're caught up, offering the next channel where there
+/// is one.
 struct InboxCard: View {
     let channel: Channel
     let catalog: ChannelCatalogStore
     let cards: InboxCards
+    /// The page's next channel with something for you, which this one offers once it empties.
+    var next: Next? = nil
     @Environment(AppModel.self) private var model
 
     private var inbox: InboxCards.Inbox? {
@@ -26,11 +29,7 @@ struct InboxCard: View {
             // The outbox answers a request as soon as it has the reply, so a held inbox shows its own.
             let messages = cards.sending?.target == inbox.target ? inbox.messages : catalog.unanswered(inbox.channel)
             if messages.isEmpty {
-                Label("You’re caught up", systemImage: "checkmark.circle")
-                    .font(.headline)
-                    .foregroundStyle(ChannelInk.secondary)
-                    .frame(maxWidth: .infinity)
-                    .containerRelativeFrame(.vertical)
+                caughtUp
             } else {
                 VStack(alignment: .leading, spacing: 20) {
                     ForEach(messages) { message in
@@ -53,6 +52,32 @@ struct InboxCard: View {
                 .accessibilityLabel("\(inbox.channel.name) inbox")
             }
         }
+    }
+
+    /// "Here" stays honest while another channel waits.
+    private var caughtUp: some View {
+        VStack(spacing: 16) {
+            Label(next == nil ? "You’re caught up" : "You’re caught up here", systemImage: "checkmark.circle")
+                .foregroundStyle(.secondary)
+            if let next {
+                Button(action: next.go) {
+                    HStack(spacing: 6) {
+                        Text("Next: \(next.channel)")
+                        Image(systemName: "arrow.right")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
+    }
+
+    /// A channel to go on to, by its name.
+    struct Next {
+        let channel: String
+        let go: () -> Void
     }
 }
 
