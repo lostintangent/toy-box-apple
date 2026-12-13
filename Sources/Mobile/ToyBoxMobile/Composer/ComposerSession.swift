@@ -15,8 +15,8 @@ final class ComposerSession {
     var mentionHighlight: String?
     var dismissedMention: AgentMentions.Query?
     var restoresFocusAfterPresentation = false
-    /// Height of the composer glass. The list used to be an overlay on that view, so this is the
-    /// height it was proposed and still the cap that keeps it from growing up the transcript.
+    /// Height of the composer glass. The list used to be an overlay on that view, so it was proposed
+    /// this height, and now stays one row taller so it doesn't grow up the transcript.
     var mentionListMaxHeight: CGFloat = 0
     /// Height of the composer bar, used to sit the list 8 points above the glass now that the
     /// overlay comes after `.safeAreaBar`.

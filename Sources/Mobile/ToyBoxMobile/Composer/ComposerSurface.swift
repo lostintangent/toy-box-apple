@@ -48,9 +48,12 @@ struct ComposerSurface: View {
         draft.error != nil || draft.isOverLimit || session.isLoadingAttachments || dictation.notice != nil
     }
 
+    /// The glass's inset from the screen's edges, which the @ list shares.
+    static func edgeInset(_ sizeClass: UserInterfaceSizeClass?) -> CGFloat { sizeClass == .compact ? 12 : 16 }
+
     var body: some View {
         container
-        .padding(.horizontal, sizeClass == .compact ? 12 : 16)
+        .padding(.horizontal, Self.edgeInset(sizeClass))
         .padding(.bottom, ComposerBottomSpacing.value(
             compact: sizeClass == .compact, keyboardVisible: keyboardIsVisible))
         .frame(maxWidth: .infinity)
@@ -317,16 +320,22 @@ struct ComposerMentionList: View {
     @Environment(ManagementPresenter.self) private var management
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ViewState private var completionHeight: CGFloat = 264
+    @ViewState private var rowHeight: CGFloat = 56
 
     private var store: ChannelStore { session.store }
     private var choices: [AgentMentions.Choice] { session.mentionChoices }
 
+    /// One row taller than the composer glass.
+    private var maxHeight: CGFloat {
+        let glass = session.mentionListMaxHeight > 0 ? session.mentionListMaxHeight : 264
+        return min(completionHeight, glass + rowHeight)
+    }
+
     var body: some View {
         if !choices.isEmpty {
             completion
-                .padding(.horizontal, 12)
                 .padding(.bottom, 8 + session.mentionBarHeight)
-                .padding(.horizontal, sizeClass == .compact ? 12 : 16)
+                .padding(.horizontal, ComposerSurface.edgeInset(sizeClass))
         }
     }
 
@@ -354,7 +363,7 @@ struct ComposerMentionList: View {
             }
         }
         .frame(maxWidth: 320)
-        .frame(maxHeight: min(264, completionHeight, session.mentionListMaxHeight > 0 ? session.mentionListMaxHeight : 264))
+        .frame(maxHeight: maxHeight)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
@@ -379,6 +388,7 @@ struct ComposerMentionList: View {
         .accessibilityIdentifier("composer-mention-\(choice.id)")
         .padding(.vertical, 6)
         .padding(.horizontal, 12)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { rowHeight = $0 }
         .background(session.mentionHighlight == choice.id ? Color(uiColor: .secondarySystemFill) : .clear)
         .contextMenu {
             if let agent = choice.agent, choice.isMember {
