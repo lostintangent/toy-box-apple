@@ -359,9 +359,20 @@ final class AppModel {
     /// channel, or with one on a server that's gone, the frontmost window just comes forward.
     func activate(_ channel: ChannelTarget?, sequence: Int? = nil) {
         let channel = channel.flatMap { catalogs.first(at: $0.serverURL) == nil ? nil : $0 }
-        if let channel {
-            navigationRequest = .init(channel: channel, sequence: sequence)
+        navigate(to: channel.map(SidebarSelection.channel), sequence: sequence)
+    }
+
+    /// Brings the Inbox page forward, as the Inbox control does: the frontmost window shows it, or a
+    /// new window opens on it when there is none.
+    func activateInbox() {
+        navigate(to: .inbox)
+    }
+
+    private func navigate(to destination: SidebarSelection?, sequence: Int? = nil) {
+        if let destination {
+            navigationRequest = .init(destination: destination, sequence: sequence)
         }
+        let channel = destination?.channel
         let app = NSApplication.shared
         guard app.isHidden else {
             app.activate()
@@ -507,6 +518,6 @@ final class AppModel {
 
 struct ChannelNavigationRequest: Identifiable {
     let id = UUID()
-    let channel: ChannelTarget
+    let destination: SidebarSelection
     let sequence: Int?
 }

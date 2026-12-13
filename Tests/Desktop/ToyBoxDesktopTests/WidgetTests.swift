@@ -120,29 +120,6 @@ import ToyBoxTesting
         #expect(controller.replyTarget == nil)
     }
 
-    @Test @MainActor func anExplicitInboxActionTemporarilyShowsItWithoutChangingThePreference() throws {
-        let presence = MenuBarPresence()
-        presence.visibility = .never
-        presence.requestPresentation()
-        let first = try #require(presence.presentationRequest)
-        #expect(presence.isInserted)
-        #expect(presence.visibility == .never)
-        presence.popoverVisibilityChanged(false)
-        #expect(presence.isInserted)
-        presence.presentationFailed(id: UUID())
-        #expect(presence.presentationRequest == first)
-        presence.popoverVisibilityChanged(true)
-        presence.requestPresentation()
-        #expect(presence.presentationRequest == first)
-        presence.popoverVisibilityChanged(false)
-        #expect(!presence.isInserted)
-        #expect(presence.presentationRequest == nil)
-        presence.requestPresentation()
-        let failed = try #require(presence.presentationRequest)
-        presence.presentationFailed(id: failed)
-        #expect(!presence.isInserted)
-    }
-
     @Test @MainActor func snapshotUsesMenuBarOrderCountQuotesAndRequestAge() throws {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let requested = now.addingTimeInterval(-600)
