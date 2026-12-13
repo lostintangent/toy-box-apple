@@ -16,6 +16,7 @@ struct InboxCard: View {
     /// The page's next channel with something for you, which this one offers once it empties.
     var next: Next? = nil
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var inbox: InboxCards.Inbox? {
         guard let target = catalog.target(channel.id) else { return nil }
@@ -28,18 +29,23 @@ struct InboxCard: View {
         if let inbox {
             // The outbox answers a request as soon as it has the reply, so a held inbox shows its own.
             let messages = cards.sending?.target == inbox.target ? inbox.messages : catalog.unanswered(inbox.channel)
-            if messages.isEmpty {
-                caughtUp
-            } else {
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(messages) { message in
-                        InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards)
+            Group {
+                if messages.isEmpty {
+                    caughtUp
+                } else {
+                    VStack(alignment: .leading, spacing: 20) {
+                        ForEach(messages) { message in
+                            InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards)
+                                .transition(.opacity)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("\(inbox.channel.name) inbox")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("\(inbox.channel.name) inbox")
             }
+            // Messages fade as they leave, so you see what a tap read.
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
         }
     }
 

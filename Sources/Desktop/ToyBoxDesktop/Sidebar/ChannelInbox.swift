@@ -24,6 +24,7 @@ struct ChannelInbox: View {
     /// A reply or choice sent, which the popover closes on.
     var sent: () -> Void = {}
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isReplying: Bool
     /// The messages' height when the popover first showed, which it keeps while it's open, so new
     /// ones scroll inside and the reply never moves.
@@ -57,6 +58,8 @@ struct ChannelInbox: View {
         }
         // The sidebar's rows keep to one line, which a popover beside one would inherit.
         .lineLimit(nil)
+        // Messages fade as they leave, so you see what a click read.
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
         .onChange(of: messages.isEmpty, initial: true) { if !$1 { heldMessages = true } }
     }
 
@@ -79,6 +82,7 @@ struct ChannelInbox: View {
                     select: select.flatMap { select in catalog.target(channel.id).map { .init(target: $0, select: select) } },
                     onChoose: { choose($0, answering: message.sequence, session: session) },
                     onRead: { read(through: message.sequence) })
+                .transition(.opacity)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
