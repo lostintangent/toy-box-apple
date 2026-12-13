@@ -17,22 +17,20 @@ public struct ChannelWaitingRequest: Equatable, Identifiable, Sendable {
     }
 
     public let id: ID
+    /// The channel, whose inbox holds every open request. A reply answers them all.
     public var channel: Channel
-    /// Every open request, oldest first. A reply answers them all.
-    public var requests: [ChannelRequestMessage]
+    /// The newest request's message, missing only when the channel list leaves it out.
+    public var request: ChannelRequestMessage?
 
-    public init?(serverURL: String, channel: Channel, sequence: Int, requests: [ChannelRequestMessage]) {
+    public init?(serverURL: String, channel: Channel, sequence: Int, request: ChannelRequestMessage?) {
         guard let id = ID(serverURL: serverURL, channelID: channel.id, sequence: sequence) else { return nil }
         self.id = id
         self.channel = channel
-        self.requests = requests
+        self.request = request
     }
 
-    /// The newest request's message, missing only when the channel list leaves it out.
-    public var request: ChannelRequestMessage? { requests.last { $0.message.sequence == sequence } }
-
     /// Whether a tapped choice sends at once. See `SuggestedReplies.choiceSends(openRequests:)`.
-    public var choiceSends: Bool { SuggestedReplies.choiceSends(openRequests: requests.count) }
+    public var choiceSends: Bool { SuggestedReplies.choiceSends(openRequests: channel.requests.count) }
 
     public var target: ChannelTarget { id.target }
     public var sequence: Int { id.sequence }
@@ -40,12 +38,6 @@ public struct ChannelWaitingRequest: Equatable, Identifiable, Sendable {
     public var requestedAt: Date? { request.flatMap { try? Date($0.message.timestamp, strategy: .iso8601) } }
     /// The question as plain text, or general words when its message is missing.
     public var question: String { request?.quote ?? ChannelNotification.Content.needsReply }
-
-    /// The request's Markdown, or the plain question until its message is known or when it has no words.
-    public var markdown: String {
-        guard let text = request?.message.text, !text.isEmpty else { return question }
-        return text
-    }
 
     /// When it asked, or its channel's last activity when its message is missing.
     public var sortedAt: Date {

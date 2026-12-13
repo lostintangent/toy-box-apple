@@ -66,7 +66,7 @@ struct IntentsTests {
                                             agents: [.init(id: "lead", name: "Lead")])
         let waiting = { (server: String) in
             ChannelWaitingRequest(serverURL: server, channel: channel("studio", "Studio", request: 8), sequence: 8,
-                                  requests: [request]).flatMap(WaitingRequestEntry.init)
+                                  request: request).flatMap(WaitingRequestEntry.init)
         }
         let entry = try #require(waiting("https://server.test"))
         let otherServer = try #require(waiting("https://other.test"))
@@ -686,7 +686,7 @@ extension IntentsTests {
             let agent = try #require(([before.lead] + before.members).first { $0.id == request.sender.agentId })
             let waiting = ChannelWaitingRequest(serverURL: api.baseURL.absoluteString, channel: before.channel,
                                                 sequence: request.sequence,
-                                                requests: [.init(message: request, agents: [before.lead] + before.members)])
+                                                request: .init(message: request, agents: [before.lead] + before.members))
             let entry = try #require(waiting.flatMap(WaitingRequestEntry.init))
             host.waitingRequests = [entry]
             let text = "Spotlight reply fixture \(UUID().uuidString.prefix(8))"

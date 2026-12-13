@@ -152,10 +152,10 @@ import ToyBoxTesting
                   channel: Channel(id: "channel-\(index)", name: "Channel \(index)",
                                    model: .init(provider: "test", name: "test"), requestSequence: index,
                                    updatedAt: stamp),
-                  sequence: index, requests: index == 1 ? [] : [ChannelRequestMessage(
+                  sequence: index, request: index == 1 ? nil : ChannelRequestMessage(
                     message: .init(id: "m\(index)", sequence: index, timestamp: stamp, sender: .agent("lead"),
                                    content: .text("Question \(index)?"), request: true),
-                    agents: [.init(id: "lead", name: "Lead")])]))
+                    agents: [.init(id: "lead", name: "Lead")])))
         }
         let snapshot = WidgetSnapshotPublisher.snapshot(
             [.init(serverURL: "http://localhost/", isOffline: true, waiting: waiting)], previous: nil, now: now)
@@ -196,7 +196,7 @@ import ToyBoxTesting
         func waiting(_ id: String, sequence: Int) -> ChannelWaitingRequest {
             .init(serverURL: "http://unused", channel: Channel(id: id, name: id, model: .init(provider: "t", name: "t"),
                                                                requestSequence: sequence, updatedAt: ""),
-                  sequence: sequence, requests: [])!
+                  sequence: sequence, request: nil)!
         }
         let first = WidgetSnapshotPublisher.snapshot([
             .init(serverURL: "http://one/", isOffline: false, waiting: [waiting("studio", sequence: 4)]),
