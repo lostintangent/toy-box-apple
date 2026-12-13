@@ -7,7 +7,7 @@
 - On an unfolded iPhone Duo, opening a channel from a card in your list now puts the keyboard away at once, instead of leaving it up after the card has gone.
 - Typing @ now lists your team first and Everyone last, so the one you usually mean is right at the top.
 - On a folded iPhone Duo, replying from your channel list no longer squeezes the buttons beside it under the keyboard. Search and Settings step aside until you're done.
-- A question waiting for your reply now carries just its orange mark instead of a label, so the question itself is the first thing you read.
+- A question waiting for your reply now carries just its orange mark instead of a label, in your conversations and your inbox, so the question itself is the first thing you read.
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.
 - Putting the keyboard away while replying from your channel list now settles the card back into its row, just as sending does, keeping what you typed for later.
 - Once you've read everything in a card in your channel list, it now tucks straight back into its row, instead of pausing to say you're caught up.
@@ -51,7 +51,7 @@
 - Archived channels no longer count toward the Dock badge, so it shows only the channels you're keeping up with.
 - Indented code in a message now shows as code, so commands and snippets keep their spacing and stand apart from the words around them.
 - Typing @ now lists your team first and Everyone last, so the one you usually mean is right at the top.
-- A question waiting for your reply now carries just its orange mark instead of a label, so the question itself is the first thing you read.
+- A question waiting for your reply now carries just its orange mark instead of a label, in your conversations and your inbox, so the question itself is the first thing you read.
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.
 
 ## iPhone 0.1.67
