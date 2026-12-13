@@ -243,23 +243,21 @@ struct ComposerRestingText: UIViewRepresentable {
         let view = ComposerTextView(insets: insets)
         view.isEditable = false
         view.isUserInteractionEnabled = false
-        // Starts unscrolled, so its first layout scrolls to the caret as focusing it would.
-        view.isScrollEnabled = false
+        view.restsOnSelection = true
         // Whatever shows it, like the inbox card's Reply button, speaks for it.
         view.isAccessibilityElement = false
-        update(view)
         return view
     }
 
     func updateUIView(_ view: ComposerTextView, context: Context) {
-        guard view.text != text else { return }
-        update(view)
-        view.invalidateIntrinsicContentSize()
-    }
-
-    private func update(_ view: ComposerTextView) {
-        view.text = text
-        view.selectedRange = selection.clamped(to: view.text.utf16.count)
+        let selection = selection.clamped(to: text.utf16.count)
+        guard view.text != text || view.selectedRange != selection else { return }
+        if view.text != text {
+            view.text = text
+            view.invalidateIntrinsicContentSize()
+        }
+        view.selectedRange = selection
+        view.setNeedsLayout()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerTextView,
@@ -493,6 +491,8 @@ final class ComposerTextView: UITextView {
     var onCompletionKey: ((ComposerCompletionKey) -> Bool)?
     var onPasteImages: (([NSItemProvider]) -> Void)?
     var onEscape: (() -> Void)?
+    /// Keeps the caret in view at every layout, for a copy no one scrolls, as focusing it would.
+    var restsOnSelection = false
 
     convenience init(insets: UIEdgeInsets) {
         self.init()
@@ -517,10 +517,25 @@ final class ComposerTextView: UITextView {
         guard bounds.width > 0 else { return }
         let scrolls = sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
             > bounds.height + 0.5
-        if scrolls != isScrollEnabled {
-            isScrollEnabled = scrolls
-            if scrolls { scrollRangeToVisible(selectedRange) }
+        let starts = scrolls && !isScrollEnabled
+        if scrolls != isScrollEnabled { isScrollEnabled = scrolls }
+        if starts || restsOnSelection && scrolls { revealSelection() }
+    }
+
+    /// Scrolls the least that shows the caret, writing nothing when it already shows. Only the text's
+    /// margin sits above the first line, so a caret there rests unscrolled.
+    private func revealSelection() {
+        guard let start = selectedTextRange?.start else { return }
+        let caret = caretRect(for: start)
+        let least = -adjustedContentInset.top
+        let most = max(least, contentSize.height + adjustedContentInset.bottom - bounds.height)
+        var offset = contentOffset.y
+        if caret.minY < offset {
+            offset = caret.minY <= textContainerInset.top ? least : caret.minY
+        } else if caret.maxY > offset + bounds.height {
+            offset = min(caret.maxY - bounds.height, most)
         }
+        if offset != contentOffset.y { contentOffset.y = offset }
     }
 
     override func insertText(_ text: String) {

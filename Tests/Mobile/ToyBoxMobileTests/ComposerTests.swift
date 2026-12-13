@@ -583,6 +583,62 @@ struct ComposerTests {
         #expect(!view.isScrollEnabled)
     }
 
+    @Test func aRestingCopyScrollsTheLeastThatShowsItsCaretAsItsCaretWordsAndTextSizeChange() async throws {
+        let five = "One\nTwo\nThree\nFour\nFive"
+        func resting(_ text: String = five, at caret: Int) -> some View {
+            ComposerRestingText(text: text, selection: NSRange(location: caret, length: 0))
+                .frame(width: 300)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let host = UIHostingController(rootView: resting(at: five.utf16.count))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func layOut() {
+            window.layoutIfNeeded()
+            host.view.layoutIfNeeded()
+        }
+        layOut()
+        let copy = try #require(descendants(of: host.view).lazy.compactMap { $0 as? ComposerTextView }.first)
+        func end() -> CGFloat { copy.contentSize.height - copy.bounds.height }
+        func shown() -> Comment {
+            let caret = copy.selectedTextRange.map { copy.caretRect(for: $0.start) } ?? .null
+            return "offset \(copy.contentOffset.y) of \(end()), caret \(caret)"
+        }
+        #expect(copy.isScrollEnabled)
+        #expect(end() > 0 && abs(copy.contentOffset.y - end()) <= 0.5, shown())
+
+        // The words stay the same as the lifted editor moves its caret, first to a line already in view.
+        let atEnd = copy.contentOffset.y
+        host.rootView = resting(at: ("One\nTwo\nThree\n" as NSString).length)
+        layOut()
+        #expect(copy.contentOffset.y == atEnd, shown())
+        host.rootView = resting(at: 0)
+        layOut()
+        #expect(abs(copy.contentOffset.y) <= 0.5, shown())
+
+        // Typing a line at the end of the lifted editor's words.
+        let six = five + "\nSix"
+        host.rootView = resting(six, at: six.utf16.count)
+        layOut()
+        #expect(copy.text == six && abs(copy.contentOffset.y - end()) <= 0.5, shown())
+
+        let font = try #require(copy.font).pointSize
+        let before = copy.contentOffset.y
+        host.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await waitUntil("the copy rescaled its words", in: host.view) {
+            (copy.font?.pointSize ?? 0) > font
+        }
+        layOut()
+        #expect(end() > before + 0.5 && abs(copy.contentOffset.y - end()) <= 0.5, shown())
+
+        host.rootView = resting("One", at: 3)
+        layOut()
+        #expect(!copy.isScrollEnabled)
+        #expect(abs(copy.contentOffset.y) <= 0.5, shown())
+    }
+
     @Test func tentativeDictationStaysOutOfTheBindingAndFinalWordsFormOneUndoStep() throws {
         var text = "Hello old world"
         let editor = ComposerEditor()
