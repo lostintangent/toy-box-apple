@@ -6,12 +6,13 @@ import ToyBoxUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// A channel's inbox, opened in place from its marked row in the channel list: its heading, which
-/// opens the channel, each message for you, oldest first, then the channel's reply. The card is never
-/// taller than `maxHeight`, so its messages scroll above the reply, which stays in thumb reach.
-/// Tapping the reply lifts the card above the dimmed list and the keyboard, where its `isLifted`
-/// copy edits it. Once you've read through a card you tapped open, with nothing typed, it says you're
-/// caught up and folds back into its row 3 seconds later. One from Message shows only what's for you.
+/// A channel's inbox, opened in place from its marked row in the channel list: its heading, whose name
+/// folds the card and whose › opens the channel, each message for you, oldest first, then the
+/// channel's reply. The card is never taller than `maxHeight`, so its messages scroll above the reply,
+/// which stays in thumb reach. Tapping the reply lifts the card above the dimmed list and the keyboard,
+/// where its `isLifted` copy edits it. Once you've read through a card you tapped open, with nothing
+/// typed, it says you're caught up and folds back into its row 3 seconds later. One from Message shows
+/// only what's for you.
 struct InboxCard: View {
     /// How far the card's sides sit outside the row's content.
     static let margin: CGFloat = 12
@@ -22,7 +23,6 @@ struct InboxCard: View {
     let catalog: ChannelCatalogStore
     let cards: InboxCards
     let now: Date
-    let isCollapsed: Bool
     var isLifted = false
     /// The tallest the card can be and still fit in the list's visible area.
     let maxHeight: CGFloat
@@ -85,9 +85,7 @@ struct InboxCard: View {
         .background { CardSurface(surface: shown.surface, tint: shown.tint(in: colorScheme)) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(shown.channel.name) inbox")
-        .accessibilityAction(.escape) {
-            if isLifted { cards.lower() } else { cards.fold(inbox.target) }
-        }
+        .accessibilityAction(.escape, stepBack)
         .task(id: idle) {
             guard idle else { return }
             try? await Task.sleep(for: .seconds(3))
@@ -100,25 +98,50 @@ struct InboxCard: View {
     /// The space between the heading and the messages.
     private static let gap: CGFloat = 8
 
-    /// The channel's mark, name, time and chevron, where the row had them, which open the channel.
+    /// The channel's mark and name, where the row had them, which fold the card back into its row, then
+    /// its time and ›, which open the channel.
     private func heading(_ channel: Channel) -> some View {
-        Button { model.selection = inbox.target } label: {
-            HStack(spacing: 12) {
-                ChannelMark(channel.avatar, api: catalog.api, size: 28)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Button(action: stepBack) {
+                HStack(spacing: 12) {
+                    ChannelMark(channel.avatar, api: catalog.api, size: 28)
                     Text(channel.name)
                         .font(.headline)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    ChannelSidebarRow.Activity(channel: channel, now: now, isCollapsed: isCollapsed)
                 }
+                .contentShape(.interaction, InboxCardHeadingTarget(leading: Self.margin))
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(channel.name)
+            .accessibilityValue(channel.inboxSpoken ?? "")
+            .accessibilityHint("Collapses the inbox")
+            Button { model.selection = inbox.target } label: {
+                // The card is the only way to its channel, so its › shows even where rows draw none.
+                ChannelSidebarRow.Activity(channel: channel, now: now, isCollapsed: true)
+                    .contentShape(.interaction, InboxCardHeadingTarget(leading: 8, trailing: Self.margin))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open channel")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(channel.name)
-        .accessibilityValue(channel.inboxSpoken ?? "")
-        .accessibilityHint("Opens the channel")
+    }
+
+    /// A lifted card lowers back to its row, and a resting one folds into it.
+    private func stepBack() {
+        if isLifted { cards.lowerWithKeyboard() } else { cards.fold(inbox.target) }
+    }
+}
+
+/// A heading half's touch area: at least 44 points tall around its line, reaching `leading` and
+/// `trailing` points past it, so the halves meet without either moving.
+private struct InboxCardHeadingTarget: Shape {
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let grow = max(0, CardMetrics.hitTarget - rect.height) / 2
+        return Path(CGRect(x: rect.minX - leading, y: rect.minY - grow,
+                           width: rect.width + leading + trailing, height: rect.height + grow * 2))
     }
 }
 
@@ -402,8 +425,9 @@ struct InboxReplyField: View {
     @ViewState private var reattachingImageID: UUID?
     @Environment(\.scenePhase) private var scenePhase
 
-    /// Text that centers on the photo button and Send at one line.
-    static let insets = UIEdgeInsets(top: 11, left: 4, bottom: 11, right: 4)
+    /// Text that centers on the photo button and Send at one line, with the space below it outside
+    /// the text view, as in the channel composer, so the caret never scrolls onto the field's edge.
+    static let insets = UIEdgeInsets(top: 11, left: 4, bottom: 0, right: 4)
     /// A fill rather than glass, since the field sits on the card's content.
     static let fill = Color(uiColor: .tertiarySystemFill)
     static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -443,8 +467,9 @@ struct InboxReplyField: View {
                         text: Bindable(draft).text, editor: session.editor, completionIsVisible: false,
                         onSend: send, onCompletionKey: { _ in false },
                         onPasteImages: { providers in for provider in providers { draft.attachProvider(provider) } },
-                        onEscape: cards.lower, insets: Self.insets)
+                        onEscape: cards.lowerWithKeyboard, insets: Self.insets)
                 }
+                .padding(.bottom, Self.insets.top)
                 Button(action: send) { InboxSendFace(isActive: canSend, isSending: isSending) }
                     .buttonStyle(.plain)
                     .disabled(!canSend || scenePhase != .active)
@@ -522,39 +547,103 @@ extension View {
         }
     }
 
-    /// Lifts the open card above the list from its row at `card` in global space, drawn by `lifted`,
+    /// Lifts the open card above the list from its row, which `inboxCardRow` marks, drawn by `lifted`,
     /// and rises above the keyboard. One tap on the dimmed list lowers it. Once its reply sends, the
     /// card shrinks back into its row, drawn by `row`. Holds the list while lifted, and lowers and folds
     /// the open card when anything in `context` changes. Reports the list's visible area in global
     /// space to `bounds` while the card isn't lifted.
     func inboxCardList<Card: View, Row: View>(
-        _ cards: InboxCards, card: CGRect?, targets: [ChannelTarget], bounds: Binding<CGRect>,
+        _ cards: InboxCards, targets: [ChannelTarget], bounds: Binding<CGRect>,
         endsWhenChanging context: [AnyHashable?],
         @ViewBuilder lifted: @escaping (_ target: ChannelTarget, _ maxHeight: CGFloat) -> Card,
         @ViewBuilder row: @escaping (_ target: ChannelTarget) -> Row
     ) -> some View {
-        modifier(InboxCardList(cards: cards, card: card, targets: targets, bounds: bounds, context: context,
+        modifier(InboxCardList(cards: cards, targets: targets, bounds: bounds, context: context,
                                lifted: lifted, row: row))
+    }
+
+    /// The list row of `target`, which its card lifts from and lands back in, reaching `leading` and
+    /// `trailing` past the row's sides like the card. It hides while the lifted card covers it.
+    func inboxCardRow(_ target: ChannelTarget, cards: InboxCards, leading: CGFloat, trailing: CGFloat) -> some View {
+        modifier(InboxCardRow(target: target, cards: cards, leading: leading, trailing: trailing))
+    }
+}
+
+/// The row the lifted card rises from and lands back in, in global space. Only that row reports its
+/// frame, from the moment its card lifts, so a card from Message draws straight over its row, and the
+/// row never grows beneath it.
+@MainActor @Observable private final class InboxCardHold {
+    struct Row: Equatable {
+        var target: ChannelTarget
+        var frame: CGRect
+    }
+
+    var row: Row?
+
+    func frame(of target: ChannelTarget?) -> CGRect? {
+        row.flatMap { $0.target == target ? $0.frame : nil }
+    }
+}
+
+private struct InboxCardRow: ViewModifier {
+    let target: ChannelTarget
+    let cards: InboxCards
+    let leading: CGFloat
+    let trailing: CGFloat
+    @Environment(InboxCardHold.self) private var hold: InboxCardHold?
+
+    func body(content: Content) -> some View {
+        let isLifted = cards.isLifted && cards.opened == target
+        let isCovered = isLifted && hold?.frame(of: target) != nil
+        content
+            .animation(nil) { $0.opacity(isCovered ? 0 : 1) }
+            .background {
+                // A sent card lands back on its row, so the row reports until it has.
+                if isLifted || cards.landing == target {
+                    // Measured inside the padding, since the padded view keeps the row's narrower frame.
+                    Color.clear
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                            hold?.row = .init(target: target, frame: frame)
+                        }
+                        .padding(.leading, -leading)
+                        .padding(.trailing, -trailing)
+                        .onDisappear {
+                            if hold?.row?.target == target { hold?.row = nil }
+                        }
+                }
+            }
+    }
+}
+
+extension InboxCards {
+    /// Lowers the lifted card with the keyboard going down beside it. The card's field would keep
+    /// focus until the card's animation removes it, holding the keyboard up until the card lands.
+    /// Only the card's field can be editing while the card covers the list.
+    func lowerWithKeyboard() {
+        guard isLifted else { return }
+        lower()
+        if !isLifted {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
     }
 }
 
 private struct InboxCardList<Card: View, Row: View>: ViewModifier {
     let cards: InboxCards
-    let card: CGRect?
     let targets: [ChannelTarget]
     @Binding var bounds: CGRect
     let context: [AnyHashable?]
     let lifted: (ChannelTarget, CGFloat) -> Card
     let row: (ChannelTarget) -> Row
-    /// The lifted card's row, kept while the card shrinks back into it.
-    @ViewState private var cardRow: CGRect?
+    @ViewState private var hold = InboxCardHold()
 
     func body(content: Content) -> some View {
         let target = cards.isLifted ? cards.opened : cards.landing
         content
+            .environment(hold)
             // Leaving the app or the channel leaving the list only lowers the card.
             .cardList(isLifted: cards.isLifted, target: cards.opened, targets: targets, endsWhenChanging: [],
-                      end: cards.lower) { list in
+                      end: cards.lowerWithKeyboard) { list in
                 Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                     if !cards.isLifted { bounds = frame }
                 }
@@ -562,25 +651,23 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                     // Puts the keyboard away, keeping the words, and opens nothing beneath.
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture(perform: cards.lower)
+                        .onTapGesture(perform: cards.lowerWithKeyboard)
                         .accessibilityHidden(true)
                 }
-                if let target, let cardRow {
-                    let row = cardRow.offsetBy(dx: -list.minX, dy: -list.minY)
+                if let target, let frame = hold.frame(of: target) {
+                    let row = frame.offsetBy(dx: -list.minX, dy: -list.minY)
                     // The list's visible area, above the keyboard, inside the safe area and any bar.
                     let room = CGRect(origin: .zero, size: list.size).insetBy(dx: 0, dy: 8)
                     CardLayout(placement: .init(row: row, room: room), x: row.minX, isLifted: cards.isLifted) {
                         landing(target, maxHeight: room.height)
                             .frame(width: row.width)
                     }
+                    // The card is already there in its row, so it lifts without fading in. Only the
+                    // keyboard moves it.
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
             .onChange(of: context) { cards.leave() }
-            .onChange(of: card) { _, card in
-                if let card { cardRow = card }
-            }
-            // Another card lifts from its own row, once the list reports it.
-            .onChange(of: target) { cardRow = nil }
     }
 
     /// The lifted card, or, once it sends, its row with the check, which the card's shape clips as

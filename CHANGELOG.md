@@ -1,5 +1,13 @@
 # Changelog
 
+## iPhone 0.1.69
+
+### Bugs/Polish
+
+- Tapping a channel's name on its open card now folds the card back into your list, so you can set it aside and move on without opening the conversation.
+- Replying from your channel list feels steadier: a card rises once to its place above the keyboard, the keyboard goes away together with the card, and a tall card holds still instead of jumping while you scroll.
+- A long reply in a card now keeps what you're typing in view as it grows, so you never write below the edge.
+
 ## iPhone 0.1.68
 
 ### Features

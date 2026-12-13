@@ -550,10 +550,8 @@ struct ComposerTests {
             let threeLines = ceil(3 * font.lineHeight + verticalInset)
             let full = try #require(view.composerSizeThatFits(.init(width: 320, height: nil)))
             #expect(full.height == threeLines)
-            #expect(view.isScrollEnabled)
             let compact = try #require(view.composerSizeThatFits(.init(width: 320, height: oneLine)))
             #expect(compact.height == oneLine)
-            #expect(view.isScrollEnabled)
             let smaller = try #require(view.composerSizeThatFits(.init(width: 320, height: 0)))
             #expect(smaller.height == oneLine)
             #expect(view.text == "One\nTwo\nThree\nFour")
@@ -561,8 +559,28 @@ struct ComposerTests {
             view.text = "One"
             let short = try #require(view.composerSizeThatFits(.init(width: 320, height: nil)))
             #expect(short.height == oneLine)
-            #expect(!view.isScrollEnabled)
         }
+    }
+
+    @Test func editorScrollsOnlyWhenItsWordsOverflowTheHeightItWasLaidOutAt() {
+        let view = ComposerTextView()
+        let font = UIFont.systemFont(ofSize: 17)
+        view.font = font
+        view.textContainerInset = NativeComposerInput.textInsets
+        view.text = Array(repeating: "Words that wrap", count: 12).joined(separator: " ")
+        let insets = NativeComposerInput.textInsets.top + NativeComposerInput.textInsets.bottom
+        let threeLines = ceil(3 * font.lineHeight + insets)
+        view.frame = CGRect(x: 0, y: 0, width: 200, height: threeLines)
+        view.layoutIfNeeded()
+        #expect(view.isScrollEnabled)
+        // An HStack probes at an unbounded width, where the same words fit on one line.
+        _ = view.composerSizeThatFits(.init(width: 10_000, height: nil))
+        view.layoutIfNeeded()
+        #expect(view.isScrollEnabled)
+        view.text = "Words"
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        #expect(!view.isScrollEnabled)
     }
 
     @Test func tentativeDictationStaysOutOfTheBindingAndFinalWordsFormOneUndoStep() throws {
