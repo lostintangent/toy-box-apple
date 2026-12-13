@@ -5,9 +5,9 @@ import SwiftUI
 import ToyBoxUI
 
 /// A channel's inbox, beside its row and on the Inbox page: each message for you, oldest first, an
-/// open request on the transcript's wash with its choices, then why a choice drafts while several
-/// are open, or that you're caught up, then the channel's own reply. Its host names the channel, so
-/// it draws no header, and it fills the width it's given.
+/// open request on the transcript's wash with its choices, then the channel's own reply, which is
+/// always there. A quiet channel shows the reply alone, and one you've just emptied says you're caught
+/// up above it. Its host names the channel, so it draws no header, and it fills the width it's given.
 struct ChannelInbox: View {
     let channel: Channel
     let catalog: ChannelCatalogStore
@@ -25,11 +25,15 @@ struct ChannelInbox: View {
     /// The messages' height when the popover first showed, which it keeps while it's open, so new
     /// ones scroll inside and the reply never moves.
     @ViewState private var heldHeight: CGFloat?
+    /// Whether it has shown a message, so emptying it confirms you're caught up.
+    @ViewState private var heldMessages = false
 
     /// A popover draws `.primary` and `.secondary` vibrant, dimmer than the window's own text.
     static let label = Color(nsColor: .labelColor)
     /// The popover's glass is lighter than `secondaryLabelColor` assumes, which leaves its text under 4.5:1.
     static let secondaryText = label.opacity(0.7)
+    /// Where an unread message's dot sits, before its first line.
+    static let gutter: CGFloat = 14
 
     var body: some View {
         let listing = model.listing(for: catalog)
@@ -37,42 +41,40 @@ struct ChannelInbox: View {
         let agents = listing.agents(channel)
         let session = model.inboxSession(for: catalog.channel(id: channel.id))
         let messages = catalog.unanswered(current)
-        let open = messages.count { $0.request == true }
+        let asks = messages.contains { $0.request == true }
         VStack(alignment: .leading, spacing: 12) {
-            if messages.isEmpty {
+            if !messages.isEmpty {
+                list(messages, in: current, agents: agents, session: session)
+            } else if heldMessages {
                 caughtUp.frame(height: heldHeight)
-            } else {
-                list(messages, agents: agents, open: open, session: session)
             }
-            if open > 1 {
-                Label("\(open) requests are open, so a choice adds to your reply instead of sending.",
-                      systemImage: "info.circle")
-                    .font(.system(size: 11 * scale))
-                    .foregroundStyle(Self.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ChannelInboxReply(session: session, prompt: "Reply to \(ChannelAgent(id: channel.id, in: agents).name)",
+            ChannelInboxReply(session: session,
+                              prompt: asks ? "Reply to \(ChannelAgent(id: channel.id, in: agents).name)" : "Message the team",
                               isFocused: $isReplying, engaged: engaged, sent: sent)
         }
         // The sidebar's rows keep to one line, which a popover beside one would inherit.
         .lineLimit(nil)
+        .onChange(of: messages.isEmpty, initial: true) { if !$1 { heldMessages = true } }
     }
 
     @ViewBuilder
-    private func list(_ messages: [ChannelMessage], agents: [ChannelAgent], open: Int,
+    private func list(_ messages: [ChannelMessage], in current: Channel, agents: [ChannelAgent],
                       session: ChannelComposerSession) -> some View {
-        let items = VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
-                if index > 0 { Divider().padding(.vertical, 10) }
+        let items = VStack(alignment: .leading, spacing: 14) {
+            ForEach(messages) { message in
                 ChannelInboxMessage(
-                    message: message, channelID: channel.id, agents: agents, catalog: catalog,
+                    message: message, channelID: channel.id,
+                    // The lead's ID is its channel's, and the lead is the inbox's usual voice, so only a
+                    // member is named.
+                    member: message.sender.agentId.flatMap { $0 == channel.id ? nil : ChannelAgent(id: $0, in: agents) },
+                    agents: agents, catalog: catalog,
                     choices: message.request == true
                         ? .init(sequence: message.sequence, labels: message.suggestedReplies,
                                 isConnected: catalog.phase.failure == nil,
-                                sends: SuggestedReplies.choiceSends(openRequests: open))
+                                sends: current.choiceSends(answering: message.sequence))
                         : nil,
                     select: select.flatMap { select in catalog.target(channel.id).map { .init(target: $0, select: select) } },
-                    onChoose: { choose($0, answering: message, sends: open <= 1, session: session) })
+                    onChoose: { choose($0, answering: message.sequence, session: session) })
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -90,25 +92,20 @@ struct ChannelInbox: View {
     }
 
     private var caughtUp: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "checkmark.circle")
-                .font(.system(size: 22 * scale, weight: .light))
-                .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-            Text("You’re caught up")
-                .font(.system(size: 13 * scale, weight: .semibold))
-                .foregroundStyle(ChannelInbox.label)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
+        Label("You’re caught up", systemImage: "checkmark.circle")
+            .font(.system(size: 13 * scale, weight: .semibold))
+            .foregroundStyle(ChannelInbox.label)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
     }
 
-    /// With one request open, a choice answers it at once. With several, it joins the reply once,
-    /// which takes the focus so Return sends it.
-    private func choose(_ label: String, answering request: ChannelMessage, sends: Bool,
-                        session: ChannelComposerSession) {
+    /// A choice answers the channel's one open request at once, decided from the channel as the catalog
+    /// has it when it's clicked. Otherwise it joins the reply once, which takes the focus so Return
+    /// sends it.
+    private func choose(_ label: String, answering request: Int, session: ChannelComposerSession) {
         engaged()
-        guard sends else {
+        let now = catalog.channels.first { $0.id == channel.id }
+        guard now?.choiceSends(answering: request) == true else {
             session.addToReply(label)
             isReplying = true
             return
@@ -116,27 +113,21 @@ struct ChannelInbox: View {
         guard let outbox = catalog.outbox else { return }
         let channelID = channel.id, server = catalog.api.baseURL
         Task {
-            await outbox.send(label, to: channelID, on: server, answering: request.sequence)
+            await outbox.send(label, to: channelID, on: server, answering: request)
             sent()
         }
     }
 }
 
-extension ChannelCatalogStore {
-    /// A channel's inbox, less the requests the outbox is answering, which leave until the server
-    /// settles them.
-    func unanswered(_ channel: Channel) -> [ChannelMessage] {
-        channel.inbox.filter { message in
-            message.request != true || outbox?.answers(message.sequence, in: channel.id, on: api.baseURL) != true
-        }
-    }
-}
-
-/// One message for you: who sent it and when, then its words. An open request sits on the
-/// transcript's wash, saying it needs your reply, with its attachments and answers.
+/// One message for you, with its time ending its first line. The lead, the inbox's usual voice, goes
+/// unnamed, and a member's name and avatar start the line. An ordinary message keeps the gutter where
+/// its unread dot goes. An open request says it needs your reply, then sits on the transcript's wash
+/// with its attachments and answers.
 private struct ChannelInboxMessage: View {
     let message: ChannelMessage
     let channelID: String
+    /// Who sent it, or nil for the lead.
+    let member: ChannelAgent?
     let agents: [ChannelAgent]
     let catalog: ChannelCatalogStore
     /// Set on an open request.
@@ -147,43 +138,58 @@ private struct ChannelInboxMessage: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var isRequest: Bool { message.request == true }
-    private var sender: ChannelAgent { ChannelAgent(id: message.sender.agentId ?? "", in: agents) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            header
-            if isRequest {
+        if isRequest {
+            VStack(alignment: .leading, spacing: 6) {
+                firstLine {
+                    HStack(spacing: 6) {
+                        Image(systemName: Channel.Attention.waiting.symbol)
+                            .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
+                        Text("Needs your reply").fontWeight(.semibold)
+                            .foregroundStyle(ChannelInbox.label)
+                    }
+                    .font(.system(size: 12 * scale))
+                    .accessibilityElement(children: .combine)
+                }
                 request
-            } else {
-                words.environment(\.transcriptSurface, .canvas)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                if let member {
+                    firstLine {
+                        HStack(spacing: 6) {
+                            AgentAvatarView(agent: member, size: 16)
+                            Text(member.name).fontWeight(.semibold).lineLimit(1)
+                                .foregroundStyle(ChannelInbox.label)
+                        }
+                        .font(.system(size: 12 * scale))
+                        .accessibilityElement(children: .combine)
+                    }
+                    words
+                } else {
+                    firstLine { words }
+                }
                 attachments
             }
+            .environment(\.transcriptSurface, .canvas)
+            .padding(.leading, ChannelInbox.gutter)
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 6) {
-            AgentAvatarView(agent: sender, size: 16)
-            Text(sender.name).fontWeight(.semibold).lineLimit(1)
-                .foregroundStyle(ChannelInbox.label)
+    /// A line that ends with the message's time.
+    private func firstLine(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            content().frame(maxWidth: .infinity, alignment: .leading)
             if let date = try? Date(message.timestamp, strategy: .iso8601) {
                 Text(ChannelActivityTime.label(for: date, now: .now))
+                    .font(.system(size: 12 * scale))
                     .foregroundStyle(ChannelInbox.secondaryText)
                     .monospacedDigit()
+                    .fixedSize()
                     .help(date.formatted(date: .complete, time: .shortened))
             }
-            if isRequest {
-                HStack(spacing: 4) {
-                    Image(systemName: Channel.Attention.waiting.symbol)
-                        .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
-                    Text("Needs your reply").fontWeight(.semibold)
-                        .foregroundStyle(ChannelInbox.label)
-                }
-                .padding(.leading, 4)
-            }
         }
-        .font(.system(size: 12 * scale))
-        .accessibilityElement(children: .combine)
     }
 
     private var words: some View {

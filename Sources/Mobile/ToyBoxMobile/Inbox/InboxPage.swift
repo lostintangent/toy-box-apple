@@ -62,8 +62,6 @@ struct InboxPage: View {
                 }
             }
         }
-        // A reply's words stay in its channel's draft, which the channel's own composer opens with.
-        .onDisappear { cards.leave() }
     }
 
     private func page(_ group: Inbox.Group, next: Inbox.Group?) -> some View {
@@ -73,10 +71,7 @@ struct InboxPage: View {
                     InboxServerProblem(catalog: catalog)
                 }
                 if group.isCaughtUp, let next {
-                    InboxNext(channel: next.channel.name) {
-                        cards.leave()
-                        inbox.selection = next.target
-                    }
+                    InboxNext(channel: next.channel.name) { inbox.selection = next.target }
                 } else {
                     InboxCard(channel: group.channel, catalog: group.catalog, cards: cards)
                 }
@@ -84,7 +79,12 @@ struct InboxPage: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
-        // Each channel starts at its top.
+        // The channel's reply, always there, on its own draft, so leaving keeps every word.
+        .safeAreaInset(edge: .bottom) {
+            InboxReplyField(inbox: .init(target: group.target, channel: group.channel, agents: group.agents),
+                            catalog: group.catalog, cards: cards)
+        }
+        // Each channel starts at its top, with its own reply.
         .id(group.target)
     }
 
@@ -93,10 +93,7 @@ struct InboxPage: View {
     @ViewBuilder
     private func channelPicker(_ groups: [Inbox.Group], selected: Inbox.Group) -> some View {
         let servers = model.servers.shown.filter { catalog in groups.contains { $0.catalog === catalog } }
-        Picker("Channel", selection: Binding(get: { selected.target }, set: { target in
-            cards.leave()
-            inbox.selection = target
-        })) {
+        Picker("Channel", selection: Binding(get: { selected.target }, set: { inbox.selection = $0 })) {
             if servers.count > 1 {
                 ForEach(servers, id: \.api.baseURL) { catalog in
                     Section(catalog.name) { channelItems(groups.filter { $0.catalog === catalog }) }

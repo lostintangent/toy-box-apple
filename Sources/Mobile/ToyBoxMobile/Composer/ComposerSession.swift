@@ -70,11 +70,16 @@ final class ComposerSession {
         return true
     }
 
-    init(store: ChannelStore, draft: ComposerDraft? = nil, dictationSystem: DictationSystem? = nil) {
-        composer = ChannelComposerSession(
+    convenience init(store: ChannelStore, draft: ComposerDraft? = nil, dictationSystem: DictationSystem? = nil) {
+        self.init(composer: ChannelComposerSession(
             store: store, draft: draft ?? .shared(serverURL: store.api.baseURL, channelID: store.id,
                                                  imageIsReadable: Self.imageIsReadable)
-        )
+        ), dictationSystem: dictationSystem)
+    }
+
+    /// A session on another's reply, like the Inbox page's, which sends on the channel list's connection.
+    init(composer: ChannelComposerSession, dictationSystem: DictationSystem? = nil) {
+        self.composer = composer
         dictation = Dictation(system: dictationSystem ?? .live)
         dictation.draftRevision = { [draft = self.draft] in draft.revision }
         editor.selection = NSRange(location: self.draft.text.utf16.count, length: 0)

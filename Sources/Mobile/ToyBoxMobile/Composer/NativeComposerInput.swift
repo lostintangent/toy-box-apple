@@ -97,6 +97,7 @@ struct NativeComposerInput: UIViewRepresentable {
     var onPasteImages: ([NSItemProvider]) -> Void
     var onEscape: (() -> Void)? = nil
     var dictation: Dictation? = nil
+    var insets = Self.textInsets
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -106,7 +107,7 @@ struct NativeComposerInput: UIViewRepresentable {
         view.textColor = .label
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
-        view.textContainerInset = Self.textInsets
+        view.textContainerInset = insets
         view.textContainer.lineFragmentPadding = 0
         view.returnKeyType = .default
         view.accessibilityLabel = "Message"
