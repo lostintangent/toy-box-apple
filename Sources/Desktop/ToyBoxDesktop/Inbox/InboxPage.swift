@@ -49,7 +49,7 @@ struct InboxPage: View {
         .overlay {
             if groups.isEmpty {
                 ContentUnavailableView("You’re caught up", systemImage: "tray",
-                                       description: Text("Requests and news for you from every channel show up here."))
+                                       description: Text("Requests and messages for you from every channel show up here."))
             }
         }
     }
@@ -96,14 +96,21 @@ private struct InboxGroup: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(group.channel.name), \(group.catalog.name)")
+                .accessibilityLabel("\(group.channel.name) inbox, \(group.catalog.name)")
+                .accessibilityValue(group.channel.inboxSpoken ?? "")
                 .accessibilityHint("Opens the channel")
                 Spacer(minLength: 8)
+                if group.channel.unreadCount > 0 {
+                    Button("Mark as Read", systemImage: "checkmark.message") {
+                        Task { await group.catalog.markRead(group.channel.id) }
+                    }
+                    .controlSize(.small)
+                }
                 Button("Open", systemImage: "arrow.up.forward.square") { open(group.target) }
                     .controlSize(.small)
                     .help("Open \(group.channel.name)")
             }
-            InboxGroupStandIn(group: group)
+            ChannelInbox(channel: group.channel, catalog: group.catalog, select: { open(group.target) })
         }
         .padding(16)
         .background {
@@ -113,25 +120,5 @@ private struct InboxGroup: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator, lineWidth: 0.5)
         }
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// Stands in for Shell's `ChannelInbox` until it lands.
-private struct InboxGroupStandIn: View {
-    let group: Inbox.Group
-    @Environment(\.channelTextScale) private var scale
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if group.isCaughtUp {
-                Text("You’re caught up").foregroundStyle(.secondary)
-            }
-            ForEach(group.channel.inbox, id: \.sequence) { message in
-                Text(message.text)
-                    .font(.system(size: 13 * scale))
-                    .foregroundStyle(message.request == true ? .primary : .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
     }
 }

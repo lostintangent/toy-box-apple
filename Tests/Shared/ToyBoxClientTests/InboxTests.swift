@@ -37,7 +37,7 @@ struct InboxTests {
 
     @Test func requestsComeFirstThenTheNewestAcrossServersLeavingOutQuietAndArchivedChannels() async throws {
         let (work, _) = try await server([
-            listed("news", inbox: [message(4, at: "10:00")]),
+            listed("told", inbox: [message(4, at: "10:00")]),
             listed("asked", inbox: [message(6, at: "09:00", request: true)]),
             listed("quiet"),
             listed("shelved", inbox: [message(9, at: "12:00", request: true)], group: .archived),
@@ -49,8 +49,8 @@ struct InboxTests {
 
         let groups = try #require(Inbox().groups(in: [work, home], readingPeers: false))
 
-        // A request sorts by when it asked, so "newest" ranks by its 08:00 request, not its 11:00 news.
-        #expect(groups.map(\.channel.id) == ["asked", "newest", "news", "older"])
+        // A request sorts by when it asked, so "newest" ranks by its 08:00 request, not its 11:00 message.
+        #expect(groups.map(\.channel.id) == ["asked", "newest", "told", "older"])
         #expect(groups.map(\.isWaiting) == [true, true, false, false])
         #expect(groups.map { $0.catalog === work } == [true, false, true, false])
     }
@@ -58,22 +58,22 @@ struct InboxTests {
     @Test func theOrderHoldsStillWhileThePageShowsAndRefreshesOnTheNextVisit() async throws {
         let (catalog, list) = try await server([
             listed("asked", inbox: [message(6, at: "09:00", request: true)]),
-            listed("news", inbox: [message(4, at: "10:00")]),
+            listed("told", inbox: [message(4, at: "10:00")]),
             listed("later"),
         ])
         let inbox = Inbox()
-        #expect(inbox.groups(in: [catalog], readingPeers: false)?.map(\.channel.id) == ["asked", "news"])
+        #expect(inbox.groups(in: [catalog], readingPeers: false)?.map(\.channel.id) == ["asked", "told"])
 
         // The request is answered, and a newer request arrives elsewhere.
-        list.channels.withLock { $0 = [listed("asked"), listed("news", inbox: [message(4, at: "10:00")]),
+        list.channels.withLock { $0 = [listed("asked"), listed("told", inbox: [message(4, at: "10:00")]),
                               listed("later", inbox: [message(8, at: "11:00", request: true)])] }
         await catalog.refresh()
         let held = try #require(inbox.groups(in: [catalog], readingPeers: false))
-        #expect(held.map(\.channel.id) == ["asked", "news", "later"])
+        #expect(held.map(\.channel.id) == ["asked", "told", "later"])
         #expect(held.map(\.isCaughtUp) == [true, false, false])
 
         // A channel archived or deleted while the page shows leaves it.
-        list.channels.withLock { $0.removeAll { $0.id == "news" } }
+        list.channels.withLock { $0.removeAll { $0.id == "told" } }
         await catalog.refresh()
         #expect(inbox.groups(in: [catalog], readingPeers: false)?.map(\.channel.id) == ["asked", "later"])
 
@@ -110,13 +110,13 @@ struct InboxTests {
         let unanswered = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in try .json([String]()) }.api())
         #expect(Inbox.summary(in: [unanswered]) == nil)
         let summary = try #require(Inbox.summary(in: [unanswered, catalog]))
-        #expect(summary.text == "Pixels needs you, and 2 channels have news")
+        #expect(summary.text == "Pixels needs you, and 2 channels have messages")
         #expect(summary.channelCount == 3 && summary.needsYou)
 
-        #expect(Inbox.Summary(waiting: [], news: []).text == "You’re caught up")
-        #expect(Inbox.Summary(waiting: [], news: ["GistPad"]).text == "GistPad has news")
-        #expect(Inbox.Summary(waiting: ["Pixels", "Thrush"], news: []).text == "Pixels and Thrush need you")
-        #expect(Inbox.Summary(waiting: ["Pixels"], news: ["GistPad"]).text == "Pixels needs you, and 1 channel has news")
-        #expect(Inbox.Summary(waiting: [], news: ["A", "B", "C", "D"]).text == "A, B and 2 more have news")
+        #expect(Inbox.Summary(waiting: [], messages: []).text == "You’re caught up")
+        #expect(Inbox.Summary(waiting: [], messages: ["GistPad"]).text == "GistPad has messages")
+        #expect(Inbox.Summary(waiting: ["Pixels", "Thrush"], messages: []).text == "Pixels and Thrush need you")
+        #expect(Inbox.Summary(waiting: ["Pixels"], messages: ["GistPad"]).text == "Pixels needs you, and 1 channel has messages")
+        #expect(Inbox.Summary(waiting: [], messages: ["A", "B", "C", "D"]).text == "A, B and 2 more have messages")
     }
 }

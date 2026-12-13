@@ -34,34 +34,34 @@ public final class Inbox {
 
     /// What the Inbox rows say about every channel's inbox right now, whatever order the page holds.
     public struct Summary: Equatable, Sendable {
-        /// The channels waiting for a reply, then those with only news, each newest first.
+        /// The channels waiting for a reply, then those whose inbox holds no request, each newest first.
         public let waiting: [String]
-        public let news: [String]
+        public let messages: [String]
 
         public init(_ groups: [Group]) {
             waiting = groups.filter(\.isWaiting).map(\.channel.name)
-            news = groups.filter { !$0.isWaiting }.map(\.channel.name)
+            messages = groups.filter { !$0.isWaiting }.map(\.channel.name)
         }
 
-        init(waiting: [String], news: [String]) {
+        init(waiting: [String], messages: [String]) {
             self.waiting = waiting
-            self.news = news
+            self.messages = messages
         }
 
         /// How many channels have something in their inbox.
-        public var channelCount: Int { waiting.count + news.count }
+        public var channelCount: Int { waiting.count + messages.count }
         public var needsYou: Bool { !waiting.isEmpty }
 
-        /// One or two channels by name, then a count, like "Pixels needs you, and 3 channels have news".
+        /// One or two channels by name, then a count, like "Pixels needs you, and 3 channels have messages".
         public var text: String {
             guard !waiting.isEmpty else {
-                return news.isEmpty ? "You’re caught up" : Self.naming(news, "has news", "have news")
+                return messages.isEmpty ? "You’re caught up" : Self.naming(messages, "has messages", "have messages")
             }
             let asked = Self.naming(waiting, "needs you", "need you")
-            switch news.count {
+            switch messages.count {
             case 0: return asked
-            case 1: return "\(asked), and 1 channel has news"
-            default: return "\(asked), and \(news.count) channels have news"
+            case 1: return "\(asked), and 1 channel has messages"
+            default: return "\(asked), and \(messages.count) channels have messages"
             }
         }
 

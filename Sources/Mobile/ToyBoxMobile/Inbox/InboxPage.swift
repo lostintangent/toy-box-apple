@@ -56,7 +56,7 @@ struct InboxPage: View {
         .overlay {
             if groups.isEmpty {
                 ContentUnavailableView("You’re caught up", systemImage: "tray",
-                                       description: Text("Requests and news for you from every channel show up here."))
+                                       description: Text("Requests and messages for you from every channel show up here."))
             }
         }
     }
