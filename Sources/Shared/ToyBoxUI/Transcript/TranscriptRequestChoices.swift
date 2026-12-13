@@ -147,8 +147,13 @@ public struct TranscriptRequestActions: View {
                         Group {
                             if isDrafted {
                                 Label { Text(label) } icon: { Image(systemName: "checkmark") }
-                            } else {
+                            } else if sends {
                                 Text(label)
+                            } else {
+                                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                    Text(label)
+                                    Image(systemName: "plus").imageScale(.small).foregroundStyle(.secondary)
+                                }
                             }
                         }
                         .lineLimit(nil).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
@@ -158,7 +163,8 @@ public struct TranscriptRequestActions: View {
                     .tint(isDrafted ? .accentColor : nil)
                     .accessibilityAddTraits(isDrafted ? .isSelected : [])
                     .help(sends ? "Send \u{201C}\(label)\u{201D}" : "Add \u{201C}\(label)\u{201D} to Your Reply")
-                    .accessibilityHint(sends ? "Sends this reply" : "Adds this to your reply")
+                    .accessibilityLabel(sends ? label : "Add to reply: \(label)")
+                    .accessibilityHint(sends ? "Sends this reply" : "")
                     .accessibilityIdentifier("reply-\(sequence)-\(index + 1)")
                     .modifier(TouchTarget())
                 }
