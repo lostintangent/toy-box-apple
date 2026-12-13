@@ -16,7 +16,7 @@ import ToyBoxWidgetViews
 
     @Test func theStatusNamesTheCountAndNeverClaimsAnEmptyInboxThatMayBeOutOfDate() {
         #expect(NeedsYouSnapshot.Status.waiting(9).controlStatus == "9 waiting")
-        #expect(NeedsYouSnapshot.Status.empty.controlStatus == "You’re caught up")
+        #expect(NeedsYouSnapshot.Status.empty.controlStatus == "No open requests")
         #expect(NeedsYouSnapshot.Status.stale(waitingCount: 7, updatedAt: now).controlStatus
                 == "7 waiting · May be out of date")
         #expect(NeedsYouSnapshot.Status.stale(waitingCount: 0, updatedAt: now).controlStatus == "May be out of date")
