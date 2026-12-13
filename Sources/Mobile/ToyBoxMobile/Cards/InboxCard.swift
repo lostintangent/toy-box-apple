@@ -425,8 +425,9 @@ struct InboxReplyField: View {
     @ViewState private var reattachingImageID: UUID?
     @Environment(\.scenePhase) private var scenePhase
 
-    /// Text that centers on the photo button and Send at one line.
-    static let insets = UIEdgeInsets(top: 11, left: 4, bottom: 11, right: 4)
+    /// Text that centers on the photo button and Send at one line, with the space below it outside
+    /// the text view, as in the channel composer, so the caret never scrolls onto the field's edge.
+    static let insets = UIEdgeInsets(top: 11, left: 4, bottom: 0, right: 4)
     /// A fill rather than glass, since the field sits on the card's content.
     static let fill = Color(uiColor: .tertiarySystemFill)
     static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -468,6 +469,7 @@ struct InboxReplyField: View {
                         onPasteImages: { providers in for provider in providers { draft.attachProvider(provider) } },
                         onEscape: cards.lowerWithKeyboard, insets: Self.insets)
                 }
+                .padding(.bottom, Self.insets.top)
                 Button(action: send) { InboxSendFace(isActive: canSend, isSending: isSending) }
                     .buttonStyle(.plain)
                     .disabled(!canSend || scenePhase != .active)

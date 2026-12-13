@@ -464,6 +464,19 @@ final class ComposerTextView: UITextView {
         coordinator?.parent.editor.applyPendingFocus()
     }
 
+    /// Scrolls once its words run past the height it was laid out at, keeping the caret in view as it
+    /// starts. SwiftUI also measures it at widths it never lays it out at, like an HStack's unbounded
+    /// probe, where wrapped words fit on one line, so a measurement can't decide this.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let scrolls = sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
+            > bounds.height + 0.5
+        if scrolls != isScrollEnabled {
+            isScrollEnabled = scrolls
+            if scrolls { scrollRangeToVisible(selectedRange) }
+        }
+    }
+
     override func insertText(_ text: String) {
         coordinator?.commitDictationBeforeEdit()
         // Drive scripts and the software Return key insert a newline. Hardware Return is a key command.
@@ -528,7 +541,6 @@ final class ComposerTextView: UITextView {
         let minimum = ceil(font.lineHeight + insets)
         let maximum = ceil(3 * font.lineHeight + insets)
         let available = max(minimum, min(maximum, proposal.height ?? maximum))
-        isScrollEnabled = natural.height > available
         return CGSize(width: width, height: min(available, max(minimum, natural.height)))
     }
 
