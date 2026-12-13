@@ -239,8 +239,8 @@ struct ChannelInboxCaughtUp: View {
     var body: some View {
         VStack(spacing: 12) {
             Label(next == nil ? "You’re caught up" : "You’re caught up here", systemImage: "checkmark.circle")
-                .font(.system(size: 13 * scale, weight: .semibold))
-                .foregroundStyle(ChannelInbox.label)
+                .font(.system(size: 13 * scale))
+                .foregroundStyle(ChannelInbox.secondaryText)
             if let next {
                 Button(action: next.go) {
                     Label("Next: \(next.channel)", systemImage: "arrow.right")
