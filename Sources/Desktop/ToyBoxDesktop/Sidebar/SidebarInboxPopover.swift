@@ -19,7 +19,8 @@ struct SidebarInbox {
 
 /// The channel's inbox alone, since the row beside it names the channel, and a quiet channel's is just
 /// its reply. Its messages scroll once they'd make the popover taller than most screens leave room for.
-/// It offers no next channel, since it belongs to its row, so it closes once you're caught up.
+/// It offers no next channel, since it belongs to its row, so it closes the moment you empty it with
+/// nothing typed.
 struct SidebarInboxPopover: View {
     let channel: Channel
     let inbox: SidebarInbox
@@ -32,7 +33,7 @@ struct SidebarInboxPopover: View {
     var body: some View {
         ChannelInbox(channel: channel, catalog: inbox.catalog, maxHeight: Self.messagesHeight,
                      select: inbox.select, engaged: { inbox.isPinned = true }, sent: inbox.sent,
-                     caughtUp: { inbox.isOpen = false })
+                     emptied: { inbox.isOpen = false })
             .padding(Self.inset)
             .frame(width: Self.width)
             .onHover { isHovered = $0 }

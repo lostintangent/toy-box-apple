@@ -7,9 +7,9 @@ import TranscriptKit
 
 /// A channel's inbox, beside its row and on the Inbox page: each message for you, oldest first, an
 /// open request on the transcript's wash with its choices, then the channel's own reply, which is
-/// always there. A quiet channel shows the reply alone, and one you've just emptied says you're caught
-/// up above it, offering the next channel where there is one. Its host names the channel, so it draws
-/// no header, and it fills the width it's given.
+/// always there. A quiet channel shows the reply alone. One you've just emptied closes a host that
+/// asks it to, and otherwise says you're caught up above the reply, offering the next channel where
+/// there is one. Its host names the channel, so it draws no header, and it fills the width it's given.
 struct ChannelInbox: View {
     let channel: Channel
     let catalog: ChannelCatalogStore
@@ -23,15 +23,15 @@ struct ChannelInbox: View {
     var engaged: () -> Void = {}
     /// A reply or choice sent, which the popover closes on.
     var sent: () -> Void = {}
-    /// Dismisses the host 3 seconds after "You’re caught up" while the draft is empty.
-    var caughtUp: (() -> Void)? = nil
+    /// The inbox emptied with nothing typed, which the popover closes on instead of saying you're caught up.
+    var emptied: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isReplying: Bool
     /// The messages' height when the popover first showed, which it keeps while it's open, so new
     /// ones scroll inside and the reply never moves.
     @ViewState private var heldHeight: CGFloat?
-    /// Whether it has shown a message, so emptying it confirms you're caught up.
+    /// Whether it has shown a message, so emptying it closes the host or says you're caught up.
     @ViewState private var heldMessages = false
 
     /// A popover draws `.primary` and `.secondary` vibrant, dimmer than the window's own text.
@@ -48,11 +48,10 @@ struct ChannelInbox: View {
         let session = model.inboxSession(for: catalog.channel(id: channel.id))
         let messages = current.inbox
         let asks = messages.contains { $0.request == true }
-        let idle = caughtUp != nil && messages.isEmpty && heldMessages && !session.draft.hasContent
         VStack(alignment: .leading, spacing: 12) {
             if !messages.isEmpty {
                 list(messages, in: current, agents: agents, session: session)
-            } else if heldMessages || next != nil {
+            } else if emptied == nil, heldMessages || next != nil {
                 ChannelInboxCaughtUp(next: next, replying: $isReplying).frame(height: heldHeight)
             }
             ChannelInboxReply(session: session,
@@ -63,10 +62,8 @@ struct ChannelInbox: View {
         .lineLimit(nil)
         // Messages fade as they leave, so you see what a click read.
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
-        .onChange(of: messages.isEmpty, initial: true) { if !$1 { heldMessages = true } }
-        .task(id: idle) {
-            guard idle, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
-            caughtUp?()
+        .onChange(of: messages.isEmpty, initial: true) { _, isEmpty in
+            if !isEmpty { heldMessages = true } else if heldMessages, !session.draft.hasContent { emptied?() }
         }
     }
 
@@ -267,9 +264,9 @@ private struct ChannelInboxMessage: View {
     }
 }
 
-/// An emptied inbox, which says you're caught up and offers the next channel where there is one. "Here"
-/// stays honest while another channel waits. Next takes Return unless the reply under it has the focus,
-/// where Return sends.
+/// An emptied inbox on the Inbox page or in the menu bar, which says you're caught up and offers the
+/// next channel where there is one. "Here" stays honest while another channel waits. Next takes Return
+/// unless the reply under it has the focus, where Return sends.
 struct ChannelInboxCaughtUp: View {
     let next: ChannelInbox.Next?
     var replying: FocusState<Bool>.Binding
