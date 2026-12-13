@@ -146,7 +146,8 @@ public struct TranscriptRequestActions: View {
                         // label that wraps fills the row, rather than stopping at its widest line.
                         Group {
                             if isDrafted {
-                                Label { Text(label) } icon: { Image(systemName: "checkmark") }
+                                // The label keeps the chip's ink, so only the check carries the accent.
+                                Label { Text(label) } icon: { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                             } else if sends {
                                 Text(label)
                             } else {
@@ -160,7 +161,6 @@ public struct TranscriptRequestActions: View {
                     }
                     // Adding to the reply needs no connection.
                     .disabled(sends && choices?.canSend != true)
-                    .tint(isDrafted ? .accentColor : nil)
                     .accessibilityAddTraits(isDrafted ? .isSelected : [])
                     .help(sends ? "Send \u{201C}\(label)\u{201D}" : "Add \u{201C}\(label)\u{201D} to Your Reply")
                     .accessibilityLabel(sends ? label : "Add to reply: \(label)")
