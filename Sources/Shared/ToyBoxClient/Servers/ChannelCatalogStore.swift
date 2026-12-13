@@ -239,7 +239,7 @@ public final class ChannelCatalogStore {
               let current = catalog.channels.first(where: { $0.id == channelId }) else { return }
         // A row from a later revision already carries the edit, so the answer changes nothing then.
         answer.read(through: current.seenThrough)
-        catalog.apply(.channelUpserted(answer))
+        catalog.apply(.channelUpserted(answer, inbox: nil))
         state = catalog
     }
 

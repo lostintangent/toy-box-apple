@@ -13,7 +13,7 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     public var latestSequence: Int
     public var seenThrough: Int
     public var completedSequence: Int?
-    /// The newest open request, or nil.
+    /// The newest open request, or nil, for the badge and the Live Activity. Status reads the inbox.
     public var requestSequence: Int?
     /// The channel's open requests and newest unread messages for the user, oldest first and without
     /// reactions. Only the channel list carries it, so a channel's own snapshot leaves it empty, and its
@@ -134,11 +134,12 @@ extension Channel {
         }
     }
 
-    /// Only a message for you makes a channel unread, so agents talking among themselves don't.
+    /// The inbox decides, as the server does: a request in it waits on you, and any other message is
+    /// unread. Agents talking among themselves leave it empty, so they don't make a channel unread.
     public var attention: Attention? {
-        if requestSequence != nil { return .waiting }
+        if !requests.isEmpty { return .waiting }
         if (completedSequence ?? 0) > seenThrough { return .finished }
-        return unreadCount > 0 ? .unread : nil
+        return inbox.isEmpty ? nil : .unread
     }
 
     public func sidebarAttention(isOpen: Bool) -> Attention? {

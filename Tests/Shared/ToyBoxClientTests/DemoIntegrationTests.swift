@@ -68,7 +68,7 @@ struct DemoIntegrationTests {
         #expect(created.name == "Launch site" && created.latestSequence == 0 && created.group == nil)
         var listed: Channel?
         while listed == nil, let item = try await catalog.next() {
-            if case .event(.channelUpserted(let channel)) = item, channel.id == created.id { listed = channel }
+            if case .event(.channelUpserted(let channel, _)) = item, channel.id == created.id { listed = channel }
         }
         #expect(listed == created)
 
@@ -137,7 +137,7 @@ struct DemoIntegrationTests {
         let credit = try await lead("The proofs are in, thanks to @ada.")
         var inbox: [ChannelMessage]?
         while inbox?.last?.id != credit.id, let item = try await catalog.next() {
-            if case .event(.channelInbox("studio-demo", let next)) = item { inbox = next }
+            if case .event(.channelUpserted(let channel, let next?)) = item, channel.id == "studio-demo" { inbox = next }
         }
         let listed = try #require(inbox)
         #expect(listed.filter { $0.request == true }.map(\.id) == before.requests.map(\.id) + [first.id, second.id])
@@ -155,7 +155,7 @@ struct DemoIntegrationTests {
         }
         #expect(state.channel.requestSequence == nil, "One reply settles every open request")
         while inbox?.contains(where: { $0.request == true }) != false, let item = try await catalog.next() {
-            if case .event(.channelInbox("studio-demo", let next)) = item { inbox = next }
+            if case .event(.channelUpserted(let channel, let next?)) = item, channel.id == "studio-demo" { inbox = next }
         }
         #expect(inbox == [], "Replying reads the channel through itself, so nothing waits")
     }

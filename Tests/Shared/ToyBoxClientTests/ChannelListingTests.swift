@@ -11,6 +11,8 @@ struct ChannelListingTests {
     @Test func visibleChannelsUseLiveSlicesAndEveryChannelUsesTheCatalogsWorking() async throws {
         var listed = testState().channel
         listed.requestSequence = 12
+        listed.inbox = [.init(id: "m12", sequence: 12, timestamp: "2026-10-01T00:00:00Z", sender: .agent("test"),
+                              content: .text("Ship it?"), request: true)]
         let served = ChannelCatalog(lead: testLeadProfile, channels: [listed], working: ["test"])
         let mock = MockTransport { _, count in
             count == 2 ? MockResponse(status: 503) : try .json(served)
