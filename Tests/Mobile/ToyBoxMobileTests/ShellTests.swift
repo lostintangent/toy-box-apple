@@ -757,6 +757,8 @@ struct ShellTests {
             Channel(id: "\(index)", name: "Channel \(index)", model: .init(provider: "test", name: "test"),
                     latestSequence: 20, seenThrough: index == 0 ? 20 : 0,
                     completedSequence: index == 2 ? 20 : nil, requestSequence: index < 2 ? 12 : nil,
+                    inbox: index < 2 ? [.init(id: "m12", sequence: 12, timestamp: "2026-10-28T12:00:00Z",
+                                              sender: .agent("\(index)"), content: .text("Ship it?"), request: true)] : [],
                     updatedAt: "2026-10-28T12:00:00Z")
         }
         func serve(_ channels: [Channel], status: Int = 200, on server: String? = nil) throws {
@@ -806,6 +808,7 @@ struct ShellTests {
             try serve(channels.map { channel in
                 var answered = channel
                 answered.requestSequence = nil
+                answered.inbox = []
                 return answered
             })
             await catalog.refresh()
