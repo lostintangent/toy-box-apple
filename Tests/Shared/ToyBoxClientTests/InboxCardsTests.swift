@@ -78,7 +78,7 @@ struct InboxCardsTests {
         await server.outbox.send("Near the entrance", to: "a", on: server.catalog.api.baseURL, answering: 7)
 
         #expect(server.catalog.unanswered(a.channel).map(\.sequence) == [8], "The card shows only the newer request")
-        #expect(!InboxCards.choiceSends(answering: 8, in: a.channel, on: server.catalog),
+        #expect(!InboxCards.choiceSends(answering: 8, channelID: a.channel.id, on: server.catalog),
                 "Until the server has the reply, both are open, so its choice joins the reply")
     }
 
