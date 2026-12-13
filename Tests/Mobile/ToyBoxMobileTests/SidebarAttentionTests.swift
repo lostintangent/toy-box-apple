@@ -24,7 +24,8 @@ struct SidebarAttentionTests {
         let bottom = try #require(changed.map { $0 / unread.width }.max())
         #expect(right - left + 1 == 21, "Only the 7pt dot may be drawn, not an Unread label.")
         #expect(bottom - top + 1 == 21)
-        #expect(right == unread.width - 1, "The dot keeps its trailing position.")
+        let bubble = try markColumns(.waiting, scheme: scheme, selected: selected)
+        #expect(abs(left + right - bubble.lowerBound - bubble.upperBound) <= 2, "The dot centers where the reply bubble does.")
 
         let expected = selected ? Color.white : Channel.Attention.unread.color(in: scheme)
         let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
@@ -42,19 +43,13 @@ struct SidebarAttentionTests {
 
     @Test(arguments: [Channel.Attention.waiting, .finished], [ColorScheme.light, .dark])
     func otherAttentionStatesDrawOnlyTheirTrailingSymbol(attention: Channel.Attention, scheme: ColorScheme) throws {
-        let plain = try rendered(attention: nil, scheme: scheme, selected: false)
-        let marked = try rendered(attention: attention, scheme: scheme, selected: false)
-        #expect(marked.width == plain.width && marked.height == plain.height)
-        let before = plain.pixels
-        let after = marked.pixels
-        let changed = (0..<(marked.width * marked.height)).filter { pixel in
-            let start = pixel * 4
-            return before[start..<(start + 4)] != after[start..<(start + 4)]
-        }
-        let left = try #require(changed.map { $0 % marked.width }.min())
-        let right = try #require(changed.map { $0 % marked.width }.max())
-        #expect(right - left + 1 <= 60, "A status symbol must not include visible status words.")
-        #expect(right >= marked.width - 6, "The symbol stays at the row's trailing edge.")
+        let symbol = try markColumns(attention, scheme: scheme, selected: false)
+        #expect(symbol.count <= 60, "A status symbol must not include visible status words.")
+        let bubble = try markColumns(.waiting, scheme: scheme, selected: false)
+        #expect(abs(symbol.lowerBound + symbol.upperBound - bubble.lowerBound - bubble.upperBound) <= 2,
+                "The symbol centers where the reply bubble does.")
+        let width = try rendered(attention: nil, scheme: scheme, selected: false).width
+        #expect(bubble.upperBound >= width - 6, "The bubble stays at the row's trailing edge.")
     }
 
     #if DEBUG
@@ -90,6 +85,19 @@ struct SidebarAttentionTests {
                              updatedAt: "2026-10-26T12:00:00Z"),
             agents: [], working: [], attention: attention,
             now: Date(timeIntervalSince1970: 1_793_016_000))
+    }
+
+    /// The columns a mark draws in, against the same row without one.
+    private func markColumns(_ attention: Channel.Attention, scheme: ColorScheme, selected: Bool) throws
+        -> ClosedRange<Int> {
+        let plain = try rendered(attention: nil, scheme: scheme, selected: selected)
+        let marked = try rendered(attention: attention, scheme: scheme, selected: selected)
+        try #require(marked.width == plain.width && marked.height == plain.height)
+        let columns = (0..<(plain.width * plain.height)).filter { pixel in
+            let start = pixel * 4
+            return plain.pixels[start..<(start + 4)] != marked.pixels[start..<(start + 4)]
+        }.map { $0 % plain.width }
+        return try #require(columns.min())...(try #require(columns.max()))
     }
 
     private func rendered(attention: Channel.Attention?, scheme: ColorScheme, selected: Bool) throws

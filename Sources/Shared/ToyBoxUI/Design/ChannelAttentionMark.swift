@@ -2,8 +2,9 @@ import SwiftUI
 import ToyBoxKit
 
 /// A channel's attention as its row draws it, trailing: the blue dot while it's unread, the reply
-/// bubble while it needs you, or the check once its tasks finish, and nothing without any. On the
-/// accent selection, where every custom color yields to white, it's white. The row says it in words.
+/// bubble while it needs you, or the check once its tasks finish, and nothing without any. Every
+/// state centers in the bubble's footprint, so a list's marks share one column. On the accent
+/// selection, where every custom color yields to white, it's white. The row says it in words.
 public struct ChannelAttentionMark: View {
     let attention: Channel.Attention?
     let font: Font
@@ -19,7 +20,8 @@ public struct ChannelAttentionMark: View {
     public var body: some View {
         if let attention {
             let color = prominence == .increased ? Color.white : attention.color(in: colorScheme)
-            Group {
+            ZStack {
+                Image(systemName: Channel.Attention.waiting.symbol).font(font).hidden()
                 if attention == .unread {
                     Circle().fill(color).frame(width: 7, height: 7)
                 } else {
