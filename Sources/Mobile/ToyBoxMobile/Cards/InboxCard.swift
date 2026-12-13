@@ -11,8 +11,8 @@ import UniformTypeIdentifiers
 /// channel's reply. The card is never taller than `maxHeight`, so its messages scroll above the reply,
 /// which stays in thumb reach. Tapping the reply lifts the card above the dimmed list and the keyboard,
 /// where its `isLifted` copy edits it, and putting the keyboard away lands that copy back on it. Once
-/// you've read through a card you tapped open, with nothing typed, it says you're caught up and folds
-/// back into its row 3 seconds later. One from Message shows only what's for you.
+/// you've read through a card you tapped open, with nothing typed, it folds back into its row at once,
+/// as a sent one does. One from Message shows only what's for you.
 struct InboxCard: View {
     /// How far the card's sides sit outside the row's content.
     static let margin: CGFloat = 12
@@ -38,19 +38,12 @@ struct InboxCard: View {
         let shown = held ?? inbox
         let messages = held?.messages ?? catalog.unanswered(shown.channel)
         let composer = cards.composer(for: inbox, on: catalog)
-        let idle = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted && !cards.isMessaging && !isLifted
+        let isReadThrough = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted
+            && !cards.isMessaging && !isLifted
         InboxCardColumn(maxHeight: maxHeight - Self.margin * 2, least: Self.fade * 2 + Self.gap) {
             heading(shown.channel)
             Group {
-                if messages.isEmpty {
-                    if !cards.isMessaging {
-                        Label("You’re caught up", systemImage: "checkmark.circle")
-                            .foregroundStyle(ChannelInk.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
-                            .padding(.top, Self.gap)
-                    }
-                } else {
+                if !messages.isEmpty {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             ForEach(messages) { message in
@@ -95,10 +88,8 @@ struct InboxCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(shown.channel.name) inbox")
         .accessibilityAction(.escape, stepBack)
-        .task(id: idle) {
-            guard idle else { return }
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { cards.fold(inbox.target) }
+        .onChange(of: isReadThrough, initial: true) { _, isReadThrough in
+            if isReadThrough { cards.fold(inbox.target) }
         }
     }
 
@@ -221,8 +212,7 @@ private struct InboxCardMessage: View {
 
     /// Reads the channel through this message, which leaves with every message before it.
     private func read() {
-        let channelID = inbox.channel.id, sequence = message.sequence
-        Task { await catalog.markRead(channelID, through: sequence) }
+        cards.read(through: message.sequence, in: inbox, on: catalog)
     }
 
     /// A line that ends with the message's time.

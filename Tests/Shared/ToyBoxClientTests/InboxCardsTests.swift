@@ -231,6 +231,18 @@ struct InboxCardsTests {
         #expect(cards.landing == nil, "A card from Message has already folded, and its landing still ends")
     }
 
+    @Test func readingInACardTakesItsMessagesAtOnceInTheCardsOwnMotion() async throws {
+        let messages = [CardServer.message(4, in: "c"), CardServer.message(5, in: "c")]
+        let server = try await CardServer.start(channels: ["c"], inbox: ["c": messages])
+        defer { server.end() }
+        let cards = cards()
+        cards.open(server.target("c"))
+
+        cards.read(through: 5, in: server.inbox("c"), on: server.catalog)
+        #expect(server.inbox("c").channel.inbox.isEmpty && beats.motions == [.open, .open],
+                "Otherwise the emptied card would jump before it folds")
+    }
+
     @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
         let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)])
         defer { server.end() }

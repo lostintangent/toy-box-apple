@@ -5,21 +5,21 @@ import Observation
 /// The inbox cards in the phone's channel list. A row with something in its inbox opens its card in
 /// place on a tap, one at a time, and nothing opens on its own. Message opens any row's card lifted
 /// for its reply. The card lists the channel's whole inbox as it changes, and the app folds one you
-/// tapped open once you've read through it with nothing typed. Its reply edits the channel's own draft, so its words show in the channel too and leaving keeps every
-/// one, and focusing it lifts the card above the dimmed list. A choice sends as written only while
-/// its request is the one open, decided as it's tapped, and otherwise joins that reply. A reply goes
-/// to the outbox, so the card lands back in its row with the check at once, and one that ends Not
-/// sent waits in its channel with Retry. Putting the keyboard away lands it the same way, without the
-/// check. It holds the cards' rules, and the app draws them and
-/// supplies their motion.
+/// tapped open the moment you've read through it with nothing typed. Its reply edits the channel's
+/// own draft, so its words show in the channel too and leaving keeps every one, and focusing it lifts
+/// the card above the dimmed list. A choice sends as written only while its request is the one open,
+/// decided as it's tapped, and otherwise joins that reply. A reply goes to the outbox, so the card
+/// lands back in its row with the check at once, and one that ends Not sent waits in its channel with
+/// Retry. Putting the keyboard away lands it the same way, without the check. It holds the cards'
+/// rules, and the app draws them and supplies their motion.
 @MainActor @Observable
 public final class InboxCards {
     /// The row whose card the person opened.
     public private(set) var opened: ChannelTarget?
     /// True while the open card's reply is focused, lifted above the list with every other row dimmed.
     public private(set) var isLifted = false
-    /// True while the open card came from Message, to type to its channel. It never says you're
-    /// caught up or folds on its own, and lowering it folds it.
+    /// True while the open card came from Message, to type to its channel. It never folds on its own,
+    /// and lowering it folds it.
     public private(set) var isMessaging = false
     /// The row a lifted card shrinks back into from above the list, once it sends or lowers.
     package var landing: ChannelTarget? { currentLanding?.target }
@@ -72,6 +72,15 @@ public final class InboxCards {
             isLifted = true
             isMessaging = true
             currentLanding = nil
+        }
+    }
+
+    /// Reads `inbox`'s channel through `sequence`, so its messages through it leave as its card shrinks
+    /// around the rest.
+    public func read(through sequence: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) {
+        // The catalog shows a read the moment it starts, so starting it here puts that in the motion.
+        checks.animate(.open) {
+            Task.immediate { await catalog.markRead(inbox.channel.id, through: sequence) }
         }
     }
 
