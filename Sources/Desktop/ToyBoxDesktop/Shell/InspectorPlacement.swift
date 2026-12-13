@@ -6,8 +6,9 @@ import SwiftUI
 ///
 /// The person's choice to show the column lives in `ChannelInteraction.isInspectorPresented` and
 /// changes only through the toolbar, the menu or a divider drag. Narrowing never changes it.
-/// AppKit also reports collapses it makes on its own through the inspector binding. These include
-/// the echo of an animated collapse, which can land after the window has already widened again.
+/// AppKit also reports changes it makes on its own through the inspector binding. These include
+/// the echo of an animated collapse, which can land after the window has already widened again,
+/// and of an animated opening, which can land after the selection left nothing to describe.
 /// `columnChanged(to:presented:)` keeps those from rewriting the choice.
 @MainActor @Observable
 final class InspectorPlacement {
@@ -95,9 +96,12 @@ final class InspectorPlacement {
     func columnChanged(to value: Bool, presented: Bool) -> Bool? {
         guard value != presented else { return nil }
         guard isLayoutMoving else { return value }
-        // AppKit opening a column that's set aside would make the window grow to fit it. The next
-        // update closes it again.
-        guard !value else { return nil }
+        // AppKit can finish opening a column that's since been closed, or set aside, which would
+        // make the window grow to fit it. A new revision closes it again.
+        guard !value else {
+            revision &+= 1
+            return nil
+        }
         if now().timeIntervalSince(restoredAt) < 1 {
             isSetAside = true
             refreshNarrow()

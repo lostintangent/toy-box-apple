@@ -10,7 +10,7 @@ struct ChannelSidebar: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.channelTextScale) private var scale
-    @Binding var selection: ChannelTarget?
+    @Binding var selection: SidebarSelection?
     var searchFocusRequest: UUID
     /// Talk to Lead's request to open the recorder on the open channel's row.
     var talkRequest: UUID
@@ -78,7 +78,7 @@ struct ChannelSidebar: View {
     }
 
     /// The list's own selection, which follows `selection` except during a Command-click.
-    @ViewState private var listSelection: ChannelTarget?
+    @ViewState private var listSelection: SidebarSelection?
     /// Talk to Lead's recorder, and the done checks rows wear once it or an inbox sends.
     @ViewState private var talk: TalkRecorder
     @ViewState private var checks: CardChecks
@@ -88,7 +88,7 @@ struct ChannelSidebar: View {
     /// The list's order when the popover opened, so replying never moves its row out from under it.
     @ViewState private var heldOrder: [ChannelTarget]?
 
-    init(selection: Binding<ChannelTarget?>, searchFocusRequest: UUID, talkRequest: UUID) {
+    init(selection: Binding<SidebarSelection?>, searchFocusRequest: UUID, talkRequest: UUID) {
         _selection = selection
         self.searchFocusRequest = searchFocusRequest
         self.talkRequest = talkRequest
@@ -99,13 +99,20 @@ struct ChannelSidebar: View {
         _talk = ViewState(initialValue: TalkRecorder(system: .live, checks: checks, draft: draft))
     }
 
-    /// A Command-click opens its row in a new window. The list's own Command-click selects that
-    /// row, or clears the current one, so the list is put back on this window's channel.
-    private var listSelectionBinding: Binding<ChannelTarget?> {
-        Binding(get: { listSelection }, set: { target in
-            listSelection = target
-            guard Self.isCommandClick else { selection = target; return }
-            if let clicked = target ?? selection { openWindow(value: ChannelWindowValue(clicked)) }
+    private var selectedChannel: ChannelTarget? { selection?.channel }
+
+    /// A Command-click opens a channel's row in a new window, and selects the Inbox here. The list's
+    /// own Command-click selects that row, or clears the current one, so the list is put back on
+    /// this window's selection.
+    private var listSelectionBinding: Binding<SidebarSelection?> {
+        Binding(get: { listSelection }, set: { item in
+            listSelection = item
+            guard Self.isCommandClick else { selection = item; return }
+            switch item ?? selection {
+            case .channel(let clicked)?: openWindow(value: ChannelWindowValue(clicked))
+            case .inbox?: selection = .inbox
+            case nil: break
+            }
             Task { @MainActor in listSelection = selection }
         })
     }
@@ -119,6 +126,14 @@ struct ChannelSidebar: View {
     var body: some View {
         // Every server has its section, even one, so adding a second never reshapes the list.
         List(selection: listSelectionBinding) {
+            if !model.servers.shown.isEmpty {
+                Section {
+                    SidebarInboxRow(summary: Inbox.summary(in: model.servers.shown, open: model.openChannels))
+                        .modifier(SidebarHoverFill())
+                        .listRowInsets(EdgeInsets())
+                        .tag(SidebarSelection.inbox)
+                }
+            }
             ForEach(model.servers.shown, id: \.api.baseURL) { catalog in
                 let expansion = isExpanded(catalog)
                 Section(isExpanded: expansion) {
@@ -150,10 +165,10 @@ struct ChannelSidebar: View {
                     summary: summary,
                     openSettings: { model.settingsTab = .servers; openSettings() },
                     openScreen: model.api == nil ? nil : {
-                        openWindow(id: "screens", value: ScreenWindowValue(serverURL: selection?.serverURL ?? model.serverURL))
+                        openWindow(id: "screens", value: ScreenWindowValue(serverURL: selectedChannel?.serverURL ?? model.serverURL))
                     },
                     openTerminal: model.api == nil ? nil : {
-                        openWindow(terminalOn: selection?.serverURL ?? model.serverURL)
+                        openWindow(terminalOn: selectedChannel?.serverURL ?? model.serverURL)
                     }
                 )
             }
@@ -170,7 +185,7 @@ struct ChannelSidebar: View {
         }
         .onChange(of: searchFocusRequest) { _, _ in searchFocused = true }
         .onChange(of: talkRequest) { _, _ in
-            if let open = listed.first(where: { $0.target == selection }) { talk(to: open) }
+            if let open = listed.first(where: { $0.target == selectedChannel }) { talk(to: open) }
         }
         .snapshotPose(poseTalk)
         .snapshotPose(poseInbox)
@@ -223,11 +238,11 @@ struct ChannelSidebar: View {
 
     private func rows(_ channels: [Listed], listing: ChannelListing) -> some View {
         ForEach(channels) { listed in
-            row(listed, listing: listing, showsInbox: listed.target != listSelection)
+            row(listed, listing: listing, showsInbox: .channel(listed.target) != listSelection)
                 .listRowInsets(EdgeInsets())
-                .tag(listed.target)
+                .tag(SidebarSelection.channel(listed.target))
                 .contextMenu { contextMenu(listed, api: listed.catalog.api) }
-                .accessibilityAction { selection = listed.target }
+                .accessibilityAction { selection = .channel(listed.target) }
                 .talkRow(listed.target, recorder: talk) { talk(to: listed) }
         }
     }
@@ -262,12 +277,12 @@ struct ChannelSidebar: View {
             channel: current, agents: agents, working: listing.working(channel, agents: agents),
             attention: listing.attention(channel),
             folder: folderAvailability(current, api: catalog.api), preview: current.inboxPreview(agents: agents),
-            api: catalog.api, isSelected: listed.target == listSelection,
+            api: catalog.api, isSelected: .channel(listed.target) == listSelection,
             inbox: hasInbox ? inbox(listed.target, catalog: catalog) : nil, check: checks[listed.target],
             talk: talk.target == listed.target ? talk : nil,
             startTalk: offersTalk ? { talk(to: listed) } : nil,
             openFolder: { if let path = current.directory { model.folders.open(path) } },
-            onTap: { if !NSEvent.modifierFlags.contains(.command) { selection = listed.target } }
+            onTap: { if !NSEvent.modifierFlags.contains(.command) { selection = .channel(listed.target) } }
         )
     }
 
@@ -288,7 +303,7 @@ struct ChannelSidebar: View {
         guard state.hasPrefix(prefix) else { return false }
         let id = String(state.dropFirst(prefix.count))
         for await target in Observations({
-            listed.first(where: { $0.channel.id == id && !$0.channel.inbox.isEmpty && $0.target != selection })?.target
+            listed.first(where: { $0.channel.id == id && !$0.channel.inbox.isEmpty && $0.target != selectedChannel })?.target
         }) {
             guard let target else { continue }
             answering = target
@@ -306,7 +321,7 @@ struct ChannelSidebar: View {
                                                     (" And check the header", false)], finishes: false)
         await talk.dictation.refresh()
         for await open in Observations({
-            model.servers.shown.contains(where: { $0.state == nil }) ? nil : listed.first(where: { $0.target == selection })
+            model.servers.shown.contains(where: { $0.state == nil }) ? nil : listed.first(where: { $0.target == selectedChannel })
         }) {
             guard let open else { continue }
             talk(to: open)
@@ -329,7 +344,7 @@ struct ChannelSidebar: View {
             } else if answering == target {
                 closeInbox()
             }
-        }), isPinned: $answeringIsPinned, select: { selection = target }, sent: {
+        }), isPinned: $answeringIsPinned, select: { selection = .channel(target) }, sent: {
             checks.sent(target)
             if answering == target { closeInbox() }
         })

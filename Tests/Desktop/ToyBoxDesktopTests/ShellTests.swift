@@ -1101,13 +1101,20 @@ struct InspectorPlacementTests {
         #expect(placement.revision == 0)
     }
 
+    /// Choosing the Inbox while Overview is still animating open leaves nothing to describe.
+    @Test func anOpeningThatLandsAfterTheColumnClosedClosesItAgain() {
+        let placement = placement(Clock())
+        placement.presentationChanged()
+        #expect(placement.columnChanged(to: true, presented: false) == nil)
+        #expect(placement.revision == 1)
+        #expect(placement.columnChanged(to: false, presented: false) == nil)
+        #expect(placement.revision == 1)
+    }
+
     @Test func aCollapseWhileTheWindowMovesIsRestoredThenSetAside() {
         let clock = Clock()
         let placement = placement(clock)
         placement.update(windowWidth: 1280)
-        #expect(placement.columnChanged(to: true, presented: false) == nil)
-        #expect(placement.revision == 0)
-
         #expect(placement.columnChanged(to: false, presented: true) == nil)
         #expect(placement.revision == 1)
         #expect(!placement.isNarrow(windowWidth: 1280))

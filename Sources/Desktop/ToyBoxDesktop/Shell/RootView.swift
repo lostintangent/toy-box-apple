@@ -3,7 +3,7 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 
-/// The window: source-list sidebar and the selected channel. Each window owns its selection
+/// The window: source-list sidebar and the selected channel or the Inbox. Each window owns its selection
 /// and management presenter, while the catalog and channel stores are shared app-wide.
 struct RootView: View {
     var initialChannel: ChannelTarget?
@@ -13,6 +13,10 @@ struct RootView: View {
     /// The selection's `identifier`. SwiftUI restores it only after a restored window first
     /// appears, and writing it before then loses it, so `selection` reads and writes it directly.
     @SceneStorage("selectedChannelId") private var selectedChannel: String?
+    /// Whether the Inbox shows in place of a channel. Selecting a channel ends it.
+    @SceneStorage("showsInbox") private var showsInbox = false
+    /// The Inbox page's held order, which starts over each time the person leaves the page.
+    @ViewState private var inbox = Inbox()
     @SceneStorage("sidebarVisible") private var sidebarVisible = true
     @ViewState private var management = ManagementPresenter()
     @ViewState private var artifactOpener = ArtifactOpener()
@@ -32,8 +36,8 @@ struct RootView: View {
     @ViewState private var placement = InspectorPlacement()
     /// AppKit reports column changes through a binding that can predate the latest layout, so the
     /// binding reads the latest presentation rather than a captured one. Only a divider drag
-    /// changes the person's choice. The placement turns AppKit's own collapses into a new
-    /// revision, which presents the column again.
+    /// changes the person's choice. The placement turns AppKit's own changes into a new
+    /// revision, which presents the column as chosen again.
     @ViewState private var column = ColumnPresentation()
     @ViewState private var titleFit = ChannelTitleFit()
     @ViewState private var isOverviewSheetPresented = false
@@ -54,7 +58,13 @@ struct RootView: View {
     private var isOverviewVisible: Bool { isNarrow ? isOverviewSheetPresented : interaction.isInspectorPresented }
     private var selection: ChannelTarget? {
         get { selectedChannel.flatMap(ChannelTarget.init(identifier:)) }
-        nonmutating set { selectedChannel = newValue?.identifier }
+        nonmutating set {
+            selectedChannel = newValue?.identifier
+            showsInbox = false
+        }
+    }
+    private var sidebarSelection: SidebarSelection? {
+        showsInbox ? .inbox : selection.map(SidebarSelection.channel)
     }
     private var selectedId: String? { selection?.channelID }
     /// The catalog of the selection's server.
@@ -90,7 +100,7 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            ChannelSidebar(selection: Binding(get: { selection }, set: selectChannel),
+            ChannelSidebar(selection: Binding(get: { sidebarSelection }, set: select),
                            searchFocusRequest: searchFocusRequest, talkRequest: talkRequest)
                 .settledLayout()
                 .toolbar(removing: .sidebarToggle)
@@ -189,18 +199,18 @@ struct RootView: View {
         .task(id: model.serverURL) {
             if let launchTarget = model.launchTarget, let target = await launchTarget.value,
                model.catalogs.first(at: target.serverURL) != nil {
-                if selection == nil, handoff.phase == .idle { selection = target }
+                if selection == nil, !showsInbox, handoff.phase == .idle { selection = target }
                 return
             }
             for await opening in Observations({ model.openingChannel(for: selection) }) {
-                guard handoff.phase == .idle else { return }
+                guard handoff.phase == .idle, !showsInbox else { return }
                 guard let opening else { continue }
                 if opening != selection { selection = opening }
                 return
             }
         }
         .onAppear {
-            if selection == nil, let initialChannel { selection = initialChannel }
+            if selection == nil, !showsInbox, let initialChannel { selection = initialChannel }
             columnVisibility = model.launchOptions.isSnapshot || sidebarVisible ? .all : .detailOnly
             #if DEBUG
             if !didRunHandoffProof, let id = ProcessInfo.processInfo.environment["TOY_BOX_HANDOFF_CHANNEL"] {
@@ -224,9 +234,12 @@ struct RootView: View {
             isOverviewSheetPresented = false
             model.updateWindow(windowID, channel: selection, isKey: isKeyWindow)
         }
+        .onChange(of: showsInbox) { _, shows in
+            if !shows { inbox = Inbox() }
+        }
         // A window restored on a peer waits for that peer to open, so only Disconnect starts it over.
         .onChange(of: model.catalogs.isEmpty) { _, isEmpty in
-            guard isEmpty, selection != nil else { return }
+            guard isEmpty, selection != nil || showsInbox else { return }
             handoff.cancel()
             imageViewer.close(animated: false)
             selection = nil
@@ -302,6 +315,8 @@ struct RootView: View {
             guard handoff.phase == .idle, id != nil, selection?.channelID == id else {
                 throw LaunchArgumentError("The handed-off channel didn't open")
             }
+        case "inbox":
+            select(.inbox)
         case "new-channel":
             management.present(.newChannel(server: model.serverURL))
         case "edit-channel":
@@ -334,6 +349,9 @@ struct RootView: View {
                 // the new store, even on another server.
                 .channelActivity(selectedId, showing: screenEntity,
                                  handoff: model.launchOptions.allowsUserIntegrations())
+        } else if showsInbox {
+            InboxPage(inbox: inbox, open: { selectChannel($0) })
+                .modifier(DetailMinimumWidth())
         } else {
             ContentUnavailableView("Choose a Channel", systemImage: "bubble.left.and.bubble.right",
                                    description: Text("Your teams and their shared work appear here."))
@@ -472,6 +490,11 @@ struct RootView: View {
     private func selectChannel(_ channel: ChannelTarget?) {
         handoff.cancel()
         selection = channel
+    }
+
+    private func select(_ item: SidebarSelection?) {
+        selectChannel(item?.channel)
+        if item == .inbox { showsInbox = true }
     }
 }
 
