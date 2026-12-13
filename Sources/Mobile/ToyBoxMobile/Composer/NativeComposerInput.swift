@@ -107,13 +107,7 @@ struct NativeComposerInput: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     func makeUIView(context: Context) -> ComposerTextView {
-        let view = ComposerTextView()
-        view.backgroundColor = .clear
-        view.textColor = .label
-        view.font = .preferredFont(forTextStyle: .body)
-        view.adjustsFontForContentSizeCategory = true
-        view.textContainerInset = insets
-        view.textContainer.lineFragmentPadding = 0
+        let view = ComposerTextView(insets: insets)
         view.returnKeyType = .default
         view.accessibilityLabel = "Message"
         view.delegate = context.coordinator
@@ -235,6 +229,42 @@ struct NativeComposerInput: UIViewRepresentable {
             commitDictationBeforeEdit()
             return true
         }
+    }
+}
+
+/// A composer's words without its editor, laid out and scrolled by the same text view, so focusing
+/// the composer in its place moves none of them.
+struct ComposerRestingText: UIViewRepresentable {
+    let text: String
+    let selection: NSRange
+    var insets = NativeComposerInput.textInsets
+
+    func makeUIView(context: Context) -> ComposerTextView {
+        let view = ComposerTextView(insets: insets)
+        view.isEditable = false
+        view.isUserInteractionEnabled = false
+        // Starts unscrolled, so its first layout scrolls to the caret as focusing it would.
+        view.isScrollEnabled = false
+        // Whatever shows it, like the inbox card's Reply button, speaks for it.
+        view.isAccessibilityElement = false
+        update(view)
+        return view
+    }
+
+    func updateUIView(_ view: ComposerTextView, context: Context) {
+        guard view.text != text else { return }
+        update(view)
+        view.invalidateIntrinsicContentSize()
+    }
+
+    private func update(_ view: ComposerTextView) {
+        view.text = text
+        view.selectedRange = selection.clamped(to: view.text.utf16.count)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerTextView,
+                      context: Context) -> CGSize? {
+        uiView.composerSizeThatFits(proposal)
     }
 }
 
@@ -463,6 +493,16 @@ final class ComposerTextView: UITextView {
     var onCompletionKey: ((ComposerCompletionKey) -> Bool)?
     var onPasteImages: (([NSItemProvider]) -> Void)?
     var onEscape: (() -> Void)?
+
+    convenience init(insets: UIEdgeInsets) {
+        self.init()
+        backgroundColor = .clear
+        textColor = .label
+        font = .preferredFont(forTextStyle: .body)
+        adjustsFontForContentSizeCategory = true
+        textContainerInset = insets
+        textContainer.lineFragmentPadding = 0
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()

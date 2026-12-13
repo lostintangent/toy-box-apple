@@ -63,17 +63,9 @@ struct InboxCard: View {
             }
             // Messages fade as they leave, so you see what a tap read.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
-            Group {
-                if isUp {
-                    // A leaving view fades where it was, so the field goes at once as the card comes down.
-                    InboxReplyField(inbox: shown, composer: composer, cards: cards)
-                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
-                } else {
-                    InboxCardField(inbox: shown, draft: composer.draft, cards: cards)
-                }
-            }
-            .padding(.leading, Self.column)
-            .padding(.top, 12)
+            InboxReplyField(inbox: shown, composer: composer, cards: cards, isEditing: isUp)
+                .padding(.leading, Self.column)
+                .padding(.top, 12)
         }
         // The card reaches `margin` past its row on each side, so its content keeps the row's edges.
         .padding(Self.margin)
@@ -240,57 +232,6 @@ private struct InboxCardScroll: ViewModifier {
     }
 }
 
-/// The reply as the card in its row shows it, the channel's draft or its prompt, and how many
-/// attachments wait in it. Tapping it lifts the card to edit it, so reading never raises the keyboard.
-/// Only the lifted editor sends, since only it shows everything that will go.
-private struct InboxCardField: View {
-    let inbox: InboxCards.Inbox
-    let draft: ComposerDraft
-    let cards: InboxCards
-
-    var body: some View {
-        let attached = draft.attachedCount
-        Button { cards.lift(inbox.target) } label: {
-            HStack(alignment: .lastTextBaseline, spacing: 12) {
-                Group {
-                    if draft.text.isEmpty {
-                        InboxReplyPrompt(inbox: inbox)
-                    } else {
-                        Text(draft.text).lineLimit(3)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let attached {
-                    // Words only, so nothing in the resting field looks like a button of its own.
-                    Text(attached)
-                        .foregroundStyle(ChannelInk.secondary)
-                        .fixedSize()
-                }
-            }
-            .padding(.vertical, InboxReplyField.insets.top)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .background(InboxReplyField.fill, in: InboxReplyField.shape)
-            .contentShape(InboxReplyField.shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(draft.text.isEmpty && attached == nil ? InboxReplyPrompt.prompt(for: inbox) : "Reply")
-        .accessibilityValue([draft.text, attached ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
-        .accessibilityHint("Edits your reply")
-        .accessibilityIdentifier("inbox-reply")
-    }
-}
-
-private extension ComposerDraft {
-    /// What's attached, for a field that doesn't show it: "1 photo", "2 videos" or "3 attachments".
-    var attachedCount: String? {
-        let count = attachments.count, videos = attachments.filter(\.isVideo).count
-        guard count > 0 else { return nil }
-        let noun = videos == 0 ? "photo" : videos == count ? "video" : "attachment"
-        return "\(count) \(noun)\(count == 1 ? "" : "s")"
-    }
-}
-
 /// The reply's prompt, to the lead while the channel asks you something.
 private struct InboxReplyPrompt: View {
     let inbox: InboxCards.Inbox
@@ -331,19 +272,23 @@ private struct InboxSendFace: View {
     }
 }
 
-/// The lifted card's reply, on the channel's own draft, so leaving keeps what you typed. It takes the
-/// focus as it lifts, and a choice that joins the reply goes in through its editor. Losing the focus,
-/// a tap on the dimmed list or Escape lowers the card with the words kept. Send waits for the channel
-/// list's connection, as the choices do.
+/// The card's reply on the channel's own draft, so leaving keeps what you typed. The card at rest and
+/// its lifted copy show the same field, so lifting changes only the keyboard. At rest, the words lift
+/// the card, so reading never raises the keyboard, and the photo button lifts it with Photos open.
+/// Lifted, it takes the focus, and a choice that joins the reply goes in through its editor. Losing the
+/// focus, a tap on the dimmed list or Escape lowers the card with the words kept. Send works from
+/// either and waits for the channel list's connection, as the choices do.
 struct InboxReplyField: View {
     let inbox: InboxCards.Inbox
+    let composer: ChannelComposerSession
     let cards: InboxCards
-    @ViewState private var session: ComposerSession
+    /// Whether this is the lifted card's field, with the keyboard up for it.
+    let isEditing: Bool
     @ViewState private var showPhotos = false
     @ViewState private var photoItems: [PhotosPickerItem] = []
     @ViewState private var reattachingImageID: UUID?
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(InboxCardKeyboard.self) private var keyboard: InboxCardKeyboard?
+    @Environment(InboxCardReply.self) private var reply
 
     /// Text that centers on the photo button and Send at one line, with the space below it outside
     /// the text view, as in the channel composer, so the caret never scrolls onto the field's edge.
@@ -352,19 +297,15 @@ struct InboxReplyField: View {
     static let fill = Color(uiColor: .tertiarySystemFill)
     static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
 
-    init(inbox: InboxCards.Inbox, composer: ChannelComposerSession, cards: InboxCards) {
-        self.inbox = inbox
-        self.cards = cards
-        _session = .init(initialValue: ComposerSession(composer: composer))
-    }
-
-    private var draft: ComposerDraft { session.draft }
+    private var session: ComposerSession { reply.session(for: composer) }
+    private var draft: ComposerDraft { composer.draft }
     private var isSending: Bool { cards.sending?.target == inbox.target }
     private var canSend: Bool { session.canSend && !isSending }
     /// The photo picker and file importer take the focus without lowering the card.
     private var isPicking: Bool { showPhotos || reattachingImageID != nil }
 
     var body: some View {
+        let session = session
         VStack(spacing: 0) {
             if !draft.attachments.isEmpty {
                 ComposerImageStrip(draft: draft) { reattachingImageID = $0 }
@@ -373,23 +314,24 @@ struct InboxReplyField: View {
                 notice.padding(.horizontal, 12).padding(.top, 10)
             }
             HStack(alignment: .bottom, spacing: 0) {
-                Button { showPhotos = true } label: { ComposerAttachmentLabel() }
+                Button(action: attach) { ComposerAttachmentLabel() }
                     .accessibilityLabel("Attach images and videos")
                     .accessibilityShowsLargeContentViewer()
-                ZStack(alignment: .topLeading) {
-                    if draft.text.isEmpty {
-                        InboxReplyPrompt(inbox: inbox)
-                            .padding(.leading, Self.insets.left)
-                            .padding(.top, Self.insets.top)
-                            .accessibilityHidden(true)
+                if isEditing {
+                    ZStack(alignment: .topLeading) {
+                        if draft.text.isEmpty {
+                            prompt.accessibilityHidden(true)
+                        }
+                        NativeComposerInput(
+                            text: Bindable(draft).text, editor: session.editor, completionIsVisible: false,
+                            onSend: send, onCompletionKey: { _ in false },
+                            onPasteImages: { providers in for provider in providers { draft.attachProvider(provider) } },
+                            onEscape: cards.lower, insets: Self.insets)
                     }
-                    NativeComposerInput(
-                        text: Bindable(draft).text, editor: session.editor, completionIsVisible: false,
-                        onSend: send, onCompletionKey: { _ in false },
-                        onPasteImages: { providers in for provider in providers { draft.attachProvider(provider) } },
-                        onEscape: cards.lower, insets: Self.insets)
+                    .padding(.bottom, Self.insets.top)
+                } else {
+                    words
                 }
-                .padding(.bottom, Self.insets.top)
                 Button(action: send) { InboxSendFace(isActive: canSend, isSending: isSending) }
                     .buttonStyle(.plain)
                     .disabled(!canSend || scenePhase != .active)
@@ -410,22 +352,53 @@ struct InboxReplyField: View {
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
             photoItems = []
-            let session = session
             Task { await session.importPhotos(items) }
         }
-        .onAppear {
-            keyboard?.editor = session.editor
-            if let words = cards.takeAddition(for: inbox.target) { session.addToReply(words) } else { session.editor.focus() }
+        // The lifted copy stays through its landing, so it can lift again without appearing again.
+        .onChange(of: isEditing, initial: true) { _, isEditing in
+            guard isEditing else { return }
+            if reply.takeOpensPhotos() {
+                showPhotos = true
+            } else if let words = cards.takeAddition(for: inbox.target) {
+                session.addToReply(words)
+            } else {
+                session.editor.focus()
+            }
         }
         .onChange(of: cards.addition) {
-            if let words = cards.takeAddition(for: inbox.target) { session.addToReply(words) }
+            if isEditing, let words = cards.takeAddition(for: inbox.target) { session.addToReply(words) }
         }
         .onChange(of: isPicking) { _, picking in
-            if !picking { session.editor.focus() }
+            if isEditing, !picking { session.editor.focus() }
         }
         .onChange(of: session.editor.isFocused) { was, isFocused in
-            if was, !isFocused, !isPicking { cards.lower() }
+            if isEditing, was, !isFocused, !isPicking { cards.lower() }
         }
+    }
+
+    private var prompt: some View {
+        InboxReplyPrompt(inbox: inbox)
+            .padding(.leading, Self.insets.left)
+            .padding(.top, Self.insets.top)
+    }
+
+    /// The words at rest, in the text view's layout, so lifting moves none of them.
+    private var words: some View {
+        Button { cards.lift(inbox.target) } label: {
+            ZStack(alignment: .topLeading) {
+                if draft.text.isEmpty {
+                    prompt
+                }
+                ComposerRestingText(text: draft.text, selection: session.editor.selection, insets: Self.insets)
+            }
+            .padding(.bottom, Self.insets.top)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(draft.text.isEmpty ? InboxReplyPrompt.prompt(for: inbox) : "Reply")
+        .accessibilityValue(draft.text)
+        .accessibilityHint("Edits your reply")
+        .accessibilityIdentifier("inbox-reply")
     }
 
     private var notice: some View {
@@ -436,6 +409,16 @@ struct InboxReplyField: View {
         }
         .font(.footnote)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Lifted, Photos opens over the field. At rest, the card lifts and its lifted copy opens it.
+    private func attach() {
+        if isEditing {
+            showPhotos = true
+        } else {
+            cards.lift(inbox.target)
+            if cards.isLifted { reply.opensPhotos() }
+        }
     }
 
     private func send() {
@@ -539,11 +522,30 @@ private struct InboxCardRow: ViewModifier {
     }
 }
 
-/// The lifted card's reply field, which the list puts the keyboard away from the moment the card stops
-/// being lifted, however it leaves. The field would otherwise keep the focus until the card's motion
-/// removes it, holding the keyboard up until the card lands.
-@MainActor @Observable private final class InboxCardKeyboard {
-    @ObservationIgnored weak var editor: ComposerEditor?
+/// The open card's reply, which its copy at rest and its lifted copy share, so a Send from either waits
+/// for the same photos. The list puts the keyboard away the moment the card stops being lifted, however
+/// it leaves, since the field would otherwise keep the focus until the card's motion removes it,
+/// holding the keyboard up until the card lands.
+@MainActor @Observable private final class InboxCardReply {
+    @ObservationIgnored private var session: ComposerSession?
+    @ObservationIgnored private var photosRequested = false
+
+    func session(for composer: ChannelComposerSession) -> ComposerSession {
+        if let session, session.composer === composer { return session }
+        let session = ComposerSession(composer: composer)
+        self.session = session
+        return session
+    }
+
+    /// Asks the lifted copy to open Photos as it lifts.
+    func opensPhotos() { photosRequested = true }
+
+    func takeOpensPhotos() -> Bool {
+        defer { photosRequested = false }
+        return photosRequested
+    }
+
+    func resign() { session?.editor.resign() }
 }
 
 /// The inbox the list's lifted card shows, whose surface the list draws beneath it.
@@ -562,7 +564,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
     let lifted: (ChannelTarget, CGFloat) -> Card
     let row: (ChannelTarget) -> Row
     @ViewState private var hold = InboxCardHold()
-    @ViewState private var keyboard = InboxCardKeyboard()
+    @ViewState private var reply = InboxCardReply()
     /// The inbox the lifted card last showed. A card landing in its row is gone before its surface is,
     /// so the surface keeps its look.
     @ViewState private var shown: InboxCards.Inbox?
@@ -573,6 +575,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
         let target = cards.isLifted ? cards.opened : cards.landing
         content
             .environment(hold)
+            .environment(reply)
             // Leaving the app or the channel leaving the list only lowers the card.
             .cardList(isLifted: cards.isLifted, target: cards.opened, targets: targets, endsWhenChanging: [],
                       end: cards.lower) { list in
@@ -597,12 +600,12 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                     // The card is already there in its row, so it lifts without fading in. Only the
                     // keyboard moves it.
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
-                    .environment(keyboard)
+                    .environment(reply)
                 }
             }
             .onChange(of: context) { cards.leave() }
             .onChange(of: cards.isLifted) { _, isLifted in
-                if !isLifted { keyboard.editor?.resign() }
+                if !isLifted { reply.resign() }
             }
     }
 
