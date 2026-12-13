@@ -102,8 +102,7 @@ struct ChannelSidebar: View {
     /// Whether a row opens its inbox card rather than its channel: it has something for you, and the
     /// unfolded detail column isn't already showing it.
     private func isMarked(_ item: Listed) -> Bool {
-        !model.openChannels.contains(item.target)
-            && !item.catalog.unanswered(item.listing.channel(item.channel)).isEmpty
+        !model.openChannels.contains(item.target) && !item.listing.channel(item.channel).inbox.isEmpty
     }
 
     /// Every row the list shows, through each expanded server in order.

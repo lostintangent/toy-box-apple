@@ -107,8 +107,23 @@ struct ChannelListingTests {
         #expect(try await collapsed(channel("quiet")) == nil)
         #expect(try await collapsed(channel("quiet"), channel("old", unread: 3, asks: 4, archived: true)) == nil)
         #expect(try await collapsed(channel("quiet"), channel("answered", unread: 3)) == .unread)
-        #expect(try await collapsed(channel("done", completed: 3)) == .unread,
-                "An answer that finished a task shows as its row's check")
+        #expect(try await collapsed(channel("done", completed: 3)) == nil,
+                "A finished task with no message keeps to its row's check")
         #expect(try await collapsed(channel("answered", unread: 3), channel("asks", asks: 4)) == .waiting)
+    }
+
+    @Test func aReplyInTheOutboxTakesItsRequestOutOfTheRowAndItsCollapsedServer() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12)]) { post, _ in
+            try CardServer.accepted(post, keepOpen: true)
+        }
+        defer { server.end() }
+        let listing = ChannelListing(catalog: server.catalog, openChannelIDs: [])
+        let a = try #require(server.catalog.channels.first)
+        #expect(listing.attention(a) == .waiting && listing.collapsedAttention == .waiting)
+
+        await server.outbox.send("Near the entrance", to: "a", on: server.catalog.api.baseURL, answering: 12)
+        #expect(listing.channel(a).inbox.isEmpty, "The row, its card and VoiceOver read the inbox without it")
+        #expect(listing.attention(a) == nil && listing.collapsedAttention == nil,
+                "Neither waits on a reply that's already going")
     }
 }

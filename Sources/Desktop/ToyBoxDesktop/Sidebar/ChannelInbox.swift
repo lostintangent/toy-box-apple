@@ -46,7 +46,7 @@ struct ChannelInbox: View {
         let current = listing.channel(channel)
         let agents = listing.agents(channel)
         let session = model.inboxSession(for: catalog.channel(id: channel.id))
-        let messages = catalog.unanswered(current)
+        let messages = current.inbox
         let asks = messages.contains { $0.request == true }
         let idle = caughtUp != nil && messages.isEmpty && heldMessages && !session.draft.hasContent
         VStack(alignment: .leading, spacing: 12) {
