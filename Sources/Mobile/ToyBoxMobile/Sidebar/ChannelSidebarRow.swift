@@ -16,6 +16,13 @@ struct ChannelSidebarRow: View {
     var isCollapsed = false
     /// The swipe-to-talk recorder, only while it's on this row.
     var talk: TalkRecorder? = nil
+    /// The done check the avatar wears once the row's card sends.
+    var check: CardChecks.Check? = nil
+    /// How far the time steps in while the check shows, to where the card's content ended.
+    var cardInset: CGFloat = 0
+    /// Whether a tap opens the channel, which the chevron says. A row that opens its inbox card
+    /// keeps the chevron's space, so every time lines up.
+    var opensChannel = true
     @Environment(\.backgroundProminence) private var prominence
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -23,6 +30,7 @@ struct ChannelSidebarRow: View {
         HStack(spacing: 12) {
             // The avatar keeps its own colors on the accent selection, as on the Mac.
             ChannelMark(channel.avatar, api: api, size: 28)
+                .inboxCheck(check)
                 .talkMark(talk)
             VStack(alignment: .leading, spacing: 8) {
                 heading
@@ -55,14 +63,21 @@ struct ChannelSidebarRow: View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 4) {
                 title
-                Activity(channel: channel, now: now, isCollapsed: isCollapsed, talk: talk)
+                activity
             }
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 title.lineLimit(1).truncationMode(.tail)
-                Activity(channel: channel, now: now, isCollapsed: isCollapsed, talk: talk)
+                activity
             }
         }
+    }
+
+    private var activity: some View {
+        Activity(channel: channel, now: now, isCollapsed: isCollapsed, opensChannel: opensChannel, talk: talk)
+            // The card's time sat in from the row's, so the landing row holds it there as the check shows.
+            .padding(.trailing, check == .sent && talk == nil ? cardInset : 0)
+            .animation(CardMotion.settle.animation, value: check)
     }
 
     private var title: some View {
@@ -144,11 +159,12 @@ struct ChannelSidebarRow: View {
 
 extension ChannelSidebarRow {
     /// A pinned channel's pin, then the row's last activity time, then the chevron when the split
-    /// view is collapsed. The talk card's time takes the time's place.
+    /// view is collapsed and a tap opens the channel. The talk card's time takes the time's place.
     struct Activity: View {
         let channel: Channel
         let now: Date
         var isCollapsed = false
+        var opensChannel = true
         var talk: TalkRecorder? = nil
         @Environment(\.backgroundProminence) private var prominence
 
@@ -173,6 +189,7 @@ extension ChannelSidebarRow {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color(uiColor: prominence == .increased ? .white : .tertiaryLabel))
                         .talkFades(talk)
+                        .opacity(opensChannel ? 1 : 0)
                         .accessibilityHidden(true)
                 }
             }

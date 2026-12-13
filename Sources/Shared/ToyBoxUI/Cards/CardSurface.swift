@@ -382,13 +382,6 @@ extension CardChecks {
     }
 }
 
-extension InboxCards {
-    /// The inbox page's cards, which play their beats with their `CardMotion` animations.
-    package convenience init(draft: @escaping @MainActor (ChannelStore) -> ComposerDraft) {
-        self.init(draft: draft, animate: { withAnimation($0.animation, $1) })
-    }
-}
-
 extension CardMotion {
     @MainActor package var animation: Animation {
         #if os(macOS)
