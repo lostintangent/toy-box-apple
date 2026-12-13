@@ -33,6 +33,8 @@ struct ComposerDraftTests {
             }
         }
         try await eventually { draft.isLoadingAttachments }
+        // Another load finishing first leaves this one holding Send.
+        await draft.loadingAttachments {}
         #expect(!draft.isSendable())
         arrive.yield()
         await loading.value
