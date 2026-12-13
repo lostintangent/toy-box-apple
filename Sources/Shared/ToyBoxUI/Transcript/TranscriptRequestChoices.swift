@@ -194,18 +194,18 @@ private struct TranscriptRequestChips: View, @MainActor Equatable {
                         // label that wraps fills the row, rather than stopping at its widest line.
                         Group {
                             if isDrafted {
-                                // The label keeps the chip's ink, so only the check carries the accent.
-                                Label { Text(label) } icon: { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                                Label(label, systemImage: "checkmark")
                             } else if sends {
                                 Text(label)
                             } else {
-                                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                    Text(label)
-                                    Image(systemName: "plus").imageScale(.small).foregroundStyle(.secondary)
-                                }
+                                // The "+" ends the label's last line, and the non-breaking space keeps it
+                                // from wrapping alone. It stays in the label's ink to read on any wash.
+                                Text("\(label)\u{00A0}\(Image(systemName: "plus"))")
                             }
                         }
-                        .lineLimit(nil).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        .lineLimit(nil).multilineTextAlignment(.leading)
+                        .modifier(WrappedChipInset())
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     // Adding to the reply needs no connection.
                     .disabled(sends && choices?.canSend != true)
@@ -252,6 +252,21 @@ extension EnvironmentValues {
     public var transcriptReplyDraft: ComposerDraft? {
         get { self[TranscriptReplyDraftKey.self] }
         set { self[TranscriptReplyDraftKey.self] = newValue }
+    }
+}
+
+/// A Mac bordered button narrower than its label's line insets it 5 points less, so a wrapped label
+/// takes those back to line up with one-line chips.
+private struct WrappedChipInset: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        ViewThatFits(in: .horizontal) {
+            content
+            content.padding(.horizontal, 5)
+        }
+        #else
+        content
+        #endif
     }
 }
 
