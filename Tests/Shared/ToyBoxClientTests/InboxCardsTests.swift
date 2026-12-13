@@ -200,8 +200,9 @@ struct InboxCardsTests {
         try await eventually { cards.landing == a.target }
         #expect(cards.opened == nil && !cards.isLifted && cards.sending == nil)
         #expect(checks[a.target] == .sent, "Its row wears the check as the card lands")
-        try await beats.end(.seconds(0.35))
         await sending.value
+        #expect(cards.landing == a.target, "The row lands until the card's shrink has played, however long it takes")
+        beats.finish(.sent)
         #expect(cards.landing == nil, "The row draws itself once the card has landed")
 
         cards.open(a.target)
@@ -230,7 +231,7 @@ struct InboxCardsTests {
         let sending = Task { await cards.send(c) { await composer.send() != nil } }
         try await eventually { cards.landing == c.target }
         #expect(listed() == ["a", "b", "c"], "The row stays put while its card lands")
-        try await beats.end(.seconds(0.35))
+        beats.finish(.sent)
         await sending.value
         #expect(listed() == ["a", "b", "c"] && checks[c.target] == .sent, "and while it wears the check")
         try await beats.end(.seconds(2.35))

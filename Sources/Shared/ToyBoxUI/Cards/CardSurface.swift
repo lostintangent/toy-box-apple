@@ -378,7 +378,9 @@ package struct CardControls: View {
 extension CardChecks {
     /// The list's done checks, which play the talk card's beats with their `CardMotion` animations.
     package convenience init() {
-        self.init(animate: { withAnimation($0.animation, $1) })
+        self.init(animate: { motion, change, completion in
+            withAnimation(motion.animation, change, completion: { MainActor.assumeIsolated(completion) })
+        })
     }
 }
 

@@ -151,7 +151,7 @@ public final class InboxCards {
         guard sending == nil, let outbox = catalog.outbox else { return }
         sending = inbox
         await outbox.send(choice, to: inbox.channel.id, on: catalog.api.baseURL, answering: request)
-        await sent(inbox)
+        sent(inbox)
     }
 
     /// Takes the choice waiting to join `target`'s reply, once, for the field to put in.
@@ -170,10 +170,10 @@ public final class InboxCards {
             sending = nil
             return
         }
-        await sent(inbox)
+        sent(inbox)
     }
 
-    private func sent(_ inbox: Inbox) async {
+    private func sent(_ inbox: Inbox) {
         let lands = isLifted && opened == inbox.target
         // The card shrinks straight back into its row, which wears the check, and nothing else opens.
         // Each row's check settles on its own, so answering another card leaves this one's in place.
@@ -186,11 +186,10 @@ public final class InboxCards {
             checks.sent(inbox.target)
             answered = inbox.target
             if lands { landing = inbox.target }
+        } completion: { [weak self] in
+            if lands, self?.landing == inbox.target { self?.landing = nil }
         }
         announce("Reply sent in \(inbox.channel.name)")
-        guard lands else { return }
-        await checks.pause(.seconds(0.35))
-        if landing == inbox.target { landing = nil }
     }
 }
 
