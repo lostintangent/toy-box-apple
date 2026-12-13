@@ -190,38 +190,6 @@ struct ChannelServersTests {
         #expect(ids(servers.shown) == ["studio", "mini"], "Only a peer's own read that fails takes it out.")
     }
 
-    @Test func theListMayGrowUntilTheFirstServerAndEachPeerItListsHaveAnswered() async throws {
-        let studio = Server(id: "studio"), mini = Server(id: "mini"), laptop = Server(id: "laptop")
-        mini.set { $0.holdsReads = true }
-        studio.set { $0.peers = [mini.address, laptop.address] }
-        let servers = servers(studio.address)
-        defer { clean() }
-        #expect(servers.isReadingPeers, "Until the first server answers, its peers are unknown.")
-
-        await servers.catalogs[0].refreshServer()
-        let reads = try #require(servers.peerReads)
-        try await eventually { ids(servers.shown) == ["studio", "laptop"] }
-        #expect(servers.isReadingPeers, "A peer still answering could join above one that has.")
-        try await eventually(observing: mini.transport) { mini.transport.pendingCount(for: "/api/v1/server") == 1 }
-        mini.transport.finishPendingResponses()
-        await reads.value
-        #expect(!servers.isReadingPeers && ids(servers.shown) == ["studio", "mini", "laptop"])
-    }
-
-    @Test func aFirstServerThatDoesNotAnswerHasNoPeersToRead() async throws {
-        let studio = Server(id: "studio")
-        studio.set { $0.isDown = true }
-        let unanswered = servers(studio.address)
-        await unanswered.catalogs[0].refreshServer()
-        #expect(!unanswered.isReadingPeers, "Its read failed, so no peers are coming.")
-
-        let offline = servers(studio.address)
-        defer { clean() }
-        await offline.catalogs[0].refresh()
-        #expect(offline.catalogs[0].connection == .cannotConnect)
-        #expect(!offline.isReadingPeers, "It can't connect, so it never reads them.")
-    }
-
     @Test func twoReadsThatFindTheSamePeerOpenItOnce() async throws {
         let studio = Server(id: "studio"), mini = Server(id: "mini")
         mini.set { $0.holdsReads = true }

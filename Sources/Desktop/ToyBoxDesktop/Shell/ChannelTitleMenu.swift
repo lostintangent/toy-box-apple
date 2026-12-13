@@ -9,7 +9,8 @@ import ToyBoxUI
 /// title, with its font and ink, led by the channel's avatar like a document's proxy icon. The
 /// toolbar item's own glass capsule shows it's a button.
 struct ChannelTitleMenu<Content: View>: View {
-    let store: ChannelStore
+    let target: ChannelTarget?
+    let api: ChannelAPI
     let title: String
     var fit: ChannelTitleFit?
     @ViewBuilder var content: Content
@@ -19,7 +20,7 @@ struct ChannelTitleMenu<Content: View>: View {
     /// The avatar comes from the catalog, as the sidebar row's does. Reading it here keeps the
     /// catalog's changes from redrawing the whole detail view.
     private var avatar: ChannelAvatar? {
-        store.target.flatMap { model.catalogs.listed($0) }?.avatar
+        target.flatMap { model.catalogs.listed($0) }?.avatar
     }
 
     var body: some View {
@@ -27,7 +28,7 @@ struct ChannelTitleMenu<Content: View>: View {
             content
         } label: {
             HStack(spacing: TitleMetrics.avatarGap) {
-                ChannelMark(avatar, api: store.api, size: TitleMetrics.avatarSize)
+                ChannelMark(avatar, api: api, size: TitleMetrics.avatarSize)
                     .opacity(appearsActive ? 1 : 0.5)
                     .accessibilityHidden(true)
                 Text(title)

@@ -264,7 +264,7 @@ struct ChannelDetailView: View {
 
     @ToolbarContentBuilder private var conversationToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
-            ChannelTitleMenu(store: store, title: title, fit: titleFit) {
+            ChannelTitleMenu(target: store.target, api: store.api, title: title, fit: titleFit) {
                 titleMenu
             }
         }

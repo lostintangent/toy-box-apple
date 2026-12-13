@@ -3,54 +3,141 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 
-/// Every channel's inbox on every server in one page, those waiting for a reply first. Each group is
-/// that channel's own inbox, with its own reply going to that channel's draft, under a header that
-/// names its server and opens it. Showing the page reads nothing. It waits for every server and its
-/// peers before it shows, so its order holds still, and keeps a group you're reading in place as
-/// others above it grow.
+/// One channel's inbox at a time, across every server, starting at the first waiting for a reply.
+/// Its name is the toolbar's glass title menu, as in a channel window, which switches to any other
+/// channel with something for you. Choosing one reads nothing, and the reply goes to that channel's
+/// draft. Once it empties, Next goes to the next channel with something for you.
 struct InboxPage: View {
     @Environment(AppModel.self) private var model
     /// Kept by whoever shows the page until the person leaves it.
     let inbox: Inbox
+    let titleFit: ChannelTitleFit
     let open: (ChannelTarget) -> Void
-    @ViewState private var position: ChannelTarget?
+    @Environment(\.channelTextScale) private var scale
 
     var body: some View {
+        let groups = inbox.groups(in: model.servers.shown, open: model.openChannels)
+        let selected = groups.flatMap(inbox.selected(in:))
         Group {
-            if let groups = inbox.groups(in: model.servers.shown, readingPeers: model.servers.isReadingPeers,
-                                         open: model.openChannels) {
-                page(groups)
+            if let groups, let selected {
+                page(selected, next: inbox.next(in: groups))
+            } else if groups != nil {
+                ContentUnavailableView("You’re caught up", systemImage: "tray",
+                                       description: Text("Requests and messages for you from every channel show up here."))
             } else {
                 Text("Connecting…")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .navigationTitle("Inbox")
+        .onGeometryChange(for: ChannelTitleFit.Span.self) { geometry in
+            let frame = geometry.frame(in: .global)
+            return ChannelTitleFit.Span(minX: frame.minX, maxX: frame.maxX)
+        } action: { titleFit.update(detail: $0) }
+        .onChange(of: selected?.channel.name, initial: true) { _, name in titleFit.update(title: name ?? "") }
+        // The title menu stands in for the system title, which the window keeps for the Window menu.
+        .navigationTitle(selected?.channel.name ?? "Inbox")
+        .navigationSubtitle(selected == nil ? "" : "Inbox")
+        .toolbar(removing: selected == nil ? nil : .title)
+        .toolbar {
+            if let groups, let selected {
+                ToolbarItem(placement: .navigation) {
+                    ChannelTitleMenu(target: selected.target, api: selected.catalog.api, title: selected.channel.name,
+                                     fit: titleFit) {
+                        channelPicker(groups, selected: selected)
+                    }
+                }
+                .visibilityPriority(.high)
+                ToolbarSpacer(.flexible)
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Open Channel", systemImage: "arrow.up.forward.square") { open(selected.target) }
+                        .help("Open \(selected.channel.name)")
+                }
+            }
+        }
     }
 
-    private func page(_ groups: [Inbox.Group]) -> some View {
+    private func page(_ group: Inbox.Group, next: Inbox.Group?) -> some View {
         ScrollView {
-            LazyVStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 16) {
                 ForEach(model.servers.shown.filter(\.connection.isFailing), id: \.api.baseURL) { catalog in
                     InboxServerProblem(catalog: catalog)
                 }
-                ForEach(groups) { group in
-                    InboxGroup(group: group, open: open)
+                if model.servers.shown.count > 1 {
+                    Text(group.catalog.name)
+                        .font(.system(size: 12 * scale))
+                        .foregroundStyle(.secondary)
+                }
+                if group.isCaughtUp, let next {
+                    InboxNext(channel: next.channel.name) { inbox.selection = next.target }
+                } else {
+                    ChannelInbox(channel: group.channel, catalog: group.catalog, select: { open(group.target) })
                 }
             }
-            .scrollTargetLayout()
-            .frame(maxWidth: 720)
+            .frame(maxWidth: 720, alignment: .leading)
             .padding(.horizontal, 24)
             .padding(.vertical, 20)
             .frame(maxWidth: .infinity)
         }
-        .scrollPosition(id: $position, anchor: .top)
-        .overlay {
-            if groups.isEmpty {
-                ContentUnavailableView("You’re caught up", systemImage: "tray",
-                                       description: Text("Requests and messages for you from every channel show up here."))
+        // Each channel starts at its top.
+        .id(group.target)
+    }
+
+    /// Every channel with something for you, by server as the sidebar lists them, with the system's
+    /// labels for what waits in each.
+    @ViewBuilder
+    private func channelPicker(_ groups: [Inbox.Group], selected: Inbox.Group) -> some View {
+        let servers = model.servers.shown.filter { catalog in groups.contains { $0.catalog === catalog } }
+        Picker("Channel", selection: Binding(get: { selected.target }, set: { inbox.selection = $0 })) {
+            if servers.count > 1 {
+                ForEach(servers, id: \.api.baseURL) { catalog in
+                    Section(catalog.name) { channelItems(groups.filter { $0.catalog === catalog }) }
+                }
+            } else {
+                channelItems(groups)
             }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+    }
+
+    private func channelItems(_ groups: [Inbox.Group]) -> some View {
+        ForEach(groups) { group in
+            Text(group.channel.name)
+                .badge(group.isWaiting ? Text("Input Needed") : group.isCaughtUp ? nil : Text("Unread"))
+                .tag(group.target)
+        }
+    }
+}
+
+/// What a channel you've emptied shows while another has something for you: the way to it.
+private struct InboxNext: View {
+    let channel: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Label("You’re caught up here", systemImage: "checkmark.circle")
+                .foregroundStyle(.secondary)
+            Button(action: action) {
+                Label("Next: \(channel)", systemImage: "arrow.right")
+                    .labelStyle(TrailingIconLabelStyle())
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+}
+
+/// A label whose symbol follows its title, as Next's arrow points onward.
+private struct TrailingIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.title
+            configuration.icon
         }
     }
 }
@@ -70,57 +157,5 @@ private struct InboxServerProblem: View {
                 .controlSize(.small)
         }
         .padding(.horizontal, 4)
-    }
-}
-
-/// One channel's inbox, under a header with its mark, its name and its server, which opens it.
-private struct InboxGroup: View {
-    let group: Inbox.Group
-    let open: (ChannelTarget) -> Void
-    @Environment(\.channelTextScale) private var scale
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Button { open(group.target) } label: {
-                    HStack(spacing: 8) {
-                        ChannelMark(group.channel.avatar, api: group.catalog.api, size: 24 * scale)
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(group.channel.name)
-                                .font(.system(size: 15 * scale, weight: .semibold))
-                                .lineLimit(1)
-                            Text(group.catalog.name)
-                                .font(.system(size: 12 * scale))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(group.channel.name) inbox, \(group.catalog.name)")
-                .accessibilityValue(group.channel.inboxSpoken ?? "")
-                .accessibilityHint("Opens the channel")
-                Spacer(minLength: 8)
-                if group.channel.unreadCount > 0 {
-                    Button("Mark as Read", systemImage: "checkmark.message") {
-                        Task { await group.catalog.markRead(group.channel.id) }
-                    }
-                    .controlSize(.small)
-                }
-                Button("Open", systemImage: "arrow.up.forward.square") { open(group.target) }
-                    .controlSize(.small)
-                    .help("Open \(group.channel.name)")
-            }
-            ChannelInbox(channel: group.channel, catalog: group.catalog, select: { open(group.target) })
-        }
-        .padding(16)
-        .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.fill.quaternary)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator, lineWidth: 0.5)
-        }
-        .accessibilityElement(children: .contain)
     }
 }

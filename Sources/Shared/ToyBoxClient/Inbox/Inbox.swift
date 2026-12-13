@@ -3,11 +3,11 @@ import Observation
 import ToyBoxKit
 
 /// Every channel's inbox on every server, as the Inbox page lists them: each channel whose inbox
-/// isn't empty, those with an open request first, newest first within each. Archived channels stay
-/// out, as they do from Needs You. While the page shows, its order holds still, so nothing moves
-/// what you're reading: a channel keeps its place, one that empties stays until you leave, and one
-/// that gains something joins below the rest. Whoever shows the page keeps one `Inbox` until the
-/// person leaves it, and a new one starts the next visit in a fresh order.
+/// isn't empty, those with an open request first, then the most recently active. Archived channels
+/// stay out. The page shows one channel's inbox at a time, and the one you're in never moves: it's
+/// the first listed until you pick another, and it stays, saying you're caught up, after its inbox
+/// empties. Whoever shows the page keeps one `Inbox` until the person leaves it, and the next visit
+/// starts at the first channel again.
 @MainActor @Observable
 public final class Inbox {
     /// One channel's part of the page.
@@ -21,20 +21,13 @@ public final class Inbox {
         public var id: ChannelTarget { target }
         /// Whether it waits for a reply, which sorts it with the requests.
         public var isWaiting: Bool { !channel.requests.isEmpty }
-        /// Its inbox emptied while the page showed, so it says it's caught up until you leave.
+        /// Its inbox emptied while you were in it, so it says you're caught up.
         public var isCaughtUp: Bool { channel.inbox.isEmpty }
-
-        /// When its newest open request asked, or else when its newest message for you arrived.
-        var newest: Date {
-            let message = channel.requests.last ?? channel.inbox.last
-            return message.flatMap { try? Date($0.timestamp, strategy: .iso8601) }
-                ?? (try? Date(channel.updatedAt, strategy: .iso8601)) ?? .distantPast
-        }
     }
 
-    /// What the Inbox rows say about every channel's inbox right now, whatever order the page holds.
+    /// What the Inbox rows say about every channel's inbox right now.
     public struct Summary: Equatable, Sendable {
-        /// The channels waiting for a reply, then those whose inbox holds no request, each newest first.
+        /// The channels waiting for a reply, then those whose inbox holds no request, in the page's order.
         public let waiting: [String]
         public let messages: [String]
 
@@ -74,34 +67,52 @@ public final class Inbox {
         }
     }
 
-    /// The order the page shows, held from the first time it lists its groups. Listing them doesn't
-    /// redraw the page, so it's safe to do from the page's body.
-    @ObservationIgnored private var shown: [ChannelTarget]?
+    /// The channel you picked.
+    private var picked: ChannelTarget?
+    /// The first channel listed, which is yours until you pick another. Listing doesn't redraw the
+    /// page, so it's safe to do from the page's body.
+    @ObservationIgnored private var first: ChannelTarget?
 
     public init() {}
 
-    /// The groups in the page's order, or nil while that order could still move: until every server
-    /// has answered or given up, and so have the peers they list, so none lands late and pushes in.
-    /// Once listed, the order holds, and a server that joins later is something new, so its channels
-    /// join below. `open` is the channels open in a window, whose own stores are newer than the list.
-    public func groups(in catalogs: [ChannelCatalogStore], readingPeers: Bool,
-                       open: Set<ChannelTarget> = []) -> [Group]? {
-        guard shown != nil || !readingPeers && catalogs.allSatisfy({ $0.isLoaded || $0.connection == .cannotConnect })
-        else { return nil }
-        let listed = Self.listed(in: catalogs, open: open)
-        let order = Self.order(listed.filter { !$0.isCaughtUp }, holding: shown, among: Set(listed.map(\.target)))
-        shown = order
-        let groups = Dictionary(listed.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
-        return order.compactMap { groups[$0] }
+    /// The channel you picked, or else the first one listed.
+    public var selection: ChannelTarget? {
+        get { picked ?? first }
+        set { picked = newValue }
     }
 
-    /// Every channel's inbox right now, in the order a fresh page would show it, which the menu bar
-    /// lists and the rows sum up. It's nil until a server has answered.
+    /// The channels with something for you, and the one you're in even once it empties. Nil while
+    /// none is listed and a server hasn't answered or given up, so the page never says you're caught
+    /// up before it knows. `open` is the channels open in a window, whose own stores are newer than
+    /// the list.
+    public func groups(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> [Group]? {
+        let listed = Self.listed(in: catalogs, open: open)
+        let kept = selection.flatMap { selected in listed.contains { $0.target == selected } ? selected : nil }
+        let groups = listed.filter { !$0.isCaughtUp || $0.target == kept }
+        guard !groups.isEmpty || catalogs.allSatisfy({ $0.isLoaded || $0.connection == .cannotConnect })
+        else { return nil }
+        let ordered = Self.ordered(groups)
+        // Until something lists, or after yours is archived or deleted, the first one is yours.
+        if kept == nil { first = ordered.first?.target }
+        return ordered
+    }
+
+    /// The group the page shows: yours, or the first after yours is archived or deleted.
+    public func selected(in groups: [Group]) -> Group? {
+        groups.first { $0.target == selection } ?? groups.first
+    }
+
+    /// Where Next goes once yours empties: the first other channel with something for you.
+    public func next(in groups: [Group]) -> Group? {
+        let shown = selected(in: groups)?.target
+        return groups.first { $0.target != shown && !$0.isCaughtUp }
+    }
+
+    /// Every channel's inbox right now, in the page's order, which the rows sum up. It's nil until a
+    /// server has answered.
     public static func groups(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> [Group]? {
         guard catalogs.contains(where: \.isLoaded) else { return nil }
-        let filled = listed(in: catalogs, open: open).filter { !$0.isCaughtUp }
-        let groups = Dictionary(filled.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
-        return order(filled, holding: nil, among: []).compactMap { groups[$0] }
+        return ordered(listed(in: catalogs, open: open).filter { !$0.isCaughtUp })
     }
 
     /// The Inbox rows' summary, or nil until a server has answered.
@@ -123,17 +134,13 @@ public final class Inbox {
         }
     }
 
-    /// Requests first, then newest first, with a tie in Settings order. Held, the shown order stays for
-    /// every channel that's still listed, and newly filled inboxes join below it in that order.
-    static func order(_ filled: [Group], holding shown: [ChannelTarget]?, among listed: Set<ChannelTarget>)
-        -> [ChannelTarget] {
-        let fresh = filled.indices.sorted { first, second in
-            let a = filled[first], b = filled[second]
-            if a.isWaiting != b.isWaiting { return a.isWaiting }
-            return a.newest == b.newest ? first < second : a.newest > b.newest
-        }.map { filled[$0].target }
-        guard let shown else { return fresh }
-        let kept = shown.filter(listed.contains)
-        return kept + fresh.filter { !kept.contains($0) }
+    /// Requests first, then the most recently active, as the catalog orders by `updatedAt`, with a tie
+    /// in Settings order.
+    private static func ordered(_ groups: [Group]) -> [Group] {
+        groups.enumerated().sorted { a, b in
+            if a.element.isWaiting != b.element.isWaiting { return a.element.isWaiting }
+            let (first, second) = (a.element.channel.updatedAt, b.element.channel.updatedAt)
+            return first == second ? a.offset < b.offset : first > second
+        }.map(\.element)
     }
 }
