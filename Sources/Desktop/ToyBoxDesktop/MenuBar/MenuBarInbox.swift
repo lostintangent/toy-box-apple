@@ -20,8 +20,7 @@ struct MenuBarInbox: View {
 
     var body: some View {
         let status = model.menuBarStatus
-        let groups = inbox.groups(in: model.servers.shown, readingPeers: model.servers.isReadingPeers,
-                                  open: model.openChannels)
+        let groups = inbox.groups(in: model.servers.shown, open: model.openChannels)
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {

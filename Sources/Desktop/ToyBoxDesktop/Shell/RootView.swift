@@ -350,7 +350,7 @@ struct RootView: View {
                 .channelActivity(selectedId, showing: screenEntity,
                                  handoff: model.launchOptions.allowsUserIntegrations())
         } else if showsInbox {
-            InboxPage(inbox: inbox, open: { selectChannel($0) })
+            InboxPage(inbox: inbox, titleFit: titleFit, open: { selectChannel($0) })
                 .modifier(DetailMinimumWidth())
         } else {
             ContentUnavailableView("Choose a Channel", systemImage: "bubble.left.and.bubble.right",

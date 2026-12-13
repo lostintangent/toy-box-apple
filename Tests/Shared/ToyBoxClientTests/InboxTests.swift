@@ -8,10 +8,12 @@ import ToyBoxTesting
 @MainActor
 @Suite("Inbox", .timeLimit(.minutes(1)))
 struct InboxTests {
-    private func listed(_ id: String, inbox: [ChannelMessage] = [], group: Channel.Group? = nil) -> Channel {
+    /// A channel last active at `time` that day.
+    private func listed(_ id: String, at time: String = "08:00", inbox: [ChannelMessage] = [],
+                        group: Channel.Group? = nil) -> Channel {
         Channel(id: id, name: id, model: .init(provider: "test", name: "test"),
                 requestSequence: inbox.last { $0.request == true }?.sequence, inbox: inbox, group: group,
-                updatedAt: "2026-10-22T08:00:00Z")
+                updatedAt: "2026-10-22T\(time):00Z")
     }
 
     private func message(_ sequence: Int, at time: String, request: Bool = false) -> ChannelMessage {
@@ -35,69 +37,73 @@ struct InboxTests {
         return (catalog, list)
     }
 
-    @Test func requestsComeFirstThenTheNewestAcrossServersLeavingOutQuietAndArchivedChannels() async throws {
+    @Test func requestsComeFirstThenTheMostRecentlyActiveAcrossServersLeavingOutQuietAndArchivedChannels() async throws {
         let (work, _) = try await server([
-            listed("told", inbox: [message(4, at: "10:00")]),
-            listed("asked", inbox: [message(6, at: "09:00", request: true)]),
-            listed("quiet"),
-            listed("shelved", inbox: [message(9, at: "12:00", request: true)], group: .archived),
+            listed("told", at: "10:00", inbox: [message(4, at: "10:00")]),
+            listed("asked", at: "09:00", inbox: [message(6, at: "09:00", request: true)]),
+            listed("quiet", at: "12:00"),
+            listed("shelved", at: "12:00", inbox: [message(9, at: "12:00", request: true)], group: .archived),
         ])
         let (home, _) = try await server([
-            listed("newest", inbox: [message(3, at: "08:00", request: true), message(5, at: "11:00")]),
-            listed("older", inbox: [message(2, at: "07:00")]),
+            listed("newest", at: "11:00", inbox: [message(3, at: "08:00", request: true), message(5, at: "11:00")]),
+            listed("older", at: "07:00", inbox: [message(2, at: "07:00")]),
         ])
 
-        let groups = try #require(Inbox().groups(in: [work, home], readingPeers: false))
+        let groups = try #require(Inbox().groups(in: [work, home]))
 
-        // A request sorts by when it asked, so "newest" ranks by its 08:00 request, not its 11:00 message.
-        #expect(groups.map(\.channel.id) == ["asked", "newest", "told", "older"])
+        #expect(groups.map(\.channel.id) == ["newest", "asked", "told", "older"])
         #expect(groups.map(\.isWaiting) == [true, true, false, false])
-        #expect(groups.map { $0.catalog === work } == [true, false, true, false])
+        #expect(groups.map { $0.catalog === work } == [false, true, true, false])
     }
 
-    @Test func theOrderHoldsStillWhileThePageShowsAndRefreshesOnTheNextVisit() async throws {
+    @Test func theChannelYouAreInNeverMovesUntilYouPickAnotherOrItLeaves() async throws {
         let (catalog, list) = try await server([
-            listed("asked", inbox: [message(6, at: "09:00", request: true)]),
-            listed("told", inbox: [message(4, at: "10:00")]),
-            listed("later"),
+            listed("asked", at: "09:00", inbox: [message(6, at: "09:00", request: true)]),
+            listed("told", at: "10:00", inbox: [message(4, at: "10:00")]),
+            listed("later", at: "07:00"),
         ])
         let inbox = Inbox()
-        #expect(inbox.groups(in: [catalog], readingPeers: false)?.map(\.channel.id) == ["asked", "told"])
+        let opened = try #require(inbox.groups(in: [catalog]))
+        #expect(inbox.selected(in: opened)?.channel.id == "asked", "Opening the page starts at the first channel.")
 
-        // The request is answered, and a newer request arrives elsewhere.
-        list.channels.withLock { $0 = [listed("asked"), listed("told", inbox: [message(4, at: "10:00")]),
-                              listed("later", inbox: [message(8, at: "11:00", request: true)])] }
+        // The request is answered, and a newer request arrives elsewhere, which sorts first.
+        list.channels.withLock { $0 = [listed("asked", at: "11:00"), listed("told", at: "10:00", inbox: [message(4, at: "10:00")]),
+                              listed("later", at: "12:00", inbox: [message(8, at: "12:00", request: true)])] }
         await catalog.refresh()
-        let held = try #require(inbox.groups(in: [catalog], readingPeers: false))
-        #expect(held.map(\.channel.id) == ["asked", "told", "later"])
-        #expect(held.map(\.isCaughtUp) == [true, false, false])
+        let answered = try #require(inbox.groups(in: [catalog]))
+        #expect(answered.map(\.channel.id) == ["later", "asked", "told"])
+        let yours = try #require(inbox.selected(in: answered))
+        #expect(yours.channel.id == "asked" && yours.isCaughtUp,
+                "Yours stays, caught up, while one that arrives later joins the list without moving you.")
+        #expect(inbox.next(in: answered)?.channel.id == "later", "Next goes to the first other channel with something.")
 
-        // A channel archived or deleted while the page shows leaves it.
+        inbox.selection = answered[2].target
+        let picked = try #require(inbox.groups(in: [catalog]))
+        #expect(picked.map(\.channel.id) == ["later", "told"], "An emptied channel leaves once you pick another.")
+        #expect(inbox.selected(in: picked)?.channel.id == "told")
+
         list.channels.withLock { $0.removeAll { $0.id == "told" } }
         await catalog.refresh()
-        #expect(inbox.groups(in: [catalog], readingPeers: false)?.map(\.channel.id) == ["asked", "later"])
-
-        #expect(Inbox().groups(in: [catalog], readingPeers: false)?.map(\.channel.id) == ["later"])
+        let deleted = try #require(inbox.groups(in: [catalog]))
+        #expect(inbox.selected(in: deleted)?.channel.id == "later", "After yours is deleted, the first is yours.")
+        #expect(Inbox().groups(in: [catalog])?.map(\.channel.id) == ["later"])
     }
 
-    @Test func thePageWaitsForEveryServerAndItsPeersThenHoldsWhenOneJoinsLate() async throws {
-        let (catalog, _) = try await server([listed("asked", inbox: [message(6, at: "09:00", request: true)])])
+    @Test func thePageNeverSaysYouAreCaughtUpBeforeEveryServerAnswersButShowsWhatOneHas() async throws {
+        let (quiet, _) = try await server([listed("quiet")])
         let silent = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in
             throw URLError(.cannotConnectToHost)
         }.api())
-        let inbox = Inbox()
-        #expect(inbox.groups(in: [catalog, silent], readingPeers: false) == nil)
+        #expect(Inbox().groups(in: [quiet, silent]) == nil)
 
         await silent.refresh()
         #expect(silent.connection == .cannotConnect)
-        #expect(inbox.groups(in: [catalog, silent], readingPeers: true) == nil)
-        #expect(inbox.groups(in: [catalog, silent], readingPeers: false)?.map(\.channel.id) == ["asked"])
+        #expect(Inbox().groups(in: [quiet, silent])?.isEmpty == true)
 
-        // A peer that answers after the page shows is new, so the page stays and its channels join below.
-        let (late, _) = try await server([listed("later", inbox: [message(8, at: "11:00", request: true)])])
-        let joining = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in try .json([String]()) }.api())
-        #expect(inbox.groups(in: [catalog, silent, joining], readingPeers: true)?.map(\.channel.id) == ["asked"])
-        #expect(inbox.groups(in: [catalog, silent, late], readingPeers: false)?.map(\.channel.id) == ["asked", "later"])
+        let (asked, _) = try await server([listed("asked", inbox: [message(6, at: "09:00", request: true)])])
+        let waiting = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in try .json([String]()) }.api())
+        #expect(Inbox().groups(in: [waiting, asked])?.map(\.channel.id) == ["asked"],
+                "A server's channels show as soon as it answers.")
     }
 
     @Test func theRowsSummaryCountsChannelsRightNowAndNamesOneOrTwo() async throws {

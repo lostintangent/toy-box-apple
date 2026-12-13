@@ -15,12 +15,6 @@ public final class ChannelServers {
         guard let first = catalogs.first else { return [] }
         return [first] + peers.filter(live.contains).compactMap(catalog(at:))
     }
-    /// Whether the list may still grow: from the moment the first server opens until its read of
-    /// `/api/v1/server` answers or fails, then until every peer it lists has. A first server that
-    /// can't connect lists no peers, so nothing's being read.
-    public var isReadingPeers: Bool {
-        readsPeers && catalogs.first?.connection != .cannotConnect
-    }
     /// Whether the app is in front, which each catalog follows. A catalog streams only while it is,
     /// unless the app streams in the background.
     public var isActive: Bool {
@@ -42,11 +36,8 @@ public final class ChannelServers {
     /// The peers the latest read of the first server listed, and those whose own read last answered.
     private var peers: [URL] = []
     private var live: Set<URL> = []
-    private var readsPeers = false
     /// The latest reads of peers, for a test to wait on.
     @ObservationIgnored private(set) var peerReads: Task<Void, Never>?
-    /// Tells the latest reads of peers from an earlier one's still finishing, and nil once they end.
-    @ObservationIgnored private var reading: UUID?
 
     nonisolated private static let key = "serverURL"
     /// Where each app kept its servers when it saved every one.
@@ -76,7 +67,6 @@ public final class ChannelServers {
         self.streamsInBackground = streamsInBackground
         if let api = address.flatMap({ try? ChannelAPI(serverURL: $0, session: session) }) {
             catalogs = [open(api)]
-            readsPeers = true
         }
     }
 
@@ -124,8 +114,6 @@ public final class ChannelServers {
         catalogs = []
         peers = []
         live = []
-        readsPeers = false
-        reading = nil
         save()
     }
 
@@ -144,21 +132,7 @@ public final class ChannelServers {
             peers = listed.map(\.baseURL)
             onChange?()
         }
-        let token = UUID()
-        reading = token
-        readsPeers = true
-        peerReads = Task {
-            await read(listed, of: catalog)
-            guard reading == token else { return }
-            reading = nil
-            readsPeers = false
-        }
-    }
-
-    /// A server's read of `/api/v1/server` failed. The first one's peers stay as its last answer
-    /// listed them, so unless they're being read, the list is as full as it'll get.
-    func unanswered(_ catalog: ChannelCatalogStore) {
-        if catalog === catalogs.first, reading == nil { readsPeers = false }
+        peerReads = Task { await read(listed, of: catalog) }
     }
 
     /// Reads each peer, opening one the first time it answers. Each joins or leaves the list as its
