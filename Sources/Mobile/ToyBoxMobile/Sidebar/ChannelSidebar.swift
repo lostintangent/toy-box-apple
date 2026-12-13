@@ -209,8 +209,8 @@ struct ChannelSidebar: View {
     private func card(_ item: Listed, now: Date, isLifted: Bool = false, maxHeight: CGFloat) -> InboxCard {
         let inbox = InboxCards.Inbox(target: item.target, channel: item.listing.channel(item.channel),
                                      agents: item.listing.agents(item.channel))
-        return InboxCard(inbox: inbox, catalog: item.catalog, cards: cards, now: now, isCollapsed: isCollapsed,
-                         isLifted: isLifted, maxHeight: maxHeight)
+        return InboxCard(inbox: inbox, catalog: item.catalog, cards: cards, now: now, isLifted: isLifted,
+                         maxHeight: maxHeight)
     }
 
     /// A server's placeholders while it first connects, then its channels, then its Archived row

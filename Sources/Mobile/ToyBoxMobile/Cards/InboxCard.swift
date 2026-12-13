@@ -6,12 +6,13 @@ import ToyBoxUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// A channel's inbox, opened in place from its marked row in the channel list: its heading, which
-/// opens the channel, each message for you, oldest first, then the channel's reply. The card is never
-/// taller than `maxHeight`, so its messages scroll above the reply, which stays in thumb reach.
-/// Tapping the reply lifts the card above the dimmed list and the keyboard, where its `isLifted`
-/// copy edits it. Once you've read through a card you tapped open, with nothing typed, it says you're
-/// caught up and folds back into its row 3 seconds later. One from Message shows only what's for you.
+/// A channel's inbox, opened in place from its marked row in the channel list: its heading, whose name
+/// folds the card and whose › opens the channel, each message for you, oldest first, then the
+/// channel's reply. The card is never taller than `maxHeight`, so its messages scroll above the reply,
+/// which stays in thumb reach. Tapping the reply lifts the card above the dimmed list and the keyboard,
+/// where its `isLifted` copy edits it. Once you've read through a card you tapped open, with nothing
+/// typed, it says you're caught up and folds back into its row 3 seconds later. One from Message shows
+/// only what's for you.
 struct InboxCard: View {
     /// How far the card's sides sit outside the row's content.
     static let margin: CGFloat = 12
@@ -22,7 +23,6 @@ struct InboxCard: View {
     let catalog: ChannelCatalogStore
     let cards: InboxCards
     let now: Date
-    let isCollapsed: Bool
     var isLifted = false
     /// The tallest the card can be and still fit in the list's visible area.
     let maxHeight: CGFloat
@@ -100,25 +100,45 @@ struct InboxCard: View {
     /// The space between the heading and the messages.
     private static let gap: CGFloat = 8
 
-    /// The channel's mark, name, time and chevron, where the row had them, which open the channel.
+    /// The channel's mark and name, where the row had them, which fold the card back into its row, then
+    /// its time and ›, which open the channel.
     private func heading(_ channel: Channel) -> some View {
-        Button { model.selection = inbox.target } label: {
-            HStack(spacing: 12) {
-                ChannelMark(channel.avatar, api: catalog.api, size: 28)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Button { cards.fold(inbox.target) } label: {
+                HStack(spacing: 12) {
+                    ChannelMark(channel.avatar, api: catalog.api, size: 28)
                     Text(channel.name)
                         .font(.headline)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    ChannelSidebarRow.Activity(channel: channel, now: now, isCollapsed: isCollapsed)
                 }
+                .contentShape(.interaction, InboxCardHeadingTarget(leading: Self.margin))
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(channel.name)
+            .accessibilityValue(channel.inboxSpoken ?? "")
+            .accessibilityHint("Collapses the inbox")
+            Button { model.selection = inbox.target } label: {
+                // The card is the only way to its channel, so its › shows even where rows draw none.
+                ChannelSidebarRow.Activity(channel: channel, now: now, isCollapsed: true)
+                    .contentShape(.interaction, InboxCardHeadingTarget(leading: 8, trailing: Self.margin))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open channel")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(channel.name)
-        .accessibilityValue(channel.inboxSpoken ?? "")
-        .accessibilityHint("Opens the channel")
+    }
+}
+
+/// A heading half's touch area: at least 44 points tall around its line, reaching `leading` and
+/// `trailing` points past it, so the halves meet without either moving.
+private struct InboxCardHeadingTarget: Shape {
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let grow = max(0, CardMetrics.hitTarget - rect.height) / 2
+        return Path(CGRect(x: rect.minX - leading, y: rect.minY - grow,
+                           width: rect.width + leading + trailing, height: rect.height + grow * 2))
     }
 }
 
