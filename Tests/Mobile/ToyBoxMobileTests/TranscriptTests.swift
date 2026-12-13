@@ -331,7 +331,7 @@ struct TranscriptTests {
             return UIHostingController(rootView: view)
                 .sizeThatFits(in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude)).width
         }
-        // The folded Duo's column is about 300 points beside the toolbar. "Needs your reply" alone is
+        // The folded Duo's column is about 300 points beside the toolbar. A header with "Replied" is
         // wider than that at the largest size, and a long word must break inside the bubble.
         for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3, .accessibility5] {
             #expect(width(question, request: true, size: size) <= 300, "\(size) pending")

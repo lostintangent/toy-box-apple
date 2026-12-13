@@ -409,16 +409,16 @@ struct TranscriptAgentMessage: View, @MainActor Equatable {
                 .lineLimit(1).help("To \(addressee)")
         }
         TranscriptTimestamp(timestamp: entry.message.timestamp)
-        if let request = entry.request {
-            Label {
-                Text(request == .pending ? "Needs your reply" : "Replied")
-                    .fontWeight(request == .pending ? .medium : nil)
-                    .foregroundStyle(request == .pending ? Color.primary : .secondary)
-            } icon: {
-                Image(systemName: request == .pending ? "questionmark.bubble.fill" : "checkmark")
-                    .foregroundStyle(request == .pending ? Color.orange : .secondary)
-            }
-            .fixedSize()
+        switch entry.request {
+        case .pending:
+            // The wash says the rest, and the row's label already speaks "Needs your reply".
+            Image(systemName: "questionmark.bubble.fill").foregroundStyle(.orange)
+                .help("Needs your reply").accessibilityHidden(true)
+        case .acknowledged:
+            // Without the wash, a lone check would read as sent.
+            Label("Replied", systemImage: "checkmark").foregroundStyle(.secondary).fixedSize()
+        case nil:
+            EmptyView()
         }
     }
 

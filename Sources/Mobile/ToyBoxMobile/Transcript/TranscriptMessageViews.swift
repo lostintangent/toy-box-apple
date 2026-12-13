@@ -328,15 +328,15 @@ struct TranscriptAgentMessage: View {
             Label(addressee, systemImage: "arrow.right").foregroundStyle(ChannelInk.secondary).lineLimit(1)
         }
         TranscriptTimestamp(timestamp: entry.message.timestamp)
-        if let request = entry.request {
-            Label {
-                Text(request == .pending ? "Needs your reply" : "Replied")
-                    .fontWeight(request == .pending ? .medium : nil)
-                    .foregroundStyle(request == .pending ? Color.primary : ChannelInk.secondary)
-            } icon: {
-                Image(systemName: request == .pending ? "questionmark.bubble.fill" : "checkmark")
-                    .foregroundStyle(request == .pending ? Color.orange : ChannelInk.secondary)
-            }
+        switch entry.request {
+        case .pending:
+            // The wash says the rest, and the row's label already speaks "Needs your reply".
+            Image(systemName: "questionmark.bubble.fill").foregroundStyle(.orange).accessibilityHidden(true)
+        case .acknowledged:
+            // Without the wash, a lone check would read as sent.
+            Label("Replied", systemImage: "checkmark").foregroundStyle(ChannelInk.secondary)
+        case nil:
+            EmptyView()
         }
     }
 }

@@ -101,17 +101,17 @@ struct TranscriptMarkdownTests {
         let ada = ChannelAgent(id: "ada", name: "Ada")
         var identities: [String?] = []
         let rendered = transcriptInlineMarkdown(
-            "@ada @unknown `code` @everyone", agents: [ada],
+            "@ada @unknown `code` @everyone @user", agents: [ada],
             textScale: 1.2, fontSize: 17,
             mentionInk: { agent in
                 identities.append(agent?.id)
                 return agent == nil ? .orange : .purple
             })
-        #expect(identities == ["ada", nil])
-        #expect(String(rendered.characters) == "@ada @unknown code @everyone")
+        #expect(identities == ["ada", nil, nil])
+        #expect(String(rendered.characters) == "@ada @unknown code @everyone @user")
         let tinted = rendered.runs.filter { $0.foregroundColor != nil }
-        #expect(tinted.map { String(rendered[$0.range].characters) } == ["@ada", "@everyone"])
-        #expect(tinted.map(\.foregroundColor) == [.purple, .orange])
+        #expect(tinted.map { String(rendered[$0.range].characters) } == ["@ada", "@everyone", "@user"])
+        #expect(tinted.map(\.foregroundColor) == [.purple, .orange, .orange])
         #expect(tinted.allSatisfy { $0.font == .system(size: 17 * 1.2, weight: .semibold) })
         #expect(rendered.runs.first { $0.inlinePresentationIntent?.contains(.code) == true }?.font
                 == .system(size: 12 * 1.2, design: .monospaced))
