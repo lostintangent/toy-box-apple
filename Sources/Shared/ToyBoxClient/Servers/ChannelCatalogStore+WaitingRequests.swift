@@ -14,9 +14,9 @@ extension ChannelCatalogStore {
             let channel = sidebar.channel(listed)
             guard let sequence = channel.requestSequence,
                   outbox?.answers(sequence, in: channel.id, on: api.baseURL) != true else { return nil }
-            let agents = sidebar.agents(channel)
-            return ChannelWaitingRequest(serverURL: server, channel: channel, sequence: sequence,
-                                         requests: channel.requests.map { ChannelRequestMessage(message: $0, agents: agents) })
+            let request = channel.requests.last { $0.sequence == sequence }
+                .map { ChannelRequestMessage(message: $0, agents: sidebar.agents(channel)) }
+            return ChannelWaitingRequest(serverURL: server, channel: channel, sequence: sequence, request: request)
         }.sorted { $0.sortedAt > $1.sortedAt }
     }
 }

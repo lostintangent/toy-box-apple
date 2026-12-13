@@ -42,6 +42,7 @@ struct ChannelWaitingRequestsTests {
         #expect(open.map(\.request?.requester?.name) == ["Lead", nil, "Lead"])
         #expect(open.map { $0.request?.message.suggestedReplies } == [["Yes", "Not yet"], nil, []])
         #expect(open[0].requestedAt == (try? Date("2026-10-22T11:00:00Z", strategy: .iso8601)))
+        #expect(open[0].choiceSends, "A choice answers the one open request")
         #expect(catalog.waitingRequests().map(\.id) == open.map(\.id))
         #expect(transport.requests.compactMap(\.url?.path).allSatisfy { !$0.hasSuffix("/messages") })
         #expect(catalog.existingChannel(id: "a") == nil, "Reading a request never opens its channel")
@@ -70,7 +71,8 @@ struct ChannelWaitingRequestsTests {
         await catalog.refresh()
         let waiting = try #require(catalog.waitingRequests().first)
         #expect(waiting.sequence == 6 && waiting.question == "Ship it?")
-        #expect(waiting.requests.map(\.message.sequence) == [4, 6] && !waiting.choiceSends)
+        #expect(waiting.channel.requests.map(\.sequence) == [4, 6])
+        #expect(!waiting.choiceSends, "A choice would answer the font question the user hasn't seen")
     }
 
     @Test func aChannelsOpenRequestsAreItsListsAndANewerOneItsStreamHasUntilYourNextMessage() async throws {

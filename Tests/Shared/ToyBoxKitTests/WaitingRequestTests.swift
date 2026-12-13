@@ -59,31 +59,14 @@ struct WaitingRequestTests {
             let message = text.map { ChannelMessage(id: "8", sequence: sequence, timestamp: "2026-10-24T08:00:00Z",
                                                     sender: .agent("lead"), content: .text($0), request: true) }
             return .init(serverURL: "HTTPS://SERVER.TEST:443/", channel: channel, sequence: sequence,
-                         requests: message.map { [.init(message: $0, agents: [.init(id: "lead", name: "Lead")])] } ?? [])
+                         request: message.map { .init(message: $0, agents: [.init(id: "lead", name: "Lead")]) })
         }
         let request = try #require(entry())
-        #expect(request.markdown == "**Ship** it?" && request.question == "Ship it?" && request.requester?.name == "Lead")
+        #expect(request.question == "Ship it?" && request.requester?.name == "Lead")
         let unknown = try #require(entry(text: nil))
-        #expect(unknown.markdown == ChannelNotification.Content.needsReply && unknown.requester == nil)
+        #expect(unknown.question == ChannelNotification.Content.needsReply && unknown.requester == nil)
         #expect(entry(sequence: 0) == nil)
         #expect(entry(sequence: -1) == nil)
-    }
-
-    @Test func aChannelWaitsOnItsNewestRequestAndAChoiceSendsOnlyWhileItsTheOnlyOneOpen() throws {
-        let channel = Channel(id: "studio", name: "Studio", model: .init(provider: "test", name: "test"),
-                              requestSequence: 9, updatedAt: "2026-10-24T08:00:00Z")
-        func asked(_ sequence: Int, _ text: String) -> ChannelRequestMessage {
-            .init(message: .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-24T08:0\(sequence):00Z",
-                                 sender: .agent("lead"), content: .text(text), request: true),
-                  agents: [.init(id: "lead", name: "Lead")])
-        }
-        let one = try #require(ChannelWaitingRequest(serverURL: "https://server.test", channel: channel, sequence: 9,
-                                                     requests: [asked(9, "Ship it?")]))
-        #expect(one.question == "Ship it?" && one.choiceSends)
-        let two = try #require(ChannelWaitingRequest(serverURL: "https://server.test", channel: channel, sequence: 9,
-                                                     requests: [asked(8, "Which font?"), asked(9, "Ship it?")]))
-        #expect(two.question == "Ship it?" && two.requests.count == 2)
-        #expect(!two.choiceSends, "A choice would answer the font question the user hasn't seen")
     }
 
     @Test func onlyLaterUserMessagesAnswerARequest() {

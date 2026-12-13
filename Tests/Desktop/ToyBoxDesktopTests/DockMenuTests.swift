@@ -20,8 +20,7 @@ struct DockMenuTests {
                                                  sender: .init(type: "agent", agentId: "lead"), content: .text($0),
                                                  request: true), agents: agents)
         }
-        return ChannelWaitingRequest(serverURL: server, channel: channel, sequence: sequence,
-                                     requests: request.map { [$0] } ?? [])!
+        return ChannelWaitingRequest(serverURL: server, channel: channel, sequence: sequence, request: request)!
     }
 
     /// Servers whose catalogs are loaded and reachable, as the app normalizes them.

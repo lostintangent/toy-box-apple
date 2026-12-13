@@ -1305,8 +1305,10 @@ struct NotificationTests {
     }
 
     private func waiting(_ requests: [ChannelRequestMessage]) -> ChannelWaitingRequest? {
-        ChannelWaitingRequest(serverURL: "https://example.test", channel: channel("Workshop"),
-                              sequence: requests.last?.message.sequence ?? 12, requests: requests)
+        var channel = channel("Workshop")
+        channel.inbox = requests.map(\.message)
+        return ChannelWaitingRequest(serverURL: "https://example.test", channel: channel,
+                                     sequence: requests.last?.message.sequence ?? 12, request: requests.last)
     }
 
     private func requestContent(_ replies: [String]?, after earlier: [ChannelRequestMessage] = []) -> UNNotificationContent {
@@ -1404,7 +1406,7 @@ struct MenuBarExtraTests {
     private func waiting(
         _ channel: Channel, _ request: ChannelRequestMessage? = nil, on server: String = server
     ) -> ChannelWaitingRequest {
-        .init(serverURL: server, channel: channel, sequence: channel.requestSequence!, requests: request.map { [$0] } ?? [])!
+        .init(serverURL: server, channel: channel, sequence: channel.requestSequence!, request: request)!
     }
 
     @Test func theIconFollowsTheMostUrgentState() {

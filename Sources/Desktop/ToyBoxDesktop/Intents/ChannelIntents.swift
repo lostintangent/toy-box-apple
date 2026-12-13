@@ -374,7 +374,7 @@ extension ChannelIntents {
             isWaiting: { channel, request in
                 model.menuBarStatus.waiting.contains { waiting in
                     waiting.target == channel
-                        && (waiting.sequence == request || waiting.requests.contains { $0.message.sequence == request })
+                        && (waiting.sequence == request || waiting.channel.requests.contains { $0.sequence == request })
                 }
             },
             revealRequest: { model.activate($0, sequence: $1) },
