@@ -34,6 +34,9 @@ struct InboxCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @ViewState private var messagesHeight: CGFloat?
     @ViewState private var chrome: CGFloat = 0
+    /// The request whose choice began the typed reply, kept in view above the field as it opens and
+    /// the keyboard rises, until you scroll yourself.
+    @ViewState private var drafting: ChannelMessage.ID?
 
     private enum Source {
         case inbox(InboxCards.Inbox)
@@ -83,26 +86,31 @@ struct InboxCard: View {
 
     private func card(_ inbox: InboxCards.Inbox) -> some View {
         let channel = inbox.channel
-        let scroll = NeedsYouQuestion(words: messagesHeight, lineHeight: UIFont.preferredFont(forTextStyle: .body).lineHeight,
+        let scroll = NeedsYouQuestion(words: messagesHeight, lineHeight: fade,
                                       limit: (list?.maxHeight ?? .infinity) - chrome, lines: .infinity)
         return HStack(alignment: .cardMark, spacing: 12) {
             ChannelMark(channel.avatar, api: catalog.api, size: 28)
                 .alignmentGuide(.cardMark) { $0[VerticalAlignment.center] }
             VStack(alignment: .leading, spacing: 0) {
-                Button { open(inbox) } label: { heading(channel) }
-                    .buttonStyle(.plain)
+                heading(inbox)
                     .alignmentGuide(.cardMark) { $0[.bottom] + 4 }
-                    .accessibilityLabel(showsServer ? "\(channel.name) inbox, \(catalog.name)" : "\(channel.name) inbox")
-                    .accessibilityValue(inbox.spokenStatus)
-                    .accessibilityHint("Opens the channel")
                     .padding(.bottom, 8)
                 if list != nil {
-                    ScrollView {
-                        messages(inbox)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messagesHeight = $0 }
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            messages(inbox, scroll: proxy)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messagesHeight = $0 }
+                        }
+                        .modifier(scroll)
+                        .onScrollPhaseChange { _, phase in
+                            if phase == .interacting { drafting = nil }
+                        }
+                        .onChange(of: scroll.height) {
+                            if let drafting, isTyping { proxy.scrollTo(ClearOfFade(message: drafting), anchor: .bottom) }
+                        }
+                        .onChange(of: isTyping) { if !isTyping { drafting = nil } }
+                        .accessibilityIdentifier("inbox-card-messages")
                     }
-                    .modifier(scroll)
-                    .accessibilityIdentifier("inbox-card-messages")
                 } else {
                     messages(inbox)
                 }
@@ -117,12 +125,13 @@ struct InboxCard: View {
         // A lifted card's base and shadow come from the list, so they outlast its shrink into its row.
         .background { CardSurface(surface: inbox.surface, tint: inbox.tint(in: colorScheme)) }
         .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(channel.name) inbox")
         .accessibilityAction(.escape) {
             if isTyping { cards.cancel() } else { fold() }
         }
     }
 
-    private func messages(_ inbox: InboxCards.Inbox) -> some View {
+    private func messages(_ inbox: InboxCards.Inbox, scroll: ScrollViewProxy? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if inbox.messages.isEmpty {
                 Text("You’re caught up")
@@ -130,14 +139,34 @@ struct InboxCard: View {
                     .foregroundStyle(ChannelInk.secondary)
             }
             ForEach(Array(inbox.messages.enumerated()), id: \.element.id) { index, message in
-                if index > 0 {
-                    Divider().padding(.vertical, 12)
+                VStack(alignment: .leading, spacing: 0) {
+                    if index > 0 {
+                        Divider().padding(.vertical, 12)
+                    }
+                    InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards,
+                                     now: list?.now ?? .now) { choice in
+                        Task {
+                            await cards.send(choice, to: message, in: inbox, on: catalog)
+                            guard let scroll, cards.phase == .composing else { return }
+                            drafting = message.id
+                            withAnimation { scroll.scrollTo(ClearOfFade(message: message.id), anchor: .bottom) }
+                        }
+                    } reply: {
+                        cards.reply(in: inbox, to: inbox.sender(of: message), on: catalog)
+                    }
                 }
-                InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards,
-                                 now: list?.now ?? .now) { choice in
-                    Task { await cards.send(choice, to: message, in: inbox, on: catalog) }
-                } reply: {
-                    cards.reply(in: inbox, to: inbox.sender(of: message), on: catalog)
+                .overlay(alignment: .bottom) {
+                    // Reaches a fade's height below the message, so scrolling it to the bottom edge
+                    // leaves the message whole above the fade that says more follows.
+                    if scroll != nil {
+                        let fade = fade
+                        Color.clear
+                            .frame(height: fade * 2)
+                            .alignmentGuide(.bottom) { $0[.bottom] - fade }
+                            .id(ClearOfFade(message: message.id))
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
         }
@@ -147,29 +176,47 @@ struct InboxCard: View {
         .onTapGesture(perform: fold)
     }
 
+    /// The height of the messages' fade, one line of body text.
+    private var fade: CGFloat { UIFont.preferredFont(forTextStyle: .body).lineHeight }
+
+    /// Where a message ends once clear of the fade below it.
+    private struct ClearOfFade: Hashable {
+        let message: ChannelMessage.ID
+    }
+
     /// Folds the list's card, unless a reply holds it.
     private func fold() {
         if list?.isLifted == false, cards.phase == nil { cards.fold() }
     }
 
-    private func heading(_ channel: Channel) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(channel.name)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                ChannelSidebarRow.Activity(channel: channel, now: list?.now ?? .now, isCollapsed: list?.isCollapsed ?? true)
+    private func heading(_ inbox: InboxCards.Inbox) -> some View {
+        let channel = inbox.channel
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Button { open(inbox) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(channel.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if showsServer {
+                        Text(catalog.name)
+                            .font(.footnote)
+                            .foregroundStyle(ChannelInk.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            if showsServer {
-                Text(catalog.name)
-                    .font(.footnote)
-                    .foregroundStyle(ChannelInk.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showsServer ? "\(channel.name), \(catalog.name)" : channel.name)
+            .accessibilityValue(channel.inboxSpoken ?? "")
+            .accessibilityHint("Opens the channel")
+            ChannelSidebarRow.Activity(channel: channel, now: list?.now ?? .now, isCollapsed: list?.isCollapsed ?? true)
+                .contentShape(Rectangle())
+                .onTapGesture { open(inbox) }
+                .accessibilityHidden(true)
         }
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder private func footer(_ inbox: InboxCards.Inbox) -> some View {
@@ -177,25 +224,45 @@ struct InboxCard: View {
             InboxReplyField(cards: cards, draft: draft, catalog: catalog,
                             prompt: "Reply to \(inbox.agents.first?.name ?? inbox.channel.name)")
                 .padding(.top, 12)
-        } else if inbox.channel.requests.count > 1 {
-            Label("\(inbox.channel.requests.count) requests are open, so a choice adds to your reply instead of sending.",
-                  systemImage: "info.circle")
-                .font(.footnote)
-                .foregroundStyle(ChannelInk.secondary)
-                .labelStyle(InlineLabelStyle())
+        } else {
+            let several = inbox.channel.requests.count > 1
+            // Messages without a request have nothing to answer, so the card offers one Reply to the channel.
+            let replies = inbox.channel.requests.isEmpty
+            // The row's own count, so Mark as Read shows exactly while the row looks unread.
+            let unread = inbox.channel.unreadCount > 0
+            if several || replies || unread {
+                VStack(alignment: .leading, spacing: 12) {
+                    if several {
+                        Label("\(inbox.channel.requests.count) requests are open, so a choice adds to your reply instead of sending.",
+                              systemImage: "info.circle")
+                            .font(.footnote)
+                            .foregroundStyle(ChannelInk.secondary)
+                            .labelStyle(InlineLabelStyle())
+                    }
+                    if replies || unread {
+                        ChoiceFlowLayout(spacing: 8) {
+                            if replies {
+                                Button { cards.reply(in: inbox, on: catalog) } label: {
+                                    Label("Reply", systemImage: "arrowshape.turn.up.left")
+                                }
+                                .accessibilityIdentifier("inbox-reply")
+                            }
+                            if unread {
+                                Button { Task { await catalog.markRead(inbox.channel.id) } } label: {
+                                    Label("Mark as Read", systemImage: "checkmark.message")
+                                }
+                                .accessibilityIdentifier("inbox-mark-read")
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .font(.footnote)
+                        .labelStyle(InlineLabelStyle())
+                        .tint(.primary)
+                    }
+                }
                 .padding(.top, 12)
-        } else if inbox.channel.requests.isEmpty {
-            // News has no request to answer, so the card offers one Reply to the channel.
-            Button { cards.reply(in: inbox, on: catalog) } label: {
-                Label("Reply", systemImage: "arrowshape.turn.up.left")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .font(.footnote)
-            .labelStyle(InlineLabelStyle())
-            .tint(.primary)
-            .accessibilityIdentifier("inbox-reply")
-            .padding(.top, 12)
         }
     }
 
@@ -328,17 +395,11 @@ struct InboxReplyField: View {
 }
 
 extension InboxCards.Inbox {
-    /// A card that waits for you wears the request's wash, and one with only news the agent bubble's.
+    /// A card that waits for you wears the request's wash, and one with only messages the agent bubble's.
     var surface: TranscriptSurface { isWaiting ? .pendingAgent : .agent }
 
     func tint(in colorScheme: ColorScheme) -> Color {
         isWaiting ? Channel.Attention.waiting.color(in: colorScheme) : .secondary
-    }
-
-    /// Speaks the row's count, which a waiting row doesn't draw.
-    var spokenStatus: String {
-        let unread = messages.isEmpty ? nil : "\(messages.count) unread"
-        return [isWaiting ? "Needs your reply" : nil, unread].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

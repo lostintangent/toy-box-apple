@@ -69,16 +69,16 @@ struct InboxCardsTests {
         #expect(Set(server.posts.map(\.id)).count == 2)
     }
 
-    @Test func aCardOpensOnlyWhenTappedHoldsItsNewsAndNeverReopensOnItsOwn() async throws {
-        let news = CardServer.message(4, in: "c")
-        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)], channels: ["c"], inbox: ["c": [news]])
+    @Test func aCardOpensOnlyWhenTappedTakesNewMessagesAndNeverReopensOnItsOwn() async throws {
+        let message = CardServer.message(4, in: "c")
+        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)], channels: ["c"], inbox: ["c": [message]])
         defer { server.end() }
         let cards = cards()
         let target = server.target
         let inboxes = [server.catalog].inboxes()
         let (a, b, c) = try (#require(inboxes[target("a")]), #require(inboxes[target("b")]), #require(inboxes[target("c")]))
         #expect(cards.rows(in: inboxes) == [target("a"): .waiting(a), target("b"): .waiting(b)],
-                "A channel with only news stays an ordinary row")
+                "A channel whose inbox holds no request stays an ordinary row")
 
         cards.open(c)
         #expect(cards.rows(in: inboxes)[target("c")] == .card(c), "Its count opens its card")
@@ -87,12 +87,12 @@ struct InboxCardsTests {
         #expect(cards.rows(in: inboxes) == [target("a"): .card(a), target("b"): .waiting(b)], "One card is open at a time")
         var grown = inboxes
         grown[target("a")]?.channel.inbox.append(CardServer.message(13, in: "a"))
-        #expect(cards.card(in: grown) == grown[target("a")], "News joins the open card")
+        #expect(cards.card(in: grown) == grown[target("a")], "A new message joins the open card")
         var emptied = inboxes
         emptied[target("a")]?.channel.inbox = []
         #expect(cards.card(in: emptied) == nil, "An emptied inbox closes its card")
         emptied[target("a")]?.channel.inbox = [CardServer.message(13, in: "a")]
-        #expect(cards.card(in: emptied) == nil, "and it stays closed when news fills it again")
+        #expect(cards.card(in: emptied) == nil, "and it stays closed when a message fills it again")
 
         cards.fold()
         #expect(cards.card(in: inboxes) == nil, "A tap on its words folds it back into its row")
@@ -189,6 +189,8 @@ struct InboxCardsTests {
         #expect(cards.isLifted && cards.phase == .composing, "A choice starts a typed reply instead of sending")
         await cards.send("Beside the desks", to: newer, in: a, on: server.catalog)
         #expect(cards.typedReply?.text == "Near the entrance\n\nBeside the desks", "Another choice adds to it")
+        await cards.send("Near the entrance", to: older, in: a, on: server.catalog)
+        #expect(cards.typedReply?.text == "Near the entrance\n\nBeside the desks", "A checked choice is already in it")
         #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).isEmpty)
 
         let sending = Task { await cards.send() }

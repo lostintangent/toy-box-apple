@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 /// The inbox cards in the phone's channel list and its Inbox page. A waiting row opens its card on a
-/// tap, and a row with news from its count, one at a time, and nothing opens on its own. The card
+/// tap, and any other row with unread messages from its count, one at a time, and nothing opens on its own. The card
 /// lists the channel's whole inbox, and a choice or a typed reply answers it without opening the
 /// channel. A choice sends at once only while its request is the only one open, and otherwise joins
 /// the reply. A typed reply edits the channel's own draft, so leaving keeps every word, and only
@@ -19,8 +19,8 @@ public final class InboxCards {
         case sending
     }
 
-    /// What the row of a channel with something in its inbox shows. A row with only news stays an
-    /// ordinary row, whose count opens its card.
+    /// What the row of a channel with something in its inbox shows. A row whose inbox holds no
+    /// request stays an ordinary row, whose count opens its card.
     package enum Row: Equatable {
         /// The open card, with the whole inbox.
         case card(Inbox)
@@ -32,7 +32,7 @@ public final class InboxCards {
     private struct Opening: Equatable {
         let target: ChannelTarget
         /// The newest message in the inbox when it opened. The card stays open while the inbox still
-        /// holds it or anything older, so news joins the open card, but an inbox that empties and
+        /// holds it or anything older, so a new message joins the open card, but an inbox that empties and
         /// fills again stays closed.
         let through: Int
 
@@ -124,7 +124,7 @@ public final class InboxCards {
     /// reply that starts with it, or adds to the one it holds.
     public func send(_ choice: String, to request: ChannelMessage, in inbox: Inbox, on catalog: ChannelCatalogStore) async {
         if let answer, answer.phase == .composing, answer.inbox.target == inbox.target {
-            answer.composer.addToReply(choice)
+            add(choice, to: answer.composer)
             return
         }
         guard answer == nil else { return }
@@ -156,8 +156,13 @@ public final class InboxCards {
             opened = Opening(inbox)
             answer = Answer(inbox: inbox, isLifted: true, composer: composer, before: before, phase: .composing)
         }
-        if let choice { composer.addToReply(choice) }
+        if let choice { add(choice, to: composer) }
         return composer
+    }
+
+    /// A choice joins the reply once, so one the reply already holds, which shows its check, leaves it as it is.
+    private func add(_ choice: String, to composer: ChannelComposerSession) {
+        if !composer.draft.holds(choice: choice) { composer.addToReply(choice) }
     }
 
     private func composer(for inbox: Inbox, on catalog: ChannelCatalogStore) -> ChannelComposerSession {
