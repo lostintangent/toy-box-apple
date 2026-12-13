@@ -35,17 +35,6 @@ struct InboxCard: View {
                     ForEach(messages) { message in
                         InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards)
                     }
-                    // The row's own count, so Mark as Read shows exactly while the row looks unread.
-                    if inbox.channel.unreadCount > 0 {
-                        Button { Task { await catalog.markRead(inbox.channel.id) } } label: {
-                            Label("Mark as Read", systemImage: "checkmark.message")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .font(.footnote)
-                        .tint(.primary)
-                        .accessibilityIdentifier("inbox-mark-read")
-                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .contain)
@@ -82,9 +71,9 @@ struct InboxCard: View {
 }
 
 /// One message for you, with its time ending its first line. The lead, the inbox's usual voice, goes
-/// unnamed, and a member's name and avatar start the line. An ordinary message keeps the gutter where
-/// its unread dot goes. An open request says it needs your reply, then sits on the transcript's wash
-/// with its attachments and choices.
+/// unnamed, and a member's name and avatar start the line. An ordinary message is unread, with a dot in
+/// its gutter, and tapping it reads through it. An open request says it needs your reply, then sits on
+/// the transcript's wash with its attachments and choices.
 private struct InboxCardMessage: View {
     let message: ChannelMessage
     let inbox: InboxCards.Inbox
@@ -111,23 +100,41 @@ private struct InboxCardMessage: View {
                 request
             }
         } else {
+            let member = inbox.member(of: message)
             VStack(alignment: .leading, spacing: 4) {
-                if let member = inbox.member(of: message) {
-                    firstLine {
-                        HStack(spacing: 6) {
-                            AgentAvatarView(agent: member, size: 18)
-                            Text(member.name).fontWeight(.semibold).lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    InboxUnreadDot(diameter: 10, font: member == nil ? .body : .footnote)
+                        .frame(width: Self.gutter, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let member {
+                            firstLine {
+                                HStack(spacing: 6) {
+                                    AgentAvatarView(agent: member, size: 18)
+                                    Text(member.name).fontWeight(.semibold).lineLimit(1)
+                                }
+                                .font(.footnote)
+                            }
+                            words(on: .canvas)
+                        } else {
+                            firstLine { words(on: .canvas) }
                         }
-                        .font(.footnote)
                     }
-                    words(on: .canvas)
-                } else {
-                    firstLine { words(on: .canvas) }
                 }
-                attachments
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("inbox-message-\(message.sequence)")
+                .accessibilityAction(.default, read)
+                .accessibilityAction(named: "Mark as Read", read)
+                attachments.padding(.leading, Self.gutter)
             }
-            .padding(.leading, Self.gutter)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: read)
         }
+    }
+
+    /// Reads the channel through this message, which leaves with every message before it.
+    private func read() {
+        let channelID = inbox.channel.id, sequence = message.sequence
+        Task { await catalog.markRead(channelID, through: sequence) }
     }
 
     /// A line that ends with the message's time.

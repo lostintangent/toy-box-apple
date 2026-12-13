@@ -3,6 +3,7 @@ import ToyBoxClient
 import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
+import TranscriptKit
 
 /// A channel's inbox, beside its row and on the Inbox page: each message for you, oldest first, an
 /// open request on the transcript's wash with its choices, then the channel's own reply, which is
@@ -76,7 +77,8 @@ struct ChannelInbox: View {
                                 sends: current.choiceSends(answering: message.sequence))
                         : nil,
                     select: select.flatMap { select in catalog.target(channel.id).map { .init(target: $0, select: select) } },
-                    onChoose: { choose($0, answering: message.sequence, session: session) })
+                    onChoose: { choose($0, answering: message.sequence, session: session) },
+                    onRead: { read(through: message.sequence) })
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -97,6 +99,13 @@ struct ChannelInbox: View {
     struct Next {
         let channel: String
         let go: () -> Void
+    }
+
+    /// Reads the channel through a message, which leaves with every message before it.
+    private func read(through sequence: Int) {
+        engaged()
+        let channelID = channel.id
+        Task { await catalog.markRead(channelID, through: sequence) }
     }
 
     /// A choice answers the channel's one open request at once, decided from the channel as the catalog
@@ -120,9 +129,9 @@ struct ChannelInbox: View {
 }
 
 /// One message for you, with its time ending its first line. The lead, the inbox's usual voice, goes
-/// unnamed, and a member's name and avatar start the line. An ordinary message keeps the gutter where
-/// its unread dot goes. An open request says it needs your reply, then sits on the transcript's wash
-/// with its attachments and answers.
+/// unnamed, and a member's name and avatar start the line. An ordinary message is unread, with a dot in
+/// its gutter, and clicking it reads through it, so its text isn't selectable. An open request says it
+/// needs your reply, then sits on the transcript's wash with its attachments and answers.
 private struct ChannelInboxMessage: View {
     let message: ChannelMessage
     let channelID: String
@@ -134,6 +143,8 @@ private struct ChannelInboxMessage: View {
     let choices: TranscriptRequestChoices?
     let select: TranscriptRequestAttachments.ChannelSelection?
     let onChoose: (String) -> Void
+    let onRead: () -> Void
+    @ViewState private var isHovered = false
     @Environment(\.channelTextScale) private var scale
     @Environment(\.colorScheme) private var colorScheme
 
@@ -156,24 +167,42 @@ private struct ChannelInboxMessage: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                if let member {
-                    firstLine {
-                        HStack(spacing: 6) {
-                            AgentAvatarView(agent: member, size: 16)
-                            Text(member.name).fontWeight(.semibold).lineLimit(1)
-                                .foregroundStyle(ChannelInbox.label)
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    InboxUnreadDot(diameter: 7, font: .system(size: (member == nil ? TranscriptKit.TranscriptMarkdown.bodySize : 12) * scale))
+                        .frame(width: ChannelInbox.gutter, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let member {
+                            firstLine {
+                                HStack(spacing: 6) {
+                                    AgentAvatarView(agent: member, size: 16)
+                                    Text(member.name).fontWeight(.semibold).lineLimit(1)
+                                        .foregroundStyle(ChannelInbox.label)
+                                }
+                                .font(.system(size: 12 * scale))
+                            }
+                            words(selectable: false)
+                        } else {
+                            firstLine { words(selectable: false) }
                         }
-                        .font(.system(size: 12 * scale))
-                        .accessibilityElement(children: .combine)
                     }
-                    words
-                } else {
-                    firstLine { words }
                 }
-                attachments
+                .accessibilityElement(children: .combine)
+                .accessibilityAction(.default, onRead)
+                .accessibilityAction(named: "Mark as Read", onRead)
+                attachments.padding(.leading, ChannelInbox.gutter)
             }
             .environment(\.transcriptSurface, .canvas)
-            .padding(.leading, ChannelInbox.gutter)
+            .background {
+                if isHovered {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(ChannelInbox.label.opacity(0.05))
+                        .padding(-6)
+                }
+            }
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+            .onTapGesture(perform: onRead)
+            .help("Mark as Read")
         }
     }
 
@@ -192,8 +221,8 @@ private struct ChannelInboxMessage: View {
         }
     }
 
-    private var words: some View {
-        TranscriptMarkdown(content: message.text, agents: agents, baseURL: catalog.api.baseURL)
+    private func words(selectable: Bool = true) -> some View {
+        TranscriptMarkdown(content: message.text, agents: agents, baseURL: catalog.api.baseURL, selectable: selectable)
             .foregroundStyle(ChannelInbox.label)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -207,7 +236,7 @@ private struct ChannelInboxMessage: View {
 
     private var request: some View {
         VStack(alignment: .leading, spacing: 8) {
-            words
+            words()
             attachments
             TranscriptRequestActions(
                 spacing: 6, sequence: message.sequence, choices: choices,
