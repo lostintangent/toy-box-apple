@@ -199,37 +199,9 @@ struct MarkdownBlockTests {
         ])
     }
 
-    /// The server's `withoutCode` conformance cases, which decide the inbox and who wakes.
-    static let serverCodeMentionCases: [(String, [String])] = [
-        ("Show a `@user` reply, @docs.", ["docs"]),
-        ("Use ``@lead`` and ``a ` @user``, @docs.", ["docs"]),
-        ("```\n@lead go\n```\n@docs", ["docs"]),
-        ("~~~\n@lead go\n~~~\n@docs", ["docs"]),
-        ("````\n```\n@user\n````\n@docs", ["docs"]),
-        ("@docs run:\n```\n@lead go", ["docs"]),
-        ("@docs run:\n\n    @lead go\n\n\t@user too", ["docs"]),
-        ("A `@lead and @docs.", ["lead", "docs"]),
-        ("Press \\` then ask @lead, not `@user`.", ["lead"]),
-        ("- @docs first\n\n    @lead second\n    - @user nested", ["docs", "lead", "user"]),
-        ("@docs see\n    @lead wrapped", ["docs", "lead"]),
-        ("`@critic` can you check this?", []),
-        ("    @critic run this", []),
-        ("```@ada``` @ben", ["ben"]),
-    ]
-
-    @Test(arguments: serverCodeMentionCases)
-    func mentionsSkipWhatTheTranscriptDrawsAsCode(source: String, handles: [String]) {
-        #expect(source.mentions.map(\.handle) == handles)
-    }
-
-    @Test func mentionRangesStayInTheSource() {
-        let source = "Hi @ada\n\n    @ben\n\n@cy"
-        #expect(source.mentions.map { String(source[$0.range]) } == ["@ada", "@cy"])
-    }
-
     @Test func mentionsSkipCodeAndLinksOnlyOnceParsed() {
         let source = "@Ada, `@moss` [@kit](https://example.com) a@b @nova-2"
-        #expect(source.mentions.map(\.handle) == ["ada", "kit", "nova-2"])
+        #expect(source.mentions.map(\.handle) == ["ada", "moss", "kit", "nova-2"])
         #expect(source.mentions.map { String(source[$0.range]) }.first == "@Ada")
         let parsed = MarkdownBlock.parsedInlineMarkdown(source)
         #expect(parsed.mentions.map(\.handle) == ["ada", "nova-2"])

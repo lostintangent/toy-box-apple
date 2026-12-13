@@ -373,31 +373,17 @@ private struct TranscriptCopyCodeButtonStyle: ButtonStyle {
 nonisolated(unsafe) private let mentionPattern = /(?:^|[^a-zA-Z0-9-])@([a-zA-Z0-9][a-zA-Z0-9-]*)/
 
 extension String {
-    /// Each @mention, from its @ through its handle, with the handle lowercased, skipping any the
-    /// transcript draws as code, as the server does.
+    /// Each @mention, from its @ through its handle, with the handle lowercased.
     public var mentions: [(range: Range<Index>, handle: String)] {
-        let found = mentionsIgnoringCode
-        guard !found.isEmpty, mayHoldCode else { return found }
-        let code = MarkdownBlock.codeRanges(in: self)
-        return found.filter { mention in !code.contains { $0.contains(mention.range.lowerBound) } }
-    }
-
-    fileprivate var mentionsIgnoringCode: [(range: Range<Index>, handle: String)] {
         guard utf8.contains(UInt8(ascii: "@")) else { return [] }
         return matches(of: mentionPattern).map { (index(before: $0.1.startIndex)..<$0.1.endIndex, $0.1.lowercased()) }
-    }
-
-    /// Code needs a backtick, a tilde fence or an indented line, so most messages skip the parse.
-    private var mayHoldCode: Bool {
-        utf8.contains { $0 == UInt8(ascii: "`") || $0 == UInt8(ascii: "~") || $0 == UInt8(ascii: "\t") }
-            || contains("    ")
     }
 }
 
 extension AttributedString {
     /// The mentions in parsed inline Markdown, skipping any in code or a link.
     public var mentions: [(range: Range<Index>, handle: String)] {
-        String(characters).mentionsIgnoringCode.compactMap { mention in
+        String(characters).mentions.compactMap { mention in
             guard let lower = Index(mention.range.lowerBound, within: self),
                   let upper = Index(mention.range.upperBound, within: self),
                   self[lower..<upper].runs.allSatisfy({ $0.inlinePresentationIntent?.contains(.code) != true && $0.link == nil })
