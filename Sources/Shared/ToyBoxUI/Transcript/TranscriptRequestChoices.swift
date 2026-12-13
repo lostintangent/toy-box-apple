@@ -87,9 +87,10 @@ public struct TranscriptRequestActions: View {
     let onChoose: (String) -> Void
     let onReply: () -> Void
     /// Whether a chosen reply is being saved, which holds the choices as they were until it confirms.
-    private var isHeld = false
-    private var offersReply = true
-    @ViewState private var chosen = false
+    fileprivate var isHeld = false
+    fileprivate var offersReply = true
+    @Environment(\.transcriptReplyDraft) private var replyDraft
+    @Environment(ChannelInteraction.self) private var interaction: ChannelInteraction?
 
     /// `sequence` is the pending request's own message, which shows `choices` only when they're its own.
     public init(spacing: CGFloat, sequence: Int, choices: TranscriptRequestChoices?, replyHelp: String,
@@ -127,20 +128,65 @@ public struct TranscriptRequestActions: View {
     }
 
     /// A choice that joins the reply stays, since the reply can still change.
-    private var sends: Bool { choices?.sends ?? true }
+    fileprivate var sends: Bool { choices?.sends ?? true }
 
+    /// A transcript's choices that join the reply read its draft, which typing changes on every key.
+    /// Only the set they find reaches the chips, so typing redraws them only when a choice comes or goes.
     public var body: some View {
-        ChoiceFlowLayout(spacing: spacing) {
+        let drafted = replyDraft.map { draft in
+            sends ? [] : Set((choices?.labels(for: sequence) ?? []).filter(draft.holds(choice:)))
+        } ?? self.drafted
+        TranscriptRequestChips(actions: self, drafted: drafted).equatable()
+    }
+
+    static func didDrawChips(_ sequence: Int) {
+        #if DEBUG
+        chipsDrew(sequence)
+        #endif
+    }
+
+    #if DEBUG
+    /// Each draw of a request's chips, by its sequence, which a test counts to prove typing redraws none.
+    package static var chipsDrew: (Int) -> Void = { _ in }
+    #endif
+
+    /// A choice already in a transcript's reply takes you to the reply, as it does in the popover, rather
+    /// than adding it twice. Elsewhere the host decides.
+    fileprivate func chooseDrafted(_ label: String) {
+        guard replyDraft != nil else { return onChoose(label) }
+        interaction?.focusComposer()
+    }
+}
+
+/// A request's chips, which compare only what they draw, since their actions only call back to the host.
+private struct TranscriptRequestChips: View, @MainActor Equatable {
+    let actions: TranscriptRequestActions
+    let drafted: Set<String>
+    @ViewState private var chosen = false
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        let (l, r) = (lhs.actions, rhs.actions)
+        return lhs.drafted == rhs.drafted && l.spacing == r.spacing && l.sequence == r.sequence
+            && l.choices == r.choices && l.replyHelp == r.replyHelp && l.readAloud == r.readAloud
+            && l.isHeld == r.isHeld && l.offersReply == r.offersReply
+    }
+
+    var body: some View {
+        TranscriptRequestActions.didDrawChips(actions.sequence)
+        let (spacing, sequence, choices, sends) = (actions.spacing, actions.sequence, actions.choices, actions.sends)
+        let (replyHelp, readAloud, isHeld) = (actions.replyHelp, actions.readAloud, actions.isHeld)
+        return ChoiceFlowLayout(spacing: spacing) {
             if !chosen || isHeld {
                 ForEach(Array((choices?.labels(for: sequence) ?? []).enumerated()), id: \.offset) { index, label in
                     let isDrafted = !sends && drafted.contains(label)
                     Button {
+                        if isDrafted { return actions.chooseDrafted(label) }
                         if sends {
                             chosen = true
                             // An answered request loses its Stop button, so it stops reading too.
                             if let readAloud { TranscriptReadAloud.shared.stop(readAloud) }
                         }
-                        onChoose(label)
+                        actions.onChoose(label)
                     } label: {
                         // A Mac bordered button keeps one line unless told otherwise, and would truncate. A
                         // label that wraps fills the row, rather than stopping at its widest line.
@@ -169,8 +215,8 @@ public struct TranscriptRequestActions: View {
                     .modifier(TouchTarget())
                 }
             }
-            if offersReply {
-                Button(action: onReply) {
+            if actions.offersReply {
+                Button(action: actions.onReply) {
                     Label("Reply", systemImage: "arrowshape.turn.up.left")
                 }
                 .help(replyHelp)
@@ -191,6 +237,19 @@ public struct TranscriptRequestActions: View {
         // is already primary.
         .tint(.primary)
         #endif
+    }
+}
+
+private struct TranscriptReplyDraftKey: EnvironmentKey {
+    static let defaultValue: ComposerDraft? = nil
+}
+
+extension EnvironmentValues {
+    /// The channel's own draft, set over its transcript, whose request choices show a check once
+    /// they're in it.
+    public var transcriptReplyDraft: ComposerDraft? {
+        get { self[TranscriptReplyDraftKey.self] }
+        set { self[TranscriptReplyDraftKey.self] = newValue }
     }
 }
 

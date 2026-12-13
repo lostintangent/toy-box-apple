@@ -141,6 +141,7 @@ struct ChannelDetailView: View {
             ZStack {
                 ConversationTranscript(store: store)
                     .id(ObjectIdentifier(store))
+                    .environment(\.transcriptReplyDraft, model.composerSession(for: store).draft)
             }
             .overlay(alignment: .top) {
                 ReconnectingNotice(failure: store.phase.message, isBelowFind: interaction.isFinding)
