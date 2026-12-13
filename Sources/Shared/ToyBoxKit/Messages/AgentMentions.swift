@@ -27,9 +27,10 @@ extension AgentMentions {
         removingLeadingMentions(from: content, handles: Set(["everyone"] + agents.map(\.handle)))
     }
 
-    /// `removingLeadingMentions` with the known handles, including "everyone", already derived.
+    /// `removingLeadingMentions` with the known handles, including "everyone", already derived. A
+    /// message that opens with code, like an indented "    @ada run this", keeps its text whole.
     static func removingLeadingMentions(from content: String, handles: Set<String>) -> String {
-        guard mayMention(content) else { return content }
+        guard opensWithMention(content) else { return content }
         var body = content
         // The pattern is anchored, so only a match at the start counts.
         while let match = body.prefixMatch(of: leadingMentionPattern) {
@@ -39,9 +40,12 @@ extension AgentMentions {
         return body.isEmpty ? content : body
     }
 
-    /// Whether a message opens with a mention, like "@Ada, take this".
+    /// Whether a message opens with a mention, like "@Ada, take this". One in code, like an indented
+    /// "    @ada run this", is text, as the transcript draws it.
     static func opensWithMention(_ content: String) -> Bool {
-        mayMention(content) && content.prefixMatch(of: leadingMentionPattern) != nil
+        guard mayMention(content), let match = content.prefixMatch(of: leadingMentionPattern) else { return false }
+        let at = content.index(before: match.1.startIndex)
+        return !MarkdownBlock.codeRanges(in: content).contains { $0.contains(at) }
     }
 
     public static func ranges(of token: String, in text: String) -> [Range<String.Index>] {
