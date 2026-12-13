@@ -395,6 +395,48 @@ struct ShellTests {
         }
     }
 
+    @Test func anOpenCardReportsItsFrameOnlyWhenItResizesNotAsTheListScrolls() async throws {
+        let card = ResizingCard()
+        let list = List {
+            ForEach(0..<30, id: \.self) { index in
+                if index == 2 {
+                    Text("Card").frame(maxWidth: .infinity).frame(height: card.height)
+                        .onResize { card.frames.append($0) }
+                } else {
+                    Text("Row \(index)").frame(height: 61 + CGFloat(index % 3) / 3)
+                }
+            }
+        }
+        .listStyle(.plain)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        let host = UIHostingController(rootView: list)
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+        let scroll = try #require(scrollViews(in: host.view).first { $0 is UICollectionView })
+        try await waitUntil("the card's first report", in: host.view) { !card.frames.isEmpty }
+
+        // The card moves through fractional positions, like a finger's, at which a frame in global
+        // space can differ in its size's last digits.
+        for step in 1...60 {
+            scroll.contentOffset.y = CGFloat(step) * 7 / 3
+            host.view.layoutIfNeeded()
+        }
+        #expect(card.frames.count == 1, "Reported \(card.frames.map(\.size)) while only moving.")
+        #expect(abs((card.frames.first?.height ?? 0) - (288 + 1 / 3)) < 0.01)
+
+        card.height = 300
+        try await waitUntil("the card's resize report", in: host.view) { card.frames.count == 2 }
+        #expect(card.frames.last?.height == 300, "A real resize still reports.")
+        #expect(card.frames.last?.minY != card.frames.first?.minY, "The frame is in global space, where it scrolled.")
+    }
+
+    private func scrollViews(in view: UIView) -> [UIScrollView] {
+        [view as? UIScrollView].compactMap(\.self) + view.subviews.flatMap(scrollViews)
+    }
+
     /// Expects the titles of the columns a window's channel split view settles on showing: its one screen
     /// while collapsed, and otherwise the list and the channel, unless the list is hidden.
     private func expectColumns(_ expected: [String], in window: UIWindow, _ comment: Comment? = nil,
@@ -2159,3 +2201,10 @@ extension AppModel {
         return try #require(catalogs.first(at: address))
     }
 }
+
+/// A list row's height, and the frames it reports as it resizes.
+@MainActor @Observable private final class ResizingCard {
+    var height: CGFloat = 288 + 1 / 3
+    var frames: [CGRect] = []
+}
+

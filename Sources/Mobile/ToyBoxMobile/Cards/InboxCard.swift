@@ -28,7 +28,6 @@ struct InboxCard: View {
     /// The tallest the card can be and still fit in the list's visible area.
     let maxHeight: CGFloat
     @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -71,9 +70,9 @@ struct InboxCard: View {
         .padding(Self.margin)
         // A lifted card's surface comes from the list, so it rides the card's shrink into its row.
         .background {
-            if !isLifted { CardSurface(surface: shown.surface, tint: shown.tint(in: colorScheme)) }
+            if !isLifted { CardSurface(waiting: shown.isWaiting) }
         }
-        .preference(key: InboxCardShown.self, value: isLifted ? shown : nil)
+        .preference(key: InboxCardWaits.self, value: isLifted ? shown.isWaiting : nil)
         // The lifted copy leaves as its card lands in a row. Anything in it that animated on the way out,
         // like a sent card's messages, would hold it over the row until the landing ends.
         .transaction { if isLifted && cards.opened != inbox.target { $0.animation = nil } }
@@ -250,28 +249,6 @@ private struct InboxReplyPrompt: View {
     }
 }
 
-private struct InboxSendFace: View {
-    let isActive: Bool
-    var isSending = false
-
-    var body: some View {
-        Group {
-            if isSending {
-                ProgressView().frame(width: 32, height: 32)
-            } else {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 32, height: 32)
-                    .background(isActive ? Color.accentColor : Color(uiColor: .quaternaryLabel), in: Circle())
-                    .foregroundStyle(isActive ? .white : .secondary)
-            }
-        }
-        .frame(width: 44, height: 44)
-        .contentShape(Rectangle())
-        .accessibilityShowsLargeContentViewer()
-    }
-}
-
 /// The card's reply on the channel's own draft, so leaving keeps what you typed. The card at rest and
 /// its lifted copy show the same field, so lifting changes only the keyboard. At rest, the words lift
 /// the card, so reading never raises the keyboard, and the photo button lifts it with Photos open.
@@ -288,7 +265,7 @@ struct InboxReplyField: View {
     @ViewState private var photoItems: [PhotosPickerItem] = []
     @ViewState private var reattachingImageID: UUID?
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(InboxCardReply.self) private var reply
+    @Environment(InboxCardHold.self) private var hold
 
     /// Text that centers on the photo button and Send at one line, with the space below it outside
     /// the text view, as in the channel composer, so the caret never scrolls onto the field's edge.
@@ -298,7 +275,7 @@ struct InboxReplyField: View {
     static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
 
     private var session: ComposerSession {
-        reply.session(for: composer, isOpen: cards.opened == inbox.target || cards.landing == inbox.target)
+        hold.session(for: composer, isOpen: cards.opened == inbox.target || cards.landing == inbox.target)
     }
     private var draft: ComposerDraft { composer.draft }
     private var isSending: Bool { cards.sending?.target == inbox.target }
@@ -336,10 +313,11 @@ struct InboxReplyField: View {
                 } else {
                     words
                 }
-                Button(action: send) { InboxSendFace(isActive: canSend, isSending: isSending) }
+                Button(action: send) { ComposerSendLabel(isActive: canSend, isWaiting: isSending) }
                     .buttonStyle(.plain)
                     .disabled(!canSend || scenePhase != .active)
                     .accessibilityLabel("Send Reply")
+                    .accessibilityShowsLargeContentViewer()
             }
             .padding(.horizontal, 4)
         }
@@ -361,7 +339,7 @@ struct InboxReplyField: View {
         // The lifted copy stays through its landing, so it can lift again without appearing again.
         .onChange(of: isEditing, initial: true) { _, isEditing in
             guard isEditing else { return }
-            if reply.takeOpensPhotos() {
+            if hold.takeOpensPhotos() {
                 showPhotos = true
             } else if let words = cards.takeAddition(for: inbox.target) {
                 session.addToReply(words)
@@ -421,7 +399,7 @@ struct InboxReplyField: View {
             showPhotos = true
         } else {
             cards.lift(inbox.target)
-            if cards.isLifted { reply.opensPhotos() }
+            if cards.isLifted { hold.opensPhotos() }
         }
     }
 
@@ -432,12 +410,12 @@ struct InboxReplyField: View {
     }
 }
 
-extension InboxCards.Inbox {
+private extension CardSurface {
     /// A card that waits for you wears the request's wash, and one with only messages the agent bubble's.
-    var surface: TranscriptSurface { isWaiting ? .pendingAgent : .agent }
-
-    func tint(in colorScheme: ColorScheme) -> Color {
-        isWaiting ? .orange : .secondary
+    init(waiting: Bool, base: Bool = false, wash: Bool = true, edge: Bool = true, shadow: Bool = false,
+         animations: Animations = Animations()) {
+        self.init(surface: waiting ? .pendingAgent : .agent, tint: waiting ? .orange : .secondary, base: base,
+                  wash: wash, edge: edge, shadow: shadow, animations: animations)
     }
 }
 
@@ -478,9 +456,14 @@ extension View {
     }
 }
 
-/// The row the lifted card rises from and lands back in, in global space. Only that row reports its
-/// frame, from the moment its card lifts, so a card from Message draws straight over its row, and the
-/// row never grows beneath it.
+/// What the list holds for its open card. Its row reports its frame in global space, from the moment
+/// its card lifts, so a card from Message draws straight over its row, and the row never grows beneath
+/// it. Its copy at rest and its lifted copy share its reply, so a Send from either waits for the same
+/// photos. The reply ends once its card has closed with no photos still loading, so a card opened again
+/// starts at the draft's end, as the channel's composer does, whatever the channel did to its words
+/// meanwhile. The list puts the keyboard away the moment the card stops being lifted, however it
+/// leaves, since the field would otherwise keep the focus until the card's motion removes it, holding
+/// the keyboard up until the card lands.
 @MainActor @Observable private final class InboxCardHold {
     struct Row: Equatable {
         var target: ChannelTarget
@@ -488,9 +471,41 @@ extension View {
     }
 
     var row: Row?
+    @ObservationIgnored private var session: ComposerSession?
+    @ObservationIgnored private var photosRequested = false
 
     func frame(of target: ChannelTarget?) -> CGRect? {
         row.flatMap { $0.target == target ? $0.frame : nil }
+    }
+
+    /// The open card's session. A card on its way out after its reply ended gets one of its own, so
+    /// nothing it does outlasts it.
+    func session(for composer: ChannelComposerSession, isOpen: Bool) -> ComposerSession {
+        if let session, session.composer === composer { return session }
+        let session = ComposerSession(composer: composer)
+        if isOpen { self.session = session }
+        return session
+    }
+
+    var isLoadingPhotos: Bool { session?.isLoadingAttachments == true }
+
+    /// Asks the lifted copy to open Photos as it lifts.
+    func opensPhotos() { photosRequested = true }
+
+    func takeOpensPhotos() -> Bool {
+        defer { photosRequested = false }
+        return photosRequested
+    }
+
+    /// Puts the keyboard away, and drops a Photos request that a lift ended before its copy arrived.
+    func resign() {
+        photosRequested = false
+        session?.editor.resign()
+    }
+
+    func end() {
+        session = nil
+        photosRequested = false
     }
 }
 
@@ -526,51 +541,10 @@ private struct InboxCardRow: ViewModifier {
     }
 }
 
-/// The open card's reply, which its copy at rest and its lifted copy share, so a Send from either waits
-/// for the same photos. It ends once its card has closed with no photos still loading, so a card opened
-/// again starts at the draft's end, as the channel's composer does, whatever the channel did to its
-/// words meanwhile. The list puts the keyboard away the moment the card stops being lifted, however it
-/// leaves, since the field would otherwise keep the focus until the card's motion removes it, holding
-/// the keyboard up until the card lands.
-@MainActor @Observable private final class InboxCardReply {
-    @ObservationIgnored private var session: ComposerSession?
-    @ObservationIgnored private var photosRequested = false
-
-    /// The open card's session. A card on its way out after its reply ended gets one of its own, so
-    /// nothing it does outlasts it.
-    func session(for composer: ChannelComposerSession, isOpen: Bool) -> ComposerSession {
-        if let session, session.composer === composer { return session }
-        let session = ComposerSession(composer: composer)
-        if isOpen { self.session = session }
-        return session
-    }
-
-    var isLoadingPhotos: Bool { session?.isLoadingAttachments == true }
-
-    /// Asks the lifted copy to open Photos as it lifts.
-    func opensPhotos() { photosRequested = true }
-
-    func takeOpensPhotos() -> Bool {
-        defer { photosRequested = false }
-        return photosRequested
-    }
-
-    /// Puts the keyboard away, and drops a Photos request that a lift ended before its copy arrived.
-    func resign() {
-        photosRequested = false
-        session?.editor.resign()
-    }
-
-    func end() {
-        session = nil
-        photosRequested = false
-    }
-}
-
-/// The inbox the list's lifted card shows, whose surface the list draws beneath it.
-private struct InboxCardShown: PreferenceKey {
-    static let defaultValue: InboxCards.Inbox? = nil
-    static func reduce(value: inout InboxCards.Inbox?, nextValue: () -> InboxCards.Inbox?) {
+/// Whether the list's lifted card waits for you, which its surface beneath it shows.
+private struct InboxCardWaits: PreferenceKey {
+    static let defaultValue: Bool? = nil
+    static func reduce(value: inout Bool?, nextValue: () -> Bool?) {
         value = value ?? nextValue()
     }
 }
@@ -583,18 +557,15 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
     let lifted: (ChannelTarget, CGFloat) -> Card
     let row: (ChannelTarget) -> Row
     @ViewState private var hold = InboxCardHold()
-    @ViewState private var reply = InboxCardReply()
-    /// The inbox the lifted card last showed. A card landing in its row is gone before its surface is,
-    /// so the surface keeps its look.
-    @ViewState private var shown: InboxCards.Inbox?
+    /// Whether the lifted card last waited for you. A card landing in its row is gone before its
+    /// surface is, so the surface keeps its look.
+    @ViewState private var waited = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         let target = cards.isLifted ? cards.opened : cards.landing
         content
             .environment(hold)
-            .environment(reply)
             // Leaving the app or the channel leaving the list only lowers the card.
             .cardList(isLifted: cards.isLifted, target: cards.opened, targets: targets, endsWhenChanging: [],
                       end: cards.lower) { list in
@@ -619,15 +590,15 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                     // The card is already there in its row, so it lifts without fading in. Only the
                     // keyboard moves it.
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
-                    .environment(reply)
+                    .environment(hold)
                 }
             }
             .onChange(of: context) { cards.leave() }
             .onChange(of: cards.isLifted) { _, isLifted in
-                if !isLifted { reply.resign() }
+                if !isLifted { hold.resign() }
             }
-            .onChange(of: cards.opened == nil && cards.landing == nil && !reply.isLoadingPhotos) { _, ends in
-                if ends { reply.end() }
+            .onChange(of: cards.opened == nil && cards.landing == nil && !hold.isLoadingPhotos) { _, ends in
+                if ends { hold.end() }
             }
     }
 
@@ -655,14 +626,12 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
             }
         }
         .clipShape(CardShape())
-        .backgroundPreferenceValue(InboxCardShown.self) { inbox in
-            let inbox = inbox ?? shown
-            CardSurface(surface: inbox?.surface ?? .agent, tint: inbox?.tint(in: colorScheme) ?? .secondary,
-                        base: isOpen, wash: isOpen, edge: isOpen, shadow: cards.isLifted,
+        .backgroundPreferenceValue(InboxCardWaits.self) { waits in
+            CardSurface(waiting: waits ?? waited, base: isOpen, wash: isOpen, edge: isOpen, shadow: cards.isLifted,
                         animations: .init(base: fades, wash: fades, edge: fades, shadow: cards.isLifted ? nil : lands))
         }
-        .onPreferenceChange(InboxCardShown.self) { inbox in
-            if let inbox { shown = inbox }
+        .onPreferenceChange(InboxCardWaits.self) { waits in
+            if let waits { waited = waits }
         }
         .accessibilityAddTraits(cards.isLifted ? .isModal : [])
         .accessibilityHidden(!cards.isLifted)
