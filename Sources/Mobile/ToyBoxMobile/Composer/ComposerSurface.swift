@@ -428,6 +428,7 @@ struct ComposerAttachmentLabel: View {
             .font(.system(size: 17))
             .foregroundStyle(Color.primary)
             .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
     }
 }
 

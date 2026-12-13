@@ -297,7 +297,9 @@ struct InboxReplyField: View {
     static let fill = Color(uiColor: .tertiarySystemFill)
     static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
 
-    private var session: ComposerSession { reply.session(for: composer) }
+    private var session: ComposerSession {
+        reply.session(for: composer, isOpen: cards.opened == inbox.target || cards.landing == inbox.target)
+    }
     private var draft: ComposerDraft { composer.draft }
     private var isSending: Bool { cards.sending?.target == inbox.target }
     private var canSend: Bool { session.canSend && !isSending }
@@ -314,7 +316,9 @@ struct InboxReplyField: View {
                 notice.padding(.horizontal, 12).padding(.top, 10)
             }
             HStack(alignment: .bottom, spacing: 0) {
+                // The card at rest is a list row, where a default button takes the whole row's taps.
                 Button(action: attach) { ComposerAttachmentLabel() }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Attach images and videos")
                     .accessibilityShowsLargeContentViewer()
                 if isEditing {
@@ -523,19 +527,25 @@ private struct InboxCardRow: ViewModifier {
 }
 
 /// The open card's reply, which its copy at rest and its lifted copy share, so a Send from either waits
-/// for the same photos. The list puts the keyboard away the moment the card stops being lifted, however
-/// it leaves, since the field would otherwise keep the focus until the card's motion removes it,
-/// holding the keyboard up until the card lands.
+/// for the same photos. It ends once its card has closed with no photos still loading, so a card opened
+/// again starts at the draft's end, as the channel's composer does, whatever the channel did to its
+/// words meanwhile. The list puts the keyboard away the moment the card stops being lifted, however it
+/// leaves, since the field would otherwise keep the focus until the card's motion removes it, holding
+/// the keyboard up until the card lands.
 @MainActor @Observable private final class InboxCardReply {
     @ObservationIgnored private var session: ComposerSession?
     @ObservationIgnored private var photosRequested = false
 
-    func session(for composer: ChannelComposerSession) -> ComposerSession {
+    /// The open card's session. A card on its way out after its reply ended gets one of its own, so
+    /// nothing it does outlasts it.
+    func session(for composer: ChannelComposerSession, isOpen: Bool) -> ComposerSession {
         if let session, session.composer === composer { return session }
         let session = ComposerSession(composer: composer)
-        self.session = session
+        if isOpen { self.session = session }
         return session
     }
+
+    var isLoadingPhotos: Bool { session?.isLoadingAttachments == true }
 
     /// Asks the lifted copy to open Photos as it lifts.
     func opensPhotos() { photosRequested = true }
@@ -545,7 +555,16 @@ private struct InboxCardRow: ViewModifier {
         return photosRequested
     }
 
-    func resign() { session?.editor.resign() }
+    /// Puts the keyboard away, and drops a Photos request that a lift ended before its copy arrived.
+    func resign() {
+        photosRequested = false
+        session?.editor.resign()
+    }
+
+    func end() {
+        session = nil
+        photosRequested = false
+    }
 }
 
 /// The inbox the list's lifted card shows, whose surface the list draws beneath it.
@@ -606,6 +625,9 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
             .onChange(of: context) { cards.leave() }
             .onChange(of: cards.isLifted) { _, isLifted in
                 if !isLifted { reply.resign() }
+            }
+            .onChange(of: cards.opened == nil && cards.landing == nil && !reply.isLoadingPhotos) { _, ends in
+                if ends { reply.end() }
             }
     }
 
