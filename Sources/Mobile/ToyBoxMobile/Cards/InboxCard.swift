@@ -150,40 +150,29 @@ private struct InboxCardHeadingTarget: Shape {
 
 /// One message for you, with its time ending its first line. The lead, the inbox's usual voice, goes
 /// unnamed, and a member's name and avatar start the line. An ordinary message is unread, with a dot in
-/// the mark's column, and tapping it reads through it. An open request says it needs your reply, then
-/// sits on the transcript's wash with its attachments and choices.
+/// the mark's column, and tapping it reads through it. An open request has the waiting mark there
+/// instead, and sits on the transcript's wash with its attachments and choices.
 private struct InboxCardMessage: View {
     let message: ChannelMessage
     let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
     let cards: InboxCards
     let now: Date
-    @Environment(\.colorScheme) private var colorScheme
 
     private var isRequest: Bool { message.request == true }
     private var date: Date? { try? Date(message.timestamp, strategy: .iso8601) }
 
     var body: some View {
         if isRequest {
-            VStack(alignment: .leading, spacing: 8) {
-                firstLine {
-                    HStack(spacing: 6) {
-                        Image(systemName: Channel.Attention.waiting.symbol)
-                            .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
-                        Text("Needs your reply").fontWeight(.semibold)
-                    }
-                    .font(.footnote)
-                }
-                request
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                mark(.waiting, line: .body)
+                firstLine { request }
             }
-            .padding(.leading, InboxCard.column)
         } else {
             let member = inbox.member(of: message)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    InboxUnreadDot(diameter: 10, font: member == nil ? .body : .footnote)
-                        .frame(width: 28)
-                        .frame(width: InboxCard.column, alignment: .leading)
+                    mark(.unread, line: member == nil ? .body : .footnote)
                     VStack(alignment: .leading, spacing: 4) {
                         if let member {
                             firstLine {
@@ -213,6 +202,13 @@ private struct InboxCardMessage: View {
     /// Reads the channel through this message, which leaves with every message before it.
     private func read() {
         cards.read(through: message.sequence, in: inbox, on: catalog)
+    }
+
+    /// The message's mark in the column before its words, centered on their first line, under the row's avatar.
+    private func mark(_ attention: Channel.Attention, line: Font) -> some View {
+        InboxMark(attention, dot: 10, symbol: .footnote.weight(.semibold), line: line)
+            .frame(width: 28)
+            .frame(width: InboxCard.column, alignment: .leading)
     }
 
     /// A line that ends with the message's time.

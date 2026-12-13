@@ -38,8 +38,8 @@ struct ChannelInbox: View {
     static let label = Color(nsColor: .labelColor)
     /// The popover's glass is lighter than `secondaryLabelColor` assumes, which leaves its text under 4.5:1.
     static let secondaryText = label.opacity(0.7)
-    /// Where an unread message's dot sits, before its first line.
-    static let gutter: CGFloat = 14
+    /// A channel row's mark column and its gap, where each message's mark sits before its words.
+    static let gutter: CGFloat = 16 + 6
 
     var body: some View {
         let listing = model.listing(for: catalog)
@@ -137,8 +137,8 @@ struct ChannelInbox: View {
 
 /// One message for you, with its time ending its first line. The lead, the inbox's usual voice, goes
 /// unnamed, and a member's name and avatar start the line. An ordinary message is unread, with a dot in
-/// its gutter, and clicking it reads through it, so its text isn't selectable. An open request says it
-/// needs your reply, then sits on the transcript's wash with its attachments and answers.
+/// its gutter, and clicking it reads through it, so its text isn't selectable. An open request has the
+/// waiting mark there instead, and sits on the transcript's wash with its attachments and answers.
 private struct ChannelInboxMessage: View {
     let message: ChannelMessage
     let channelID: String
@@ -159,24 +159,15 @@ private struct ChannelInboxMessage: View {
 
     var body: some View {
         if isRequest {
-            VStack(alignment: .leading, spacing: 6) {
-                firstLine {
-                    HStack(spacing: 6) {
-                        Image(systemName: Channel.Attention.waiting.symbol)
-                            .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
-                        Text("Needs your reply").fontWeight(.semibold)
-                            .foregroundStyle(ChannelInbox.label)
-                    }
-                    .font(.system(size: 12 * scale))
-                    .accessibilityElement(children: .combine)
-                }
-                request
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                mark(.waiting, lineSize: TranscriptKit.TranscriptMarkdown.bodySize)
+                    .help("Needs your reply")
+                firstLine { request }
             }
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    InboxUnreadDot(diameter: 7, font: .system(size: (member == nil ? TranscriptKit.TranscriptMarkdown.bodySize : 12) * scale))
-                        .frame(width: ChannelInbox.gutter, alignment: .leading)
+                    mark(.unread, lineSize: member == nil ? TranscriptKit.TranscriptMarkdown.bodySize : 12)
                     VStack(alignment: .leading, spacing: 4) {
                         if let member {
                             firstLine {
@@ -211,6 +202,14 @@ private struct ChannelInboxMessage: View {
             .onTapGesture(perform: onRead)
             .help("Mark as Read")
         }
+    }
+
+    /// The message's mark in the gutter before its words, centered on their first line, in a channel
+    /// row's mark column.
+    private func mark(_ attention: Channel.Attention, lineSize: CGFloat) -> some View {
+        InboxMark(attention, dot: 7, symbol: .system(size: 13), line: .system(size: lineSize * scale))
+            .frame(width: 16)
+            .frame(width: ChannelInbox.gutter, alignment: .leading)
     }
 
     /// A line that ends with the message's time.
