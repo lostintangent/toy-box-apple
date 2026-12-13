@@ -252,10 +252,8 @@ public final class ComposerDraft {
         text = Self.joined(text, words.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    public func isSendable(hasAdditionalContent: @autoclosure () -> Bool = false,
-                           isLoadingAdditionalAttachments: @autoclosure () -> Bool = false) -> Bool {
-        (hasContent || hasAdditionalContent()) && !(isLoadingAttachments || isLoadingAdditionalAttachments())
-            && !hasUnreadableAttachment && !isOverLimit
+    public func isSendable(hasAdditionalContent: @autoclosure () -> Bool = false) -> Bool {
+        (hasContent || hasAdditionalContent()) && !isLoadingAttachments && !hasUnreadableAttachment && !isOverLimit
     }
 
     public func removeAttachment(id: UUID) {
@@ -416,6 +414,14 @@ public final class ComposerDraft {
 
     public func attachFiles(_ urls: [URL]) {
         attachFiles(urls, allowingLocalPaths: false)
+    }
+
+    /// Holds Send while `load` brings in attachments the draft doesn't read itself, like photos still
+    /// arriving from the phone's picker, so no composer sharing the draft sends without them.
+    public func loadingAttachments(_ load: () async -> Void) async {
+        loadingAttachmentCount += 1
+        defer { loadingAttachmentCount -= 1 }
+        await load()
     }
 
     public func attachFiles(_ urls: [URL], allowingLocalPaths: Bool) {

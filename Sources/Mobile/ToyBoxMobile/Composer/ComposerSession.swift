@@ -21,7 +21,6 @@ final class ComposerSession {
     /// Height of the composer bar, used to sit the list 8 points above the glass now that the
     /// overlay comes after `.safeAreaBar`.
     var mentionBarHeight: CGFloat = 0
-    private var photoImportCount = 0
     var store: ChannelStore { composer.store }
     var draft: ComposerDraft { composer.draft }
 
@@ -85,12 +84,9 @@ final class ComposerSession {
         editor.selection = NSRange(location: self.draft.text.utf16.count, length: 0)
     }
 
-    var isLoadingAttachments: Bool { photoImportCount > 0 || draft.isLoadingAttachments }
-
     var canSend: Bool {
         !editor.hasMarkedText && !dictation.holdsSend
-            && composer.canSend(hasAdditionalContent: dictation.hasWords,
-                                isLoadingAdditionalAttachments: photoImportCount > 0)
+            && composer.canSend(hasAdditionalContent: dictation.hasWords)
     }
 
     @discardableResult
@@ -126,42 +122,42 @@ final class ComposerSession {
     }
 
     func importPhotos(_ items: [PhotosPickerItem]) async {
-        photoImportCount += 1
-        defer { photoImportCount -= 1 }
-        var failures: [String] = []
-        for (index, item) in items.enumerated() {
-            if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
-                let name = "Video \(index + 1)"
+        await draft.loadingAttachments {
+            var failures: [String] = []
+            for (index, item) in items.enumerated() {
+                if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+                    let name = "Video \(index + 1)"
+                    do {
+                        switch try await item.loadTransferable(type: PickedVideo.self)?.video {
+                        case .success(var video):
+                            video.name = "\(name).\(UTType(mimeType: video.mimeType)?.preferredFilenameExtension ?? "mov")"
+                            draft.append(video)
+                        case .failure(let error): failures.append(ComposerDraft.failure(error, name: name))
+                        case nil: failures.append("\(name): No readable video was provided.")
+                        }
+                    } catch {
+                        failures.append("\(name): \(error.localizedDescription)")
+                    }
+                    continue
+                }
+                guard let type = item.supportedContentTypes.first(where: { $0.conforms(to: .image) }),
+                      let mimeType = type.preferredMIMEType else {
+                    failures.append("Photo \(index + 1): Only images and videos can be attached.")
+                    continue
+                }
+                let name = "Photo \(index + 1).\(type.preferredFilenameExtension ?? "image")"
                 do {
-                    switch try await item.loadTransferable(type: PickedVideo.self)?.video {
-                    case .success(var video):
-                        video.name = "\(name).\(UTType(mimeType: video.mimeType)?.preferredFilenameExtension ?? "mov")"
-                        draft.append(video)
-                    case .failure(let error): failures.append(ComposerDraft.failure(error, name: name))
-                    case nil: failures.append("\(name): No readable video was provided.")
+                    if let data = try await item.loadTransferable(type: Data.self) {
+                        draft.append(.init(name: name, mimeType: mimeType, data: data))
+                    } else {
+                        failures.append("\(name): No readable image data was provided.")
                     }
                 } catch {
                     failures.append("\(name): \(error.localizedDescription)")
                 }
-                continue
             }
-            guard let type = item.supportedContentTypes.first(where: { $0.conforms(to: .image) }),
-                  let mimeType = type.preferredMIMEType else {
-                failures.append("Photo \(index + 1): Only images and videos can be attached.")
-                continue
-            }
-            let name = "Photo \(index + 1).\(type.preferredFilenameExtension ?? "image")"
-            do {
-                if let data = try await item.loadTransferable(type: Data.self) {
-                    draft.append(.init(name: name, mimeType: mimeType, data: data))
-                } else {
-                    failures.append("\(name): No readable image data was provided.")
-                }
-            } catch {
-                failures.append("\(name): \(error.localizedDescription)")
-            }
+            if !failures.isEmpty { draft.error = failures.joined(separator: "\n") }
         }
-        if !failures.isEmpty { draft.error = failures.joined(separator: "\n") }
     }
 
     static func imageIsReadable(_ data: Data) -> Bool { UIImage(data: data) != nil }

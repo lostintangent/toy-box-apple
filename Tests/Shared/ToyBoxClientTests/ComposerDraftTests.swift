@@ -14,12 +14,29 @@ struct ComposerDraftTests {
         let draft = ComposerDraft(imageIsReadable: { _ in true })
         #expect(!draft.isSendable())
         #expect(draft.isSendable(hasAdditionalContent: true))
-        #expect(!draft.isSendable(hasAdditionalContent: true, isLoadingAdditionalAttachments: true))
         draft.text = String(repeating: "a", count: ChannelMessage.maxLength)
         #expect(draft.isSendable())
         draft.text += "a"
         #expect(draft.isOverLimit)
         #expect(!draft.isSendable(hasAdditionalContent: true))
+    }
+
+    /// Every composer on a channel shares its draft, so one still taking photos from Photos holds Send
+    /// in the others too.
+    @Test func attachmentsTheAppStillLoadsHoldSendUntilTheyLand() async throws {
+        let draft = ComposerDraft(imageIsReadable: { _ in true })
+        draft.text = "Here's the room"
+        let (arrival, arrive) = AsyncStream.makeStream(of: Void.self)
+        let loading = Task {
+            await draft.loadingAttachments {
+                for await _ in arrival { break }
+            }
+        }
+        try await eventually { draft.isLoadingAttachments }
+        #expect(!draft.isSendable())
+        arrive.yield()
+        await loading.value
+        #expect(!draft.isLoadingAttachments && draft.isSendable())
     }
 
     @Test func keptWordsLandOneBlankLineAfterTheDraftWhateverWhitespaceItEndsIn() {
