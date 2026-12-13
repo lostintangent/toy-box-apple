@@ -5,173 +5,63 @@ import Testing
 @testable import ToyBoxClient
 import ToyBoxTesting
 
-/// The phone's inbox cards, from a tap opening one to a reply shrinking back into its row and its
-/// check settling, with the inbox rule, the outbox and beats the test ends.
+/// The Inbox page's cards, from a choice or a typed reply to the outbox taking it, with the choice
+/// rule, the channel's own draft and beats the test ends.
 @Suite(.timeLimit(.minutes(1))) @MainActor
 struct InboxCardsTests {
     let beats: CardBeats
-    let checks: CardChecks
     let draft = ComposerDraft(imageIsReadable: { _ in false })
 
     init() {
         beats = CardBeats()
-        checks = CardChecks(animate: beats.animate, pause: beats.pause)
     }
 
-    @Test func aChoiceClosesItsCardWithTheCheckOnceTheOutboxHasItAndNothingElseOpens() async throws {
-        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)]) { post, number in
-            try CardServer.accepted(post, keepOpen: number == 1)
+    @Test func aChoiceSendsAsWrittenAndAnswersItsRequestOnItsOwnServer() async throws {
+        let home = try await CardServer.start(waiting: [("a", 12)])
+        defer { home.end() }
+        let work = try await CardServer.start(waiting: [("a", 7)]) { post, _ in
+            try CardServer.accepted(post, keepOpen: true)
         }
-        defer { server.end() }
+        defer { work.end() }
         var announcements: [String] = []
         let cards = cards { announcements.append($0) }
-        let target = server.target
-        let inboxes = [server.catalog].inboxes()
-        let (a, b) = try (#require(inboxes[target("a")]), #require(inboxes[target("b")]))
-        #expect(cards.card(in: inboxes) == nil, "Nothing opens until the person taps a row")
-        cards.open(b)
-        #expect(cards.card(in: inboxes) == b)
-        #expect(cards.rows(in: inboxes) == [target("a"): .waiting(a), target("b"): .card(b)],
-                "The open card replaces its row")
-        #expect(cards.hiddenLines(in: inboxes, order: ["a", "x", "b", "y"].map(target)) == [target("x"), target("b")],
-                "The open card's row and the row above it hide their lines")
+        let a = work.inbox("a")
 
-        await cards.send("Near the entrance", to: try #require(b.messages.last), in: b, on: server.catalog)
-        #expect(server.outbox.messages(in: "b", on: server.catalog.api.baseURL).map(\.text) == ["Near the entrance"])
-        #expect(server.outbox.messages(in: "b", on: server.catalog.api.baseURL).map(\.request) == [7],
+        await cards.send("Near the entrance", to: try #require(a.messages.last), in: a, on: work.catalog)
+        #expect(work.outbox.messages(in: "a", on: work.catalog.api.baseURL).map(\.request) == [7],
                 "A choice answers its request")
-        #expect(cards.replying == nil && cards.phase == nil,
-                "The card shrinks straight back into its row while the reply is still sending")
-        #expect(checks.rows == [target("b"): .sent], "Its row wears the check")
-        #expect([server.catalog].inboxes() == [target("a"): a], "Its inbox goes as the outbox takes the reply")
-        #expect(cards.card(in: [target("a"): a]) == nil, "Answering a card never opens the next")
-        #expect(announcements == ["Reply sent in b"])
+        #expect(cards.replying == nil && cards.phase == nil, "The card lets the reply go while it's still sending")
+        #expect(announcements == ["Reply sent in a"] && beats.motions == [.sent])
 
-        try await eventually(observing: server.mock) { server.mock.pendingResponseCount == 1 }
-        #expect(server.posts.map(\.content) == ["Near the entrance"], "A choice goes as written")
-        server.mock.finishPendingResponses()
-        try await eventually { server.outbox.messages(in: "b", on: server.catalog.api.baseURL).isEmpty }
-        #expect([server.catalog].inboxes() == [target("a"): a], "A confirmed answer never reopens while the catalog catches up")
-
-        cards.open(a)
-        await cards.send("Beside the desks", to: try #require(a.messages.last), in: a, on: server.catalog)
-        #expect(checks.rows == [target("b"): .sent, target("a"): .sent], "Answering another card leaves the first check in place")
-        #expect([server.catalog].inboxes().isEmpty)
-        try await beats.end(.seconds(2.35))
-        try await eventually { checks[target("b")] == .settling }
-        #expect(checks[target("a")] == .sent, "Each row settles on its own")
-        try await beats.end(.seconds(2.35))
-        try await beats.end(.seconds(0.45))
-        try await beats.end(.seconds(0.45))
-        try await eventually { checks.rows.isEmpty }
-        #expect(beats.motions == [.open, .sent, .open, .sent, .settle, .settle])
-        try await eventually { server.outbox.messages(in: "a", on: server.catalog.api.baseURL).isEmpty }
-        #expect(Set(server.posts.map(\.id)).count == 2)
+        try await eventually(observing: work.mock) { work.mock.pendingResponseCount == 1 }
+        #expect(work.posts.map(\.content) == ["Near the entrance"], "A choice goes as written")
+        #expect(home.posts.isEmpty, "The other server's request still waits")
+        work.mock.finishPendingResponses()
+        try await eventually { work.outbox.messages(in: "a", on: work.catalog.api.baseURL).isEmpty }
     }
 
-    @Test func aCardOpensOnlyWhenTappedTakesNewMessagesAndNeverReopensOnItsOwn() async throws {
-        let message = CardServer.message(4, in: "c")
-        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)], channels: ["c"], inbox: ["c": [message]])
-        defer { server.end() }
-        let cards = cards()
-        let target = server.target
-        let inboxes = [server.catalog].inboxes()
-        let (a, b, c) = try (#require(inboxes[target("a")]), #require(inboxes[target("b")]), #require(inboxes[target("c")]))
-        #expect(cards.rows(in: inboxes) == [target("a"): .waiting(a), target("b"): .waiting(b)],
-                "A channel whose inbox holds no request stays an ordinary row")
-
-        cards.open(c)
-        #expect(cards.rows(in: inboxes)[target("c")] == .card(c), "Its count opens its card")
-        cards.open(b)
-        cards.open(a)
-        #expect(cards.rows(in: inboxes) == [target("a"): .card(a), target("b"): .waiting(b)], "One card is open at a time")
-        var grown = inboxes
-        grown[target("a")]?.channel.inbox.append(CardServer.message(13, in: "a"))
-        #expect(cards.card(in: grown) == grown[target("a")], "A new message joins the open card")
-        var emptied = inboxes
-        emptied[target("a")]?.channel.inbox = []
-        #expect(cards.card(in: emptied) == nil, "An emptied inbox closes its card")
-        emptied[target("a")]?.channel.inbox = [CardServer.message(13, in: "a")]
-        #expect(cards.card(in: emptied) == nil, "and it stays closed when a message fills it again")
-
-        cards.fold()
-        #expect(cards.card(in: inboxes) == nil, "A tap on its words folds it back into its row")
-        cards.fold()
-        #expect(beats.motions == [.open, .open, .open, .open], "Each in the opening's spring, and nothing more once folded")
-
-        cards.reply(in: a, on: server.catalog)
-        cards.fold()
-        #expect(cards.card(in: inboxes) == a, "A typed reply holds its card")
-        cards.leave()
-        #expect(cards.card(in: inboxes) == nil, "Going anywhere from the list ends the reply and closes its card")
-    }
-
-    @Test func eachRowIsItsChannelOnItsServer() async throws {
-        let home = try await CardServer.start(waiting: [("a", 12)], newestAt: 58)
-        defer { home.end() }
-        let work = try await CardServer.start(waiting: [("a", 7)])
-        defer { work.end() }
-        let cards = cards()
-        let inboxes = [home.catalog, work.catalog].inboxes()
-        let (homeA, workA) = try (#require(inboxes[home.target("a")]), #require(inboxes[work.target("a")]))
-        #expect(home.target("a") != work.target("a"))
-        #expect(cards.rows(in: inboxes) == [work.target("a"): .waiting(workA), home.target("a"): .waiting(homeA)],
-                "One channel ID on two servers is two rows")
-        cards.open(workA)
-        #expect(cards.rows(in: inboxes) == [work.target("a"): .card(workA), home.target("a"): .waiting(homeA)])
-        #expect(cards.hiddenLines(in: inboxes, order: [home.target("a"), home.target("x"), work.target("a")])
-                    == [home.target("x"), work.target("a")])
-
-        await cards.send("Near the entrance", to: try #require(workA.messages.last), in: workA, on: work.catalog)
-        #expect(checks.rows == [work.target("a"): .sent], "Only the answered server's row wears the check")
-        #expect([home.catalog, work.catalog].inboxes() == [home.target("a"): homeA],
-                "The other server's request still waits")
-        try await eventually(observing: work.mock) { work.posts.count == 1 }
-        #expect(home.posts.isEmpty)
-    }
-
-    @Test func aTypedReplyGoesToTheLeadAndShrinksBackIntoItsRow() async throws {
+    @Test func aTypedReplyEditsTheChannelsDraftAndGoesToTheLead() async throws {
         let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)])
         defer { server.end() }
         let cards = cards()
-        let inboxes = [server.catalog].inboxes()
-        let (a, b) = try (#require(inboxes[server.target("a")]), #require(inboxes[server.target("b")]))
-        cards.reply(in: a, to: a.sender(of: try #require(a.messages.last)), on: server.catalog)
-        #expect(cards.isLifted && cards.phase == .composing)
+        let (a, b) = (server.inbox("a"), server.inbox("b"))
+        cards.reply(in: a, on: server.catalog)
+        #expect(cards.replying == a && cards.phase == .composing)
         let typed = try #require(cards.typedReply)
-        #expect(typed === draft && typed.text.isEmpty, "The card edits the channel's draft, with no mention for the lead")
+        #expect(typed === draft && typed.text.isEmpty, "The card edits the channel's draft")
         typed.text = "  "
         #expect(!cards.canSend)
         typed.text = "Beside the desks"
         #expect(cards.canSend)
-        cards.open(b)
-        #expect(cards.card(in: inboxes) == a, "A lifted reply holds the list")
+        cards.reply(in: b, on: server.catalog)
+        #expect(cards.replying == a, "One reply at a time")
 
-        let sending = Task { await cards.send() }
-        try await eventually { cards.landing == a }
-        #expect(!cards.isLifted && cards.replying == nil && checks[server.target("a")] == .sent,
-                "The lifted card lowers in the sent beat, onto its row wearing the check")
-        #expect(cards.card(in: [server.catalog].inboxes()) == nil, "Nothing opens beneath it")
-        try await beats.end(.seconds(0.35))
-        await sending.value
-        #expect(cards.landing == nil, "The card is gone once it has shrunk into its row")
+        await cards.send()
+        #expect(cards.replying == nil && cards.phase == nil)
         #expect(beats.motions == [.open, .sent])
         try await eventually(observing: server.mock) { server.posts.count == 1 }
-        #expect(server.posts.map(\.content) == ["Beside the desks"], "An unaddressed reply goes to the lead")
-        #expect(draft.text.isEmpty)
-        try await beats.end(.seconds(2.35))
-        try await beats.end(.seconds(0.45))
-        try await eventually { checks.rows.isEmpty }
-    }
-
-    @Test func aReplyToAMembersMessageMentionsThem() async throws {
-        let server = try await CardServer.start(channels: ["c"], inbox: ["c": [CardServer.message(4, in: "c", from: "ada")]])
-        defer { server.end() }
-        let cards = cards()
-        let inbox = try #require([server.catalog].inboxes()[server.target("c")])
-        let ada = ChannelAgent(id: "ada", name: "Ada")
-        cards.reply(in: inbox, to: ada, on: server.catalog)
-        #expect(cards.typedReply?.text == "@ada ")
+        #expect(server.posts.map(\.content) == ["Beside the desks"], "A reply goes to the lead")
+        #expect(server.posts.map(\.channel) == ["a"] && draft.text.isEmpty)
     }
 
     @Test func withSeveralRequestsOpenChoicesBuildOneReplyThatAnswersThemAll() async throws {
@@ -181,47 +71,37 @@ struct InboxCardsTests {
         }
         defer { server.end() }
         let cards = cards()
-        let a = try #require([server.catalog].inboxes()[server.target("a")])
+        let a = server.inbox("a")
         let newer = try #require(a.messages.last)
         #expect(a.messages.map(\.sequence) == [11, 12] && !a.choiceSends)
 
         await cards.send("Near the entrance", to: older, in: a, on: server.catalog)
-        #expect(cards.isLifted && cards.phase == .composing, "A choice starts a typed reply instead of sending")
+        #expect(cards.phase == .composing, "A choice starts a typed reply instead of sending")
         await cards.send("Beside the desks", to: newer, in: a, on: server.catalog)
         #expect(cards.typedReply?.text == "Near the entrance\n\nBeside the desks", "Another choice adds to it")
         await cards.send("Near the entrance", to: older, in: a, on: server.catalog)
         #expect(cards.typedReply?.text == "Near the entrance\n\nBeside the desks", "A checked choice is already in it")
         #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).isEmpty)
 
-        let sending = Task { await cards.send() }
-        try await eventually { cards.landing == a }
+        await cards.send()
         #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).map(\.request) == [12],
                 "The reply answers through the newest open request")
-        #expect([server.catalog].inboxes().isEmpty)
-        try await beats.end(.seconds(0.35))
-        await sending.value
         try await eventually(observing: server.mock) { server.posts.count == 1 }
         #expect(server.posts.map(\.content) == ["Near the entrance\n\nBeside the desks"])
     }
 
-    @Test func aReplyThatEndsNotSentBringsItsInboxBackAsAWaitingRow() async throws {
-        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)]) { _, _ in
+    @Test func aReplyThatEndsNotSentWaitsInItsChannelWithoutAnotherWord() async throws {
+        let server = try await CardServer.start(waiting: [("b", 7)]) { _, _ in
             MockResponse(status: 422, body: Data(#"{"error":"Reply rejected"}"#.utf8))
         }
         defer { server.end() }
         var announcements: [String] = []
         let cards = cards { announcements.append($0) }
-        let inboxes = [server.catalog].inboxes()
-        let b = try #require(inboxes[server.target("b")])
+        let b = server.inbox("b")
         let store = server.catalog.channel(id: "b")
-        cards.open(b)
         await cards.send("Near the entrance", to: try #require(b.messages.last), in: b, on: server.catalog)
-        #expect([server.catalog].inboxes()[server.target("b")] == nil && checks.rows == [server.target("b"): .sent])
 
         try await eventually { store.sending.map(\.state) == [.notSent] }
-        let returned = [server.catalog].inboxes()
-        #expect(returned == inboxes, "The inbox comes back where it was")
-        #expect(cards.card(in: returned) == nil, "As a waiting row that stays closed, so the list doesn't move")
         #expect(cards.replying == nil && announcements == ["Reply sent in b"],
                 "The card says nothing more, since the reply waits in its channel with Retry")
     }
@@ -235,19 +115,17 @@ struct InboxCardsTests {
         defer { server.end() }
         draft.text = "An earlier draft"
         let cards = cards()
-        let a = try #require([server.catalog].inboxes()[server.target("a")])
-        cards.reply(in: a, on: server.catalog)
+        cards.reply(in: server.inbox("a"), on: server.catalog)
         draft.append("Beside the desks")
         if leaves { cards.leave() } else { cards.cancel() }
-        #expect(cards.replying == nil && !cards.isLifted && cards.typedReply == nil)
+        #expect(cards.replying == nil && cards.typedReply == nil)
         #expect(draft.text == (leaves ? "An earlier draft\n\nBeside the desks" : "An earlier draft"))
-        #expect(cards.card(in: [server.catalog].inboxes()) == a, "The request still waits, with its card open")
         #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).isEmpty && server.posts.isEmpty)
     }
 
     private func cards(announce: @escaping @MainActor (String) -> Void = { _ in }) -> InboxCards {
         let draft = draft
-        return InboxCards(checks: checks, draft: { _ in draft }, announce: announce)
+        return InboxCards(draft: { _ in draft }, animate: beats.animate, announce: announce)
     }
 }
 
@@ -273,6 +151,13 @@ struct InboxCardsTests {
     /// A channel on this server.
     func target(_ channelID: String) -> ChannelTarget {
         ChannelTarget(serverURL: catalog.api.baseURL.absoluteString, channelID: channelID)!
+    }
+
+    /// A channel's inbox, as the Inbox page shows it.
+    func inbox(_ channelID: String) -> InboxCards.Inbox {
+        let channel = catalog.channels.first { $0.id == channelID }!
+        return InboxCards.Inbox(target: target(channelID), channel: channel,
+                                agents: ChannelListing(catalog: catalog, openChannelIDs: []).agents(channel))
     }
 
     private init(mock: MockTransport, catalog: ChannelCatalogStore, outbox: ChannelOutbox, log: Log, folder: URL) {

@@ -2,8 +2,8 @@ import ToyBoxClient
 import ToyBoxKit
 import SwiftUI
 
-// What the list cards share: the talk card and the phone's Needs You card draw the same surface,
-// hold the list and place themselves above it the same way, and end in the same Cancel and Send.
+// What the cards share: the talk card and the phone's inbox card draw the same surface and end in
+// the same Cancel and Send, and the talk card holds the list and places itself above it.
 
 /// The cards' sizes. The Mac draws them at its sidebar's scale, around its 30-point avatar, where
 /// the card takes the row highlight's corners.
@@ -376,9 +376,16 @@ package struct CardControls: View {
 }
 
 extension CardChecks {
-    /// The list's done checks, which play both cards' beats with their `CardMotion` animations.
+    /// The list's done checks, which play the talk card's beats with their `CardMotion` animations.
     package convenience init() {
         self.init(animate: { withAnimation($0.animation, $1) })
+    }
+}
+
+extension InboxCards {
+    /// The inbox page's cards, which play their beats with their `CardMotion` animations.
+    package convenience init(draft: @escaping @MainActor (ChannelStore) -> ComposerDraft) {
+        self.init(draft: draft, animate: { withAnimation($0.animation, $1) })
     }
 }
 
