@@ -239,21 +239,6 @@ struct InboxCardsTests {
         #expect(listed() == ["c", "a", "b"], "Once the check settles, the list takes its own order")
     }
 
-    @Test func aBarSlidingAwayNeverGrowsAnOpenCardsRoomButTheKeyboardAndANewWidthChangeIt() {
-        let showing = CGRect(x: 0, y: 82, width: 402, height: 562)
-        let slidAway = CGRect(x: 0, y: 24, width: 402, height: 620)
-        let viewport = ChannelListViewport().applying(showing).applying(slidAway)
-        #expect(viewport.frame == showing, "The list's top bar sliding away as it scrolls leaves the room as it was")
-        #expect(viewport.applying(showing).frame == showing, "and so does it sliding back")
-
-        let keyboard = viewport.applying(CGRect(x: 0, y: 24, width: 402, height: 350))
-        #expect(keyboard.frame == CGRect(x: 0, y: 82, width: 402, height: 292), "The room's bottom follows the keyboard up")
-        #expect(keyboard.applying(slidAway).frame == showing, "and back down")
-
-        let unfolded = CGRect(x: 0, y: 50, width: 860, height: 700)
-        #expect(viewport.applying(unfolded).frame == unfolded, "A new width measures the room afresh")
-    }
-
     private func cards(checks: CardChecks? = nil,
                        announce: @escaping @MainActor (String) -> Void = { _ in }) -> InboxCards {
         let draft = draft

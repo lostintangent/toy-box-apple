@@ -142,7 +142,11 @@ struct ChannelSidebar: View {
                 }
             }
             .accessibilityIdentifier("channel-list")
-            .onChange(of: cards.opened) { _, card in revealing = card }
+            .onChange(of: cards.opened) { _, card in
+                revealing = card
+                // A card reopened where it last laid out still reports its frame.
+                if card == nil { cardFrame = nil }
+            }
             // Runs once the list has reported its own frame from the same layout, so the two agree
             // even while a push slides them.
             .onChange(of: cardFrame) { _, card in
