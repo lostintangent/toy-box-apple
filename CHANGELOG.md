@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.70
+
+### Bugs/Polish
+
+- Typing @ now lists your team first and Everyone last, so the one you usually mean is right at the top.
+
 ## iPhone 0.1.69
 
 ### Bugs/Polish
@@ -38,6 +44,7 @@
 - Pictures in a conversation now hold their place while they load, so the text around them no longer jumps as they arrive.
 - Archived channels no longer count toward the Dock badge, so it shows only the channels you're keeping up with.
 - Indented code in a message now shows as code, so commands and snippets keep their spacing and stand apart from the words around them.
+- Typing @ now lists your team first and Everyone last, so the one you usually mean is right at the top.
 
 ## iPhone 0.1.67
 
