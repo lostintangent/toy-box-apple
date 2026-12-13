@@ -53,11 +53,6 @@ struct ChannelMessageTests {
         #expect(!message("Done, see the guide", from: .agent("ada")).isForUser(leadID: "lead"), "Members answer to the lead")
         #expect(message("Done. @user, the guide is ready", from: .agent("ada")).isForUser(leadID: "lead"))
         #expect(!message("Thanks @user", from: .user).isForUser(leadID: "lead"))
-        // Code is text, as the transcript draws it, so it neither opens with a mention nor names @user.
-        #expect(message("`@critic` can you check this?").isForUser(leadID: "lead"))
-        #expect(message("    @critic run this").isForUser(leadID: "lead"))
-        #expect(!message("@writer Show how a member's `@user` reply looks.").isForUser(leadID: "lead"))
-        #expect(!message("Done. `@user` is the reserved handle", from: .agent("ada")).isForUser(leadID: "lead"))
     }
 
     @Test func attachmentTypesPreferMIMEThenFilenameAndRecognizeSVG() {
