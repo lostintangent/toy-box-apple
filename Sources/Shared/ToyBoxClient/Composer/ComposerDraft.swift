@@ -236,6 +236,17 @@ public final class ComposerDraft {
         }
     }
 
+    /// Whether the text holds `choice` as a paragraph of its own, after any handles, as adding a
+    /// choice to the reply leaves it.
+    public func holds(choice: String) -> Bool {
+        func words(_ text: Substring) -> [Substring] { text.split(whereSeparator: \.isWhitespace) }
+        let choice = words(Substring(choice))
+        guard !choice.isEmpty else { return false }
+        return text.components(separatedBy: "\n\n").contains { paragraph in
+            Array(words(Substring(paragraph)).drop { Self.isOnlyHandles(String($0)) }) == choice
+        }
+    }
+
     /// Puts `words`, trimmed, after the text, as `joined` does.
     public func append(_ words: String) {
         text = Self.joined(text, words.trimmingCharacters(in: .whitespacesAndNewlines))

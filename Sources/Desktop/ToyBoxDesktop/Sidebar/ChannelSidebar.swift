@@ -79,7 +79,7 @@ struct ChannelSidebar: View {
     @ViewState private var listSelection: ChannelTarget?
     /// The waiting rows' answers from their popovers, Talk to Lead's recorder, and the done checks
     /// rows wear once either sends.
-    @ViewState private var cards: NeedsYouCards
+    @ViewState private var cards: InboxCards
     @ViewState private var talk: TalkRecorder
     @ViewState private var checks: CardChecks
     /// The row whose request popover is open, since one opens at a time.
@@ -94,7 +94,7 @@ struct ChannelSidebar: View {
         let checks = CardChecks()
         let draft: @MainActor (ChannelStore) -> ComposerDraft = { .shared(serverURL: $0.api.baseURL, channelID: $0.id) }
         _checks = ViewState(initialValue: checks)
-        _cards = ViewState(initialValue: NeedsYouCards(checks: checks, draft: draft))
+        _cards = ViewState(initialValue: InboxCards(checks: checks, draft: draft))
         _talk = ViewState(initialValue: TalkRecorder(system: .live, checks: checks, draft: draft))
     }
 
@@ -305,8 +305,11 @@ struct ChannelSidebar: View {
         for entry in catalog.waitingRequests(openChannelIDs: model.openChannelIDs(on: catalog)) where entry.request != nil {
             requests[entry.target] = entry
         }
-        if let replying = cards.replying, requests[replying.target] == nil {
-            requests[replying.target] = replying
+        if let replying = cards.replying, requests[replying.target] == nil,
+           let entry = ChannelWaitingRequest(serverURL: replying.target.serverURL, channel: replying.channel,
+                                             sequence: replying.channel.requestSequence ?? 0,
+                                             requests: replying.channel.requests.map { .init(message: $0, agents: replying.agents) }) {
+            requests[replying.target] = entry
         }
         return requests
     }

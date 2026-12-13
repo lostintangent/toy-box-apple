@@ -36,6 +36,13 @@ struct ComposerDraftTests {
         #expect(ComposerDraft.joined("@", "16 px") == "@\n\n16 px")
     }
 
+    @Test func aDraftHoldsAChoiceOnlyAsAParagraphOfItsOwn() {
+        let draft = ComposerDraft(imageIsReadable: { _ in false })
+        draft.text = "@ada Near the entrance\n\nBy the  window\n\nNot by the desks"
+        #expect(["Near the entrance", "By the window", "Beside the desks", "by the desks"].map(draft.holds(choice:))
+                    == [true, true, false, false])
+    }
+
     @Test func anOldCompletionCannotEraseANewerDraft() async throws {
         try await withDraft { draft, _ in
             draft.text = "Original"

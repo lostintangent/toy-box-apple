@@ -16,7 +16,7 @@ struct ChannelSidebar: View {
     @ViewState private var isScrolling = false
     @ViewState private var checks: CardChecks
     @ViewState private var talk: TalkRecorder
-    @ViewState private var cards: NeedsYouCards
+    @ViewState private var cards: InboxCards
     /// The list's visible area in global space.
     @ViewState private var listBounds: CGRect = .zero
     /// The open card's row in global space, from its latest layout at a new size, since a swipe or a
@@ -27,7 +27,7 @@ struct ChannelSidebar: View {
     /// still finds the list's edge.
     @ViewState private var cardRow: CGRect?
     /// The open card, when the person caused it to open, which may scroll the list as it grows.
-    @ViewState private var revealing: ChannelWaitingRequest.ID?
+    @ViewState private var revealing: ChannelTarget?
     /// The open card in global space while a typed reply lifts it above the list.
     @ViewState private var liftedCard: CGRect?
     /// The servers whose sections are collapsed, by address.
@@ -46,7 +46,7 @@ struct ChannelSidebar: View {
         }
         _checks = .init(initialValue: checks)
         _talk = .init(initialValue: TalkRecorder(system: .live, checks: checks, draft: draft))
-        _cards = .init(initialValue: NeedsYouCards(checks: checks, draft: draft))
+        _cards = .init(initialValue: InboxCards(checks: checks, draft: draft))
     }
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -108,28 +108,28 @@ struct ChannelSidebar: View {
     /// How far a card reaches past its row's trailing side. A folded list ends where its rows do, so
     /// the card's content steps in there instead.
     private var reach: CGFloat {
-        min(max(listBounds.width - (cardRow?.maxX ?? listBounds.width), 0), NeedsYouCard.margin)
+        min(max(listBounds.width - (cardRow?.maxX ?? listBounds.width), 0), InboxCard.margin)
     }
 
-    /// Waiting requests in the expanded sections, newest first, except the one the unfolded detail
-    /// column already shows.
-    private var waiting: [ChannelWaitingRequest] {
-        let shown = isCollapsed ? nil : model.selection
-        return model.servers.shown.filter(isExpanded).waitingRequests(open: model.openChannels).filter { $0.target != shown }
+    /// Every inbox in the expanded sections, except the one the unfolded detail column already shows.
+    private var inboxes: [ChannelTarget: InboxCards.Inbox] {
+        var inboxes = model.servers.shown.filter(isExpanded).inboxes(open: model.openChannels)
+        if !isCollapsed, let shown = model.selection { inboxes[shown] = nil }
+        return inboxes
     }
 
     private func channelList(now: Date) -> some View {
         @Bindable var model = model
-        let waiting = waiting
-        let open = cards.card(in: waiting)
-        let waitingRows = cards.rows(in: waiting)
+        let inboxes = inboxes
+        let open = cards.card(in: inboxes)
+        let inboxRows = cards.rows(in: inboxes)
         let listed = listed
         let targets = listed.map(\.target)
-        let hiddenLines = cards.hiddenLines(in: waiting, order: targets)
+        let hiddenLines = cards.hiddenLines(in: inboxes, order: targets)
         // Opening a channel, Settings or Screens, a management flow or Search ends a card held over the list.
         let listContext: [AnyHashable?] = [model.selection, model.cover, management.flow?.id,
                                            searchFocused.wrappedValue]
-        let rows = Rows(waiting: waitingRows, open: open, hiddenLines: hiddenLines, now: now)
+        let rows = Rows(inbox: inboxRows, open: open, hiddenLines: hiddenLines, now: now)
         return ScrollViewReader { proxy in
             // Every server has its section, even one, so the list always says whose channels it
             // shows and adding a second never reshapes it.
@@ -174,15 +174,15 @@ struct ChannelSidebar: View {
             }
         }
         .dictationAccessSheet(talk.dictation)
-        .needsYouList(cards, card: liftedCard, targets: targets, bounds: $listBounds,
-                      endsWhenChanging: listContext) { entry, maxHeight in
-            if let item = listed.first(where: { $0.target == entry.target }) {
-                card(entry, in: item, now: now, isLifted: true, maxHeight: maxHeight)
+        .inboxCardList(cards, card: liftedCard, targets: targets, bounds: $listBounds,
+                       endsWhenChanging: listContext) { inbox, maxHeight in
+            if let item = listed.first(where: { $0.target == inbox.target }) {
+                card(inbox, in: item, now: now, isLifted: true, maxHeight: maxHeight)
             }
         } row: { target in
             if let item = listed.first(where: { $0.target == target }) {
                 row(item, now: now)
-                    .padding(.leading, NeedsYouCard.margin)
+                    .padding(.leading, InboxCard.margin)
                     .padding(.trailing, reach)
             }
         }
@@ -193,8 +193,8 @@ struct ChannelSidebar: View {
 
     /// What every row reads from the list as a whole.
     private struct Rows {
-        var waiting: [ChannelTarget: NeedsYouCards.Row]
-        var open: ChannelWaitingRequest?
+        var inbox: [ChannelTarget: InboxCards.Row]
+        var open: InboxCards.Inbox?
         var hiddenLines: Set<ChannelTarget>
         var now: Date
     }
@@ -235,18 +235,18 @@ struct ChannelSidebar: View {
 
     private func listRow(_ item: Listed, rows: Rows) -> some View {
         let target = item.target
-        let waitingRow = rows.waiting[target]
+        let inboxRow = rows.inbox[target]
         let isOpen = rows.open?.target == target
         let isCard = isOpen || cards.replying?.target == target || checks[target] != nil
         // A card opens and shrinks from its row's top, inside the row and in the card's
         // shape, which reaches past the row's sides. A card's row ends at the card's own
         // edge, so its corners stay round as it shrinks.
-        return ZStack(alignment: .top) { rowContent(waitingRow, of: item, now: rows.now) }
-            .clipShape(CardShape(overflow: NeedsYouCard.margin + (isCard ? reach : NeedsYouCard.margin),
+        return ZStack(alignment: .top) { rowContent(inboxRow, of: item, now: rows.now) }
+            .clipShape(CardShape(overflow: InboxCard.margin + (isCard ? reach : InboxCard.margin),
                                  animatesOverflow: false)
-                .offset(x: -NeedsYouCard.margin))
+                .offset(x: -InboxCard.margin))
             // A waiting row opens its card rather than its channel.
-            .selectionDisabled(waitingRow != nil)
+            .selectionDisabled(inboxRow != nil)
             .opacity(cards.isLifted && !isOpen ? 0.4 : 1)
             .animation(.easeInOut(duration: 0.25), value: cards.isLifted)
             .listRowInsets(.vertical, 0)
@@ -281,10 +281,10 @@ struct ChannelSidebar: View {
     }
 
     /// A channel's row: the open card, a waiting row with its question, or an ordinary row.
-    @ViewBuilder private func rowContent(_ waitingRow: NeedsYouCards.Row?, of item: Listed, now: Date) -> some View {
-        switch waitingRow {
-        case .card(let entry):
-            card(entry, in: item, now: now, maxHeight: listBounds.height - 16)
+    @ViewBuilder private func rowContent(_ inboxRow: InboxCards.Row?, of item: Listed, now: Date) -> some View {
+        switch inboxRow {
+        case .card(let inbox):
+            card(inbox, in: item, now: now, maxHeight: listBounds.height - 16)
                 .background {
                     if cards.isLifted {
                         Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { liftedCard = $0 }
@@ -292,13 +292,13 @@ struct ChannelSidebar: View {
                 }
                 // The lifted copy draws the card while a typed reply is open.
                 .opacity(cards.isLifted && liftedCard != nil ? 0 : 1)
-                .padding(.leading, -NeedsYouCard.margin)
+                .padding(.leading, -InboxCard.margin)
                 .padding(.trailing, -reach)
                 .onResize { cardFrame = $0 }
-        case .question(let entry):
+        case .waiting(let inbox):
             // A plain button answers only on what it draws, so the whole row takes the tap.
-            Button { cards.open(entry.id) } label: {
-                row(item, now: now, question: entry.question).contentShape(.rect)
+            Button { cards.open(inbox) } label: {
+                row(item, now: now, question: inbox.question).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows the request")
@@ -310,15 +310,15 @@ struct ChannelSidebar: View {
         }
     }
 
-    private func reveal(_ open: ChannelWaitingRequest?, in proxy: ScrollViewProxy) {
+    private func reveal(_ open: InboxCards.Inbox?, in proxy: ScrollViewProxy) {
         guard let open, open.id == revealing, !cards.isLifted, !isScrolling else { return }
         withAnimation { proxy.scrollTo(open.target) }
     }
 
-    private func card(_ entry: ChannelWaitingRequest, in item: Listed, now: Date,
-                      isLifted: Bool = false, maxHeight: CGFloat) -> NeedsYouCard {
-        NeedsYouCard(channel: item.listing.channel(item.channel), entry: entry, cards: cards, now: now,
-                     isCollapsed: isCollapsed, isLifted: isLifted, maxHeight: maxHeight)
+    private func card(_ inbox: InboxCards.Inbox, in item: Listed, now: Date,
+                      isLifted: Bool = false, maxHeight: CGFloat) -> InboxCard {
+        InboxCard(inbox, catalog: item.catalog, cards: cards,
+                  list: .init(now: now, isCollapsed: isCollapsed, isLifted: isLifted, maxHeight: maxHeight))
     }
 
     var body: some View {
@@ -386,7 +386,7 @@ struct ChannelSidebar: View {
             working: listing.working(channel, agents: agents),
             attention: listing.attention(channel), now: now, api: item.catalog.api, isCollapsed: isCollapsed,
             talk: talk.target == item.target ? talk : nil, question: question, check: checks[item.target],
-            cardInset: NeedsYouCard.margin - reach
+            cardInset: InboxCard.margin - reach
         )
     }
 

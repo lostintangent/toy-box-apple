@@ -8,7 +8,7 @@ import ToyBoxUI
 
 /// What a row needs to answer its request from its popover, which the sidebar opens one at a time.
 struct SidebarAnswers {
-    let cards: NeedsYouCards
+    let cards: InboxCards
     /// The row's server, which the reply goes to.
     let catalog: ChannelCatalogStore
     /// Whether this row's popover is open.
@@ -33,10 +33,13 @@ struct SidebarRequestPopover: View {
     private static let width: CGFloat = 336
     private static let inset: CGFloat = 12
 
-    private var cards: NeedsYouCards { answers.cards }
+    private var cards: InboxCards { answers.cards }
     private var catalog: ChannelCatalogStore { answers.catalog }
     private var isConnected: Bool { catalog.phase.failure == nil }
-    private var isReplying: Bool { cards.replying?.id == entry.id }
+    private var isReplying: Bool { cards.replying?.target == entry.target }
+    private var inbox: InboxCards.Inbox {
+        .init(target: entry.target, channel: entry.channel, agents: entry.request?.agents ?? [])
+    }
 
     var body: some View {
         let words = TranscriptMarkdown(content: entry.markdown, agents: entry.request?.agents ?? [], baseURL: catalog.api.baseURL)
@@ -73,32 +76,33 @@ struct SidebarRequestPopover: View {
     }
 
     @ViewBuilder private var footer: some View {
-        if isReplying && cards.isLifted {
-            SidebarReplyField(cards: cards, isConnected: isConnected, prompt: "Reply to \(entry.requester?.name ?? "the request")")
-        } else {
-            TranscriptRequestActions(entry, cards: cards, isConnected: isConnected, spacing: 6,
-                                     onChoose: choose, onReply: reply)
+        if isReplying && cards.isLifted, let draft = cards.typedReply {
+            SidebarReplyField(cards: cards, draft: draft, isConnected: isConnected,
+                              prompt: "Reply to \(entry.requester?.name ?? "the request")")
+        } else if let request = entry.request {
+            TranscriptRequestActions(request.message, in: inbox, cards: cards, isConnected: isConnected, spacing: 6,
+                                     onChoose: { choose($0, to: request.message) }, onReply: reply)
                 .controlSize(.small)
                 .font(.system(size: 11 * textScale))
         }
     }
 
-    private func choose(_ choice: String) {
+    private func choose(_ choice: String, to request: ChannelMessage) {
         answers.isPinned = true
-        let store = catalog.channel(id: entry.channel.id)
-        Task { await cards.send(choice, to: entry, on: store) }
+        Task { await cards.send(choice, to: request, in: inbox, on: catalog) }
     }
 
     private func reply() {
         answers.isPinned = true
-        cards.reply(to: entry, on: catalog.channel(id: entry.channel.id))
+        cards.reply(in: inbox, on: catalog)
     }
 }
 
 /// A typed reply's field in the actions' place, focused at once, with Send at its end. Return
 /// sends, and Send waits for a connection to the request's server, as the choices do.
 private struct SidebarReplyField: View {
-    @Bindable var cards: NeedsYouCards
+    let cards: InboxCards
+    @Bindable var draft: ComposerDraft
     let isConnected: Bool
     let prompt: String
     @Environment(\.channelTextScale) private var textScale
@@ -108,7 +112,7 @@ private struct SidebarReplyField: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField(prompt, text: $cards.words, axis: .vertical)
+            TextField(prompt, text: $draft.text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14 * textScale))
                 .lineLimit(1...5)

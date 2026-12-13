@@ -88,6 +88,7 @@ public struct TranscriptRequestActions: View {
     let onReply: () -> Void
     /// Whether a chosen reply is being saved, which holds the choices as they were until it confirms.
     private var isHeld = false
+    private var offersReply = true
     @ViewState private var chosen = false
 
     /// `sequence` is the pending request's own message, which shows `choices` only when they're its own.
@@ -104,17 +105,25 @@ public struct TranscriptRequestActions: View {
         self.onReply = onReply
     }
 
-    /// A Needs You request's actions, whose choices hold while the one chosen is saved.
-    package init(_ entry: ChannelWaitingRequest, cards: NeedsYouCards, isConnected: Bool, spacing: CGFloat,
-                 onChoose: @escaping (String) -> Void, onReply: @escaping () -> Void) {
-        let isHeld = cards.replying?.id == entry.id && cards.phase == .sending
-        self.init(spacing: spacing, sequence: entry.sequence,
-                  choices: .init(sequence: entry.sequence, labels: entry.request?.message.suggestedReplies ?? [],
-                                 isConnected: isConnected || isHeld, sends: entry.choiceSends),
-                  replyHelp: "Reply to \(entry.requester?.name ?? "the request")",
-                  readAloud: .init(channelID: entry.channel.id, sequence: entry.sequence, text: entry.markdown),
+    /// An inbox card's request's actions, whose choices hold while the one chosen is saved. While the
+    /// card holds a typed reply, a choice adds to it and Reply steps aside for its field.
+    package init(_ request: ChannelMessage, in inbox: InboxCards.Inbox, cards: InboxCards, isConnected: Bool,
+                 spacing: CGFloat, onChoose: @escaping (String) -> Void, onReply: @escaping () -> Void) {
+        let isAnswering = cards.replying?.target == inbox.target
+        let isHeld = isAnswering && cards.phase == .sending
+        let isTyping = isAnswering && cards.phase == .composing
+        let sends = inbox.choiceSends && !isTyping
+        let text = request.text.isEmpty ? ChannelRequestMessage(message: request, agents: inbox.agents).quote : request.text
+        let draft = isTyping ? cards.typedReply : nil
+        self.init(spacing: spacing, sequence: request.sequence,
+                  choices: .init(sequence: request.sequence, labels: request.suggestedReplies,
+                                 isConnected: isConnected || isHeld, sends: sends),
+                  replyHelp: "Reply to \(inbox.sender(of: request)?.name ?? "the request")",
+                  readAloud: .init(channelID: inbox.channel.id, sequence: request.sequence, text: text),
+                  drafted: Set(request.suggestedReplies.filter { draft?.holds(choice: $0) == true }),
                   onChoose: onChoose, onReply: onReply)
         self.isHeld = isHeld
+        self.offersReply = !isTyping
     }
 
     /// A choice that joins the reply stays, since the reply can still change.
@@ -154,12 +163,14 @@ public struct TranscriptRequestActions: View {
                     .modifier(TouchTarget())
                 }
             }
-            Button(action: onReply) {
-                Label("Reply", systemImage: "arrowshape.turn.up.left")
+            if offersReply {
+                Button(action: onReply) {
+                    Label("Reply", systemImage: "arrowshape.turn.up.left")
+                }
+                .help(replyHelp)
+                .accessibilityIdentifier("reply-\(sequence)")
+                .modifier(TouchTarget())
             }
-            .help(replyHelp)
-            .accessibilityIdentifier("reply-\(sequence)")
-            .modifier(TouchTarget())
             if let readAloud {
                 TranscriptReadAloudButton(request: readAloud)
                     .modifier(TouchTarget())
