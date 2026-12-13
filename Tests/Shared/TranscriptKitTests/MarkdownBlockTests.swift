@@ -177,9 +177,59 @@ struct MarkdownBlockTests {
         #expect(projection.offsets[.init(block: 1, column: 1)] == 9)
     }
 
+    @Test func indentedCodeFollowsCommonMark() {
+        #expect(MarkdownBlock.parse("Intro\n\n    let x = 1\n\n\tlet y = 2\n\nAfter").map(\.kind) == [
+            .paragraph("Intro"), .code("", "let x = 1\n\nlet y = 2"), .paragraph("After")
+        ])
+        #expect(MarkdownBlock.parse("    # Not a heading\n      indented more").map(\.kind) == [
+            .code("", "# Not a heading\n  indented more")
+        ])
+        // It can't interrupt a paragraph, and a list item's indented lines stay in the list.
+        #expect(MarkdownBlock.parse("Intro\n    still the paragraph").map(\.kind) == [
+            .paragraph("Intro\n    still the paragraph")
+        ])
+        #expect(MarkdownBlock.parse("- Item\n    continues\n\n    second paragraph\n\n      code in the item").map(\.kind) == [
+            .listItem("\u{2022}", "Item\ncontinues", 0), .paragraph("    second paragraph"), .code("", "code in the item")
+        ])
+        #expect(MarkdownBlock.parse("1. One\n    - Nested").map(\.kind) == [
+            .listItem("1.", "One", 0), .listItem("\u{2022}", "Nested", 2)
+        ])
+        #expect(MarkdownBlock.parse("```code``` stays inline\nAfter").map(\.kind) == [
+            .paragraph("```code``` stays inline\nAfter")
+        ])
+    }
+
+    /// The server's `withoutCode` conformance cases, which decide the inbox and who wakes.
+    static let serverCodeMentionCases: [(String, [String])] = [
+        ("Show a `@user` reply, @docs.", ["docs"]),
+        ("Use ``@lead`` and ``a ` @user``, @docs.", ["docs"]),
+        ("```\n@lead go\n```\n@docs", ["docs"]),
+        ("~~~\n@lead go\n~~~\n@docs", ["docs"]),
+        ("````\n```\n@user\n````\n@docs", ["docs"]),
+        ("@docs run:\n```\n@lead go", ["docs"]),
+        ("@docs run:\n\n    @lead go\n\n\t@user too", ["docs"]),
+        ("A `@lead and @docs.", ["lead", "docs"]),
+        ("Press \\` then ask @lead, not `@user`.", ["lead"]),
+        ("- @docs first\n\n    @lead second\n    - @user nested", ["docs", "lead", "user"]),
+        ("@docs see\n    @lead wrapped", ["docs", "lead"]),
+        ("`@critic` can you check this?", []),
+        ("    @critic run this", []),
+        ("```@ada``` @ben", ["ben"]),
+    ]
+
+    @Test(arguments: serverCodeMentionCases)
+    func mentionsSkipWhatTheTranscriptDrawsAsCode(source: String, handles: [String]) {
+        #expect(source.mentions.map(\.handle) == handles)
+    }
+
+    @Test func mentionRangesStayInTheSource() {
+        let source = "Hi @ada\n\n    @ben\n\n@cy"
+        #expect(source.mentions.map { String(source[$0.range]) } == ["@ada", "@cy"])
+    }
+
     @Test func mentionsSkipCodeAndLinksOnlyOnceParsed() {
         let source = "@Ada, `@moss` [@kit](https://example.com) a@b @nova-2"
-        #expect(source.mentions.map(\.handle) == ["ada", "moss", "kit", "nova-2"])
+        #expect(source.mentions.map(\.handle) == ["ada", "kit", "nova-2"])
         #expect(source.mentions.map { String(source[$0.range]) }.first == "@Ada")
         let parsed = MarkdownBlock.parsedInlineMarkdown(source)
         #expect(parsed.mentions.map(\.handle) == ["ada", "nova-2"])

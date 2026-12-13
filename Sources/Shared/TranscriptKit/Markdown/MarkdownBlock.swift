@@ -47,37 +47,81 @@ public struct MarkdownBlock: Identifiable, Equatable {
     }
 
     public static func parse(_ source: String) -> [MarkdownBlock] {
-        let lines = source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-        var blocks: [MarkdownBlock] = []
+        let lines = lines(of: source).map(String.init)
+        return parsed(lines).enumerated().map { .init(id: $0.offset, kind: $0.element.kind) }
+    }
+
+    /// The source ranges drawn as code: code blocks, including their fences, and inline code spans.
+    public static func codeRanges(in source: String) -> [Range<String.Index>] {
+        let sourceLines = lines(of: source)
+        var ranges: [Range<String.Index>] = []
+        for block in parsed(sourceLines.map(String.init)) where !block.lines.isEmpty {
+            let text = source[sourceLines[block.lines.lowerBound].startIndex..<sourceLines[block.lines.upperBound - 1].endIndex]
+            if case .code = block.kind { ranges.append(text.startIndex..<text.endIndex) }
+            else { ranges += codeSpans(in: text) }
+        }
+        return ranges
+    }
+
+    private static func lines(of source: String) -> [Substring] {
+        source.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
+    }
+
+    /// Each block with the lines it came from.
+    private static func parsed(_ lines: [String]) -> [(kind: Kind, lines: Range<Int>)] {
+        var blocks: [(kind: Kind, lines: Range<Int>)] = []
         var paragraph: [String] = []
+        var paragraphStart = 0
         var index = 0
         var afterBlankLine = false
-        func append(_ kind: Kind) { blocks.append(.init(id: blocks.count, kind: kind)) }
+        // Where the open list item's text starts. Its indented lines belong to it, not to code.
+        var listContentColumn: Int?
+        func append(_ kind: Kind, from start: Int, through end: Int) { blocks.append((kind, start..<end + 1)) }
         func flush() {
             if !paragraph.isEmpty {
-                append(.paragraph(paragraph.joined(separator: "\n")))
+                blocks.append((.paragraph(paragraph.joined(separator: "\n")), paragraphStart..<paragraphStart + paragraph.count))
                 paragraph.removeAll()
             }
         }
         while index < lines.count {
             let line = lines[index]
+            let start = index
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             let separatedByBlankLine = afterBlankLine
             afterBlankLine = trimmed.isEmpty
+            let indent = indentColumns(line)
+            if !trimmed.isEmpty, let column = listContentColumn, indent < column,
+               separatedByBlankLine || !paragraph.isEmpty || !(blocks.last.map { if case .listItem = $0.kind { true } else { false } } ?? false) {
+                listContentColumn = nil
+            }
+            let codeIndent = (listContentColumn ?? 0) + 4
+            // An indented block can't interrupt a paragraph or continue a list item or quote.
+            let mayStartIndentedCode = paragraph.isEmpty && (separatedByBlankLine || blocks.last.map {
+                switch $0.kind { case .heading, .rule, .code: true; default: false }
+            } ?? true)
             if trimmed.isEmpty {
                 flush()
-            } else if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+            } else if indent >= codeIndent, mayStartIndentedCode {
+                var end = index
+                while index + 1 < lines.count, lines[index + 1].allSatisfy({ $0 == " " || $0 == "\t" })
+                        || indentColumns(lines[index + 1]) >= codeIndent {
+                    index += 1
+                    if !lines[index].allSatisfy({ $0 == " " || $0 == "\t" }) { end = index }
+                }
+                index = end
+                afterBlankLine = false
+                append(.code("", lines[start...end].map { dropIndent($0, columns: codeIndent) }.joined(separator: "\n")),
+                       from: start, through: end)
+            } else if let fence = fenceOpening(trimmed) {
                 flush()
-                let marker = trimmed.first!
-                let fenceLength = trimmed.prefix(while: { $0 == marker }).count
-                let language = String(trimmed.dropFirst(fenceLength)).trimmingCharacters(in: .whitespaces)
+                let language = String(trimmed.dropFirst(fence.length)).trimmingCharacters(in: .whitespaces)
                 var code: [String] = []
                 index += 1
-                while index < lines.count && !closesFence(lines[index], marker: marker, length: fenceLength) {
+                while index < lines.count && !closesFence(lines[index], marker: fence.marker, length: fence.length) {
                     code.append(lines[index])
                     index += 1
                 }
-                append(.code(language, code.joined(separator: "\n")))
+                append(.code(language, code.joined(separator: "\n")), from: start, through: min(index, lines.count - 1))
             } else if index + 1 < lines.count, line.contains("|"), isTableRule(lines[index + 1]) {
                 flush()
                 var rows = [tableCells(line)]
@@ -87,17 +131,17 @@ public struct MarkdownBlock: Identifiable, Equatable {
                     rows.append(tableCells(lines[index]))
                     index += 1
                 }
-                append(.table(rows))
+                append(.table(rows), from: start, through: index - 1)
                 continue
             } else if !paragraph.isEmpty, let level = setextLevel(trimmed) {
-                append(.heading(level, paragraph.joined(separator: "\n")))
+                blocks.append((.heading(level, paragraph.joined(separator: "\n")), paragraphStart..<index + 1))
                 paragraph.removeAll()
             } else if let heading = trimmed.firstMatch(of: headingPattern) {
                 flush()
-                append(.heading(heading.1.count, String(heading.2)))
+                append(.heading(heading.1.count, String(heading.2)), from: start, through: index)
             } else if isThematicBreak(trimmed) {
                 flush()
-                append(.rule)
+                append(.rule, from: start, through: index)
             } else if trimmed.hasPrefix(">") {
                 flush()
                 var quote = [String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)]
@@ -107,7 +151,7 @@ public struct MarkdownBlock: Identifiable, Equatable {
                     quote.append(String(lines[index].trimmingCharacters(in: .whitespaces).dropFirst())
                         .trimmingCharacters(in: .whitespaces))
                 }
-                append(.quote(quote.joined(separator: "\n")))
+                append(.quote(quote.joined(separator: "\n")), from: start, through: index)
             } else if let item = line.firstMatch(of: listItemPattern) {
                 flush()
                 let marker = String(item.2)
@@ -115,18 +159,89 @@ public struct MarkdownBlock: Identifiable, Equatable {
                 let taskMarker: String? = body.hasPrefix("[ ] ") ? "\u{2610}"
                     : body.lowercased().hasPrefix("[x] ") ? "\u{2611}" : nil
                 append(.listItem(taskMarker ?? (["-", "+", "*"].contains(marker) ? "\u{2022}" : marker),
-                                 taskMarker == nil ? body : String(body.dropFirst(4)), item.1.count / 2))
+                                 taskMarker == nil ? body : String(body.dropFirst(4)), item.1.count / 2),
+                       from: start, through: index)
+                listContentColumn = columns(of: line[..<item.3.startIndex])
             } else if !separatedByBlankLine, paragraph.isEmpty, let last = blocks.indices.last,
                       case .listItem(let marker, let text, let depth) = blocks[last].kind {
                 let continuation = line.drop(while: { $0 == " " || $0 == "\t" })
-                blocks[last].kind = .listItem(marker, text + "\n" + String(continuation), depth)
+                blocks[last] = (.listItem(marker, text + "\n" + String(continuation), depth), blocks[last].lines.lowerBound..<index + 1)
             } else {
+                if paragraph.isEmpty { paragraphStart = index }
                 paragraph.append(line)
             }
             index += 1
         }
         flush()
         return blocks
+    }
+
+    /// A fence is at least three backticks or tildes, and a backtick fence's info has no backtick,
+    /// so ```code``` on one line stays inline code.
+    private static func fenceOpening(_ line: String) -> (marker: Character, length: Int)? {
+        guard let marker = line.first, marker == "`" || marker == "~" else { return nil }
+        let length = line.prefix(while: { $0 == marker }).count
+        guard length >= 3, marker == "~" || !line.dropFirst(length).contains("`") else { return nil }
+        return (marker, length)
+    }
+
+    /// Columns of leading whitespace, with a tab reaching the next multiple of four.
+    private static func indentColumns(_ line: String) -> Int {
+        columns(of: line.prefix(while: { $0 == " " || $0 == "\t" }))
+    }
+
+    private static func columns(of text: Substring) -> Int {
+        text.reduce(0) { $1 == "\t" ? $0 + 4 - $0 % 4 : $0 + 1 }
+    }
+
+    private static func dropIndent(_ line: String, columns: Int) -> String {
+        var dropped = 0
+        var rest = line[...]
+        while dropped < columns, let first = rest.first, first == " " || first == "\t" {
+            let width = first == "\t" ? 4 - dropped % 4 : 1
+            if dropped + width > columns {
+                return String(repeating: " ", count: dropped + width - columns) + rest.dropFirst()
+            }
+            dropped += width
+            rest = rest.dropFirst()
+        }
+        return String(rest)
+    }
+
+    /// CommonMark's code spans: a run of backticks closed by the next run of the same length. An
+    /// escaped backtick opens nothing, and an unmatched run stays literal.
+    static func codeSpans(in text: Substring) -> [Range<String.Index>] {
+        var spans: [Range<String.Index>] = []
+        var index = text.startIndex
+        func run(at start: String.Index) -> String.Index {
+            text[start...].firstIndex(where: { $0 != "`" }) ?? text.endIndex
+        }
+        while index < text.endIndex {
+            let character = text[index]
+            if character == "\\" {
+                index = text.index(after: index)
+                if index < text.endIndex, text[index] == "`" { index = text.index(after: index) }
+            } else if character == "`" {
+                let openingEnd = run(at: index)
+                let length = text.distance(from: index, to: openingEnd)
+                var search = openingEnd
+                var closingEnd: String.Index?
+                while let next = text[search...].firstIndex(of: "`") {
+                    let end = run(at: next)
+                    if text.distance(from: next, to: end) == length { closingEnd = end; break }
+                    search = end
+                }
+                if let closingEnd {
+                    spans.append(index..<closingEnd)
+                    index = closingEnd
+                } else {
+                    index = openingEnd
+                }
+            } else {
+                index = text.index(after: index)
+            }
+        }
+        return spans
     }
 
     private static func setextLevel(_ line: String) -> Int? {
