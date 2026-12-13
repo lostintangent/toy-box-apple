@@ -140,7 +140,12 @@ struct MenuBarInboxGroup: View {
                         sequence: message.sequence, labels: message.suggestedReplies,
                         isConnected: group.catalog.phase.failure == nil,
                         sends: SuggestedReplies.choiceSends(openRequests: open)) {
-                        self.choices(choices, for: message, session: session)
+                        // The group's own Reply opens the field, so the choices draw without one.
+                        TranscriptRequestActions(
+                            spacing: 6, sequence: message.sequence, choices: choices,
+                            drafted: Set(message.suggestedReplies.filter(session.draft.holds(choice:))),
+                            onChoose: { choose($0, answering: message, sends: choices.sends, session: session) })
+                            .controlSize(.small)
                     }
                 } else {
                     Text(words)
@@ -152,41 +157,16 @@ struct MenuBarInboxGroup: View {
         }
     }
 
-    /// Small bordered choices. With several requests open, a choice adds to the reply instead of
-    /// sending, once, and shows the transcript's check while the reply holds it.
-    private func choices(_ choices: TranscriptRequestChoices, for request: ChannelMessage,
-                         session: ChannelComposerSession) -> some View {
-        ChoiceFlowLayout(spacing: 6) {
-            ForEach(Array(choices.labels.enumerated()), id: \.offset) { _, choice in
-                let isDrafted = !choices.sends && session.draft.holds(choice: choice)
-                Button { choose(choice, answering: request, sends: choices.sends, isDrafted: isDrafted, session: session) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        if isDrafted { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)) }
-                        Text(choice).lineLimit(nil).multilineTextAlignment(.leading)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .tint(isDrafted ? Color.accentColor : nil)
-                .help(choices.sends ? "Send “\(choice)”" : "Add “\(choice)” to Your Reply")
-                .accessibilityHint(choices.sends ? "Sends this reply" : "Adds this to your reply")
-                .accessibilityAddTraits(isDrafted ? .isSelected : [])
-            }
-        }
-        .disabled(!choices.canSend)
-    }
-
     private func reply() {
         replying = group.target
         isReplying.wrappedValue = true
     }
 
-    /// With one request open, a choice answers it at once. With several, it joins the reply.
-    private func choose(_ label: String, answering request: ChannelMessage, sends: Bool, isDrafted: Bool,
+    /// With one request open, a choice answers it at once. With several, it joins the reply once.
+    private func choose(_ label: String, answering request: ChannelMessage, sends: Bool,
                         session: ChannelComposerSession) {
         guard sends else {
-            if !isDrafted { session.addToReply(label) }
+            if !session.draft.holds(choice: label) { session.addToReply(label) }
             reply()
             return
         }

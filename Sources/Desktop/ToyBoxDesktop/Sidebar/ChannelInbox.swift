@@ -73,11 +73,7 @@ struct ChannelInbox: View {
                         : nil,
                     select: select.flatMap { select in catalog.target(channel.id).map { .init(target: $0, select: select) } },
                     drafted: Set(message.suggestedReplies.filter(session.draft.holds(choice:))),
-                    onChoose: { choose($0, answering: message, sends: open <= 1, session: session) },
-                    onReply: {
-                        engaged()
-                        isReplying = true
-                    })
+                    onChoose: { choose($0, answering: message, sends: open <= 1, session: session) })
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -149,7 +145,6 @@ private struct ChannelInboxMessage: View {
     let select: TranscriptRequestAttachments.ChannelSelection?
     let drafted: Set<String>
     let onChoose: (String) -> Void
-    let onReply: () -> Void
     @Environment(\.channelTextScale) private var scale
     @Environment(\.colorScheme) private var colorScheme
 
@@ -212,9 +207,8 @@ private struct ChannelInboxMessage: View {
             attachments
             TranscriptRequestActions(
                 spacing: 6, sequence: message.sequence, choices: choices,
-                replyHelp: "Reply to \(sender.name)",
                 readAloud: .init(channelID: channelID, sequence: message.sequence, text: message.text),
-                drafted: drafted, onChoose: onChoose, onReply: onReply)
+                drafted: drafted, onChoose: onChoose)
                 .controlSize(.small)
                 .font(.system(size: 11 * scale))
         }
