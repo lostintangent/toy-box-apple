@@ -42,7 +42,7 @@ struct ChannelEntity: IndexedEntity, Identifiable {
     init(_ listed: ChannelIntents.Listed, content: String = "") {
         let channel = listed.channel
         self.init(listed.target, name: channel.name, attention: channel.attention,
-                  unreadCount: max(0, channel.latestSequence - channel.seenThrough),
+                  unreadCount: channel.unreadCount,
                   purpose: channel.purposePreview, content: content)
     }
 

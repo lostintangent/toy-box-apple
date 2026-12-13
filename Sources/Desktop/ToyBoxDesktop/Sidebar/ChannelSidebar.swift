@@ -364,7 +364,9 @@ struct ChannelSidebar: View {
     @ViewBuilder
     private func contextMenu(_ listed: Listed, api: ChannelAPI) -> some View {
         let channel = listed.channel
-        if channel.unreadAfter != nil {
+        // Only what the row marks, so agents talking among themselves leave nothing to clear.
+        let marksUnread = channel.unreadCount > 0 || channel.attention == .finished
+        if marksUnread {
             Button("Mark as Read", systemImage: "checkmark.message") {
                 Task { await listed.catalog.markRead(channel.id) }
             }
@@ -372,7 +374,7 @@ struct ChannelSidebar: View {
         if offersTalk {
             Button("Talk to Lead", systemImage: "mic") { talk(to: listed) }
         }
-        if channel.unreadAfter != nil || offersTalk {
+        if marksUnread || offersTalk {
             Divider()
         }
         Button("Open in New Window", systemImage: "macwindow.badge.plus") {

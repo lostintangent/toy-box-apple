@@ -464,7 +464,8 @@ struct ChannelSidebar: View {
         Button("Open Channel", systemImage: "bubble.left.and.bubble.right") {
             model.selection = item.target
         }
-        if channel.unreadAfter != nil {
+        // Only what the row marks, so agents talking among themselves leave nothing to clear.
+        if channel.unreadCount > 0 || channel.attention == .finished {
             Button("Mark as Read", systemImage: "checkmark.message") {
                 Task { await item.catalog.markRead(channel.id) }
             }
