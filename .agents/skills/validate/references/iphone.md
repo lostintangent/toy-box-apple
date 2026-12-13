@@ -15,6 +15,7 @@ Hub (`com.apple.dt.Devices`). Select that device there to use its native hinge-p
 | `--display <ID>` | Picks the screenshot display, including the Duo's secondary one. Otherwise it captures display `1`, the folded LCD |
 | `--content-size <category>` | UIKit's process-only preferred category: `extraSmall`, `small`, `medium`, `large`, `extraLarge`, `extraExtraLarge`, `extraExtraExtraLarge`, `accessibilityMedium`, `accessibilityLarge`, `accessibilityExtraLarge`, `accessibilityExtraExtraLarge`, `accessibilityExtraExtraExtraLarge` |
 | `--appearance light\|dark` | Passes `-appearance` in the app's process-only argument domain, ahead of saved Settings. It changes neither saved appearance nor the simulator's, so nothing needs restoring. It's app-only, not the Home Screen, Lock Screen or widget host |
+| `--software-keyboard` | Shows the full on-screen keyboard when a field takes focus, for proving keyboard timing and placement. Otherwise the simulator counts the Mac's keyboard as attached and shows only the minimized keyboard bar. Every launch sets the shared simulator's keyboard preference, so nothing needs restoring |
 | `--drive <steps.json>` | Runs a drive script, below |
 | `--build-only` | Makes the Simulator bundle without booting |
 | `--shutdown` | Shuts the simulator down |
