@@ -10,7 +10,7 @@ public enum ToyBoxControlDestination: String, AppEnum {
     public static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Toy Box control")
     public static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
         .quickSend: "Quick Send",
-        .needsYou: "Needs You",
+        .needsYou: "Inbox",
     ]
 
     public var url: URL {
