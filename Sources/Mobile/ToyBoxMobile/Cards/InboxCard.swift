@@ -76,7 +76,7 @@ struct InboxCard: View {
                 if isLifted {
                     InboxReplyField(inbox: shown, composer: composer, cards: cards)
                 } else {
-                    InboxCardField(inbox: shown, composer: composer, cards: cards)
+                    InboxCardField(inbox: shown, draft: composer.draft, cards: cards)
                 }
             }
             .padding(.leading, Self.column)
@@ -277,48 +277,33 @@ private struct InboxCardScroll: ViewModifier {
 }
 
 /// The reply as the card in its row shows it, the channel's draft or its prompt. Tapping it lifts the
-/// card to edit it, so reading never raises the keyboard, and Send sends what's there.
+/// card to edit it, so reading never raises the keyboard. Only the lifted editor sends, since only it
+/// shows everything that will go, photos too.
 private struct InboxCardField: View {
     let inbox: InboxCards.Inbox
-    let composer: ChannelComposerSession
+    let draft: ComposerDraft
     let cards: InboxCards
 
     var body: some View {
-        let draft = composer.draft
-        let canSend = composer.canSend() && cards.sending == nil
-        HStack(alignment: .bottom, spacing: 0) {
-            Button { cards.lift(inbox.target) } label: {
-                HStack(alignment: .bottom, spacing: 0) {
-                    ComposerAttachmentLabel()
-                    Group {
-                        if draft.text.isEmpty {
-                            InboxReplyPrompt(inbox: inbox)
-                        } else {
-                            Text(draft.text).lineLimit(3)
-                        }
-                    }
-                    .padding(.vertical, InboxReplyField.insets.top)
-                    .padding(.horizontal, InboxReplyField.insets.left)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        Button { cards.lift(inbox.target) } label: {
+            Group {
+                if draft.text.isEmpty {
+                    InboxReplyPrompt(inbox: inbox)
+                } else {
+                    Text(draft.text).lineLimit(3)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(draft.text.isEmpty ? InboxReplyPrompt.prompt(for: inbox) : "Reply")
-            .accessibilityValue(draft.text)
-            .accessibilityHint("Edits your reply")
-            .accessibilityIdentifier("inbox-reply")
-            Button {
-                Task { await cards.send(inbox) { await composer.send() != nil } }
-            } label: {
-                InboxSendFace(isActive: canSend, isSending: cards.sending?.target == inbox.target)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canSend)
-            .accessibilityLabel("Send Reply")
+            .padding(.vertical, InboxReplyField.insets.top)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(InboxReplyField.fill, in: InboxReplyField.shape)
+            .contentShape(InboxReplyField.shape)
         }
-        .padding(.horizontal, 4)
-        .background(InboxReplyField.fill, in: InboxReplyField.shape)
+        .buttonStyle(.plain)
+        .accessibilityLabel(draft.text.isEmpty ? InboxReplyPrompt.prompt(for: inbox) : "Reply")
+        .accessibilityValue(draft.text)
+        .accessibilityHint("Edits your reply")
+        .accessibilityIdentifier("inbox-reply")
     }
 }
 
