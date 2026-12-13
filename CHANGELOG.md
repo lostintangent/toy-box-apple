@@ -10,6 +10,7 @@
 - A question waiting for your reply now carries just its orange mark instead of a label, so the question itself is the first thing you read.
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.
 - Putting the keyboard away while replying from your channel list now settles the card back into its row, just as sending does, keeping what you typed for later.
+- Once you've read everything in a card in your channel list, it now tucks straight back into its row, instead of pausing to say you're caught up.
 
 ## iPhone 0.1.69
 
