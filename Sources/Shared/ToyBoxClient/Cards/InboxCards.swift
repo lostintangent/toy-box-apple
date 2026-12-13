@@ -55,7 +55,10 @@ public final class InboxCards {
         guard !isLifted, sending == nil, opened != target else { return }
         checks.clear(target)
         self.order = order
-        checks.animate(.open) { opened = target }
+        checks.animate(.open) {
+            opened = target
+            currentLanding = nil
+        }
     }
 
     /// Opens a row's card from Message, lifted for its reply, folding any other. `order` is the list's
@@ -100,10 +103,11 @@ public final class InboxCards {
 
     /// Lowers and folds the card when the person goes somewhere from the list.
     public func leave() {
-        guard opened != nil, sending == nil else { return }
+        guard opened != nil || currentLanding != nil, sending == nil else { return }
         checks.animate(.open) {
             isLifted = false
             close()
+            currentLanding = nil
         }
     }
 

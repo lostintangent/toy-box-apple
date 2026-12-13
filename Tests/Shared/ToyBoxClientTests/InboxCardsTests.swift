@@ -209,6 +209,28 @@ struct InboxCardsTests {
         #expect(cards.landing == nil, "Another card lifting ends the last one's landing, so only it holds the row")
     }
 
+    @Test func openingAnotherCardOrGoingSomewhereFromTheListEndsALanding() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12)], channels: ["c"])
+        defer { server.end() }
+        let cards = cards(checks: CardChecks(animate: beats.animate, pause: beats.pause))
+        let (a, c) = (server.target("a"), server.target("c"))
+
+        cards.message(c)
+        cards.lower()
+        cards.open(a)
+        #expect(cards.landing == nil && cards.opened == a, "Its copy would otherwise draw over the row that opened")
+
+        cards.lift(a)
+        cards.lower()
+        cards.leave()
+        #expect(cards.landing == nil && cards.opened == nil)
+
+        cards.message(c)
+        cards.lower()
+        cards.leave()
+        #expect(cards.landing == nil, "A card from Message has already folded, and its landing still ends")
+    }
+
     @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
         let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)])
         defer { server.end() }
