@@ -20,21 +20,34 @@ struct ChannelTests {
     @Test func attentionAndIdentity() {
         var channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
                               latestSequence: 10, seenThrough: 4, completedSequence: 7,
-                              requestSequence: 8, updatedAt: "2026-10-01T00:00:00Z")
+                              requestSequence: 8, inbox: [message(9)], updatedAt: "2026-10-01T00:00:00Z")
         #expect(channel.sidebarAttention(isOpen: true) == .waiting)
         channel.requestSequence = nil
         #expect(channel.attention == .finished)
         #expect(channel.sidebarAttention(isOpen: true) == nil)
         channel.seenThrough = 7
         #expect(channel.attention == .unread)
-        channel.seenThrough = 10
+        channel.read(through: 10)
         #expect(channel.attention == nil)
         #expect(ChannelAgent(id: "removed", in: [ada]).name == "Deleted agent")
     }
 
+    @Test func agentsTalkingAmongThemselvesLeaveAChannelRead() {
+        var channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
+                              latestSequence: 10, seenThrough: 4, updatedAt: "2026-10-01T00:00:00Z")
+        #expect(channel.attention == nil, "Six messages you haven't read, none of them for you")
+        channel.inbox = [message(10)]
+        #expect(channel.attention == .unread)
+    }
+
+    private func message(_ sequence: Int) -> ChannelMessage {
+        .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-01T00:00:00Z", sender: .agent("test"),
+              content: .text("For you"))
+    }
+
     @Test func anArchivedChannelKeepsItsRowsAttentionButNothingCountsIt() {
         var channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
-                              latestSequence: 10, seenThrough: 4, requestSequence: 8,
+                              latestSequence: 10, seenThrough: 4, requestSequence: 8, inbox: [message(9)],
                               updatedAt: "2026-10-01T00:00:00Z")
         for group in [nil, Channel.Group.pinned] {
             channel.group = group

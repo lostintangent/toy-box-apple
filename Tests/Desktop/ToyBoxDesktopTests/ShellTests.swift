@@ -794,6 +794,8 @@ struct ShellTests {
         finished.seenThrough = 9
         var unread = testChannel(id: "unread")
         unread.latestSequence = 100
+        unread.inbox = [.init(id: "m100", sequence: 100, timestamp: "2026-10-01T00:00:00Z", sender: .agent("unread"),
+                              content: .text("For you"))]
         let channels = [request, finished, unread, testChannel(id: "quiet")]
         #expect(AppModel.attentionCount(channels: channels, openChannelIDs: []) == 3)
         #expect(AppModel.attentionCount(channels: channels, openChannelIDs: ["request", "finished", "unread"]) == 1)

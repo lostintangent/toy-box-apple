@@ -855,11 +855,17 @@ private func entry(_ id: String, _ name: String, purpose: String? = nil, avatar:
     .init(target(id, on: server), name: name, purpose: purpose, avatar: avatar)
 }
 
+/// Every unread message is for you, so the channel's inbox holds them all.
 private func channel(_ id: String, _ name: String, purpose: String? = nil, latest: Int = 0, seen: Int = 0,
                      completed: Int? = nil, request: Int? = nil,
                      updatedAt: String = "2026-01-15T00:00:00.000Z") -> Channel {
-    Channel(id: id, name: name, purpose: purpose, model: .init(provider: "test", name: "test"), latestSequence: latest,
-            seenThrough: seen, completedSequence: completed, requestSequence: request, updatedAt: updatedAt)
+    let inbox = stride(from: seen + 1, through: latest, by: 1).map {
+        ChannelMessage(id: "m\($0)", sequence: $0, timestamp: updatedAt, sender: .agent(id), content: .text("For you"),
+                       request: $0 == request ? true : nil)
+    }
+    return Channel(id: id, name: name, purpose: purpose, model: .init(provider: "test", name: "test"),
+                   latestSequence: latest, seenThrough: seen, completedSequence: completed, requestSequence: request,
+                   inbox: inbox, updatedAt: updatedAt)
 }
 
 private func state(_ channel: Channel, _ messages: [ChannelMessage]) -> ChannelState {

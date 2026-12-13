@@ -134,10 +134,11 @@ extension Channel {
         }
     }
 
+    /// Only a message for you makes a channel unread, so agents talking among themselves don't.
     public var attention: Attention? {
         if requestSequence != nil { return .waiting }
         if (completedSequence ?? 0) > seenThrough { return .finished }
-        return latestSequence > seenThrough ? .unread : nil
+        return unreadCount > 0 ? .unread : nil
     }
 
     public func sidebarAttention(isOpen: Bool) -> Attention? {
