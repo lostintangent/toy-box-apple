@@ -1,6 +1,6 @@
 import AppIntents
 import AppKit
-import ToyBoxClient
+@testable import ToyBoxClient
 import ToyBoxIntelligence
 import ToyBoxKit
 import Foundation
@@ -463,6 +463,22 @@ struct IntentsTests {
         #expect(host.sent.last == .init(text: "@design-lead Sounds good", channelID: "c", server: server, request: 4))
     }
 
+    /// A channel's snapshot carries no inbox, so the one on screen takes its status from the list's row.
+    @Test func theChannelOnScreenNeedsYouAsItsRowDoes() async throws {
+        let host = TestHost(api: try ChannelAPI(serverURL: "https://server.test"))
+        let store = try #require(host.store("studio"))
+        var snapshot = channel("studio", "Studio", latest: 15, seen: 9, request: 15)
+        snapshot.inbox = []
+        _ = try store.apply(.snapshot(state(snapshot, [])))
+        host.onScreen = store
+        var query = ChannelQuery()
+        query.context = host.context
+        let id = target("studio").identifier
+        #expect(try await query.entities(for: [id]).first?.needsReply == false, "Before the list loads, the snapshot's")
+        host.channels = [channel("studio", "Studio", latest: 15, seen: 9, request: 15)]
+        #expect(try await query.entities(for: [id]).first?.needsReply == true)
+    }
+
     @Test func theSameChannelOnTwoServersStaysTwoChannels() async throws {
         let host = TestHost(api: try ChannelAPI(serverURL: "https://server.test"))
         host.channels = [channel("c", "Docs")]
@@ -750,6 +766,8 @@ private final class TestHost {
     var declines = false
     var waitingRequests: [WaitingRequestEntry] = []
     private(set) var revealedRequests: [String] = []
+    /// The channel in the frontmost window.
+    var onScreen: ChannelStore?
     /// Installs a context backed by this host, which intents use until the next is installed.
     var context: ChannelIntents {
         let context = ChannelIntents(host: .init(
@@ -784,7 +802,8 @@ private final class TestHost {
             isWaiting: { target, request in
                 self.channels?.first { $0.id == target.channelID }.map { $0.requestSequence == request } ?? true
             },
-            revealRequest: { self.revealedRequests.append("\($0.channelID):\($1)") }
+            revealRequest: { self.revealedRequests.append("\($0.channelID):\($1)") },
+            onScreen: { self.onScreen.map { .channel($0) } }
         ), intelligence: UnavailableIntelligence(), summarizes: { false })
         context.confirmationOverride = { prompt in
             self.confirmations.append(prompt)
@@ -855,11 +874,11 @@ private func entry(_ id: String, _ name: String, purpose: String? = nil, avatar:
     .init(target(id, on: server), name: name, purpose: purpose, avatar: avatar)
 }
 
-/// Every unread message is for you, so the channel's inbox holds them all.
+/// Every unread message is for you, so the channel's inbox holds them all, and its open request.
 private func channel(_ id: String, _ name: String, purpose: String? = nil, latest: Int = 0, seen: Int = 0,
                      completed: Int? = nil, request: Int? = nil,
                      updatedAt: String = "2026-01-15T00:00:00.000Z") -> Channel {
-    let inbox = stride(from: seen + 1, through: latest, by: 1).map {
+    let inbox = Set(stride(from: seen + 1, through: latest, by: 1)).union(request.map { [$0] } ?? []).sorted().map {
         ChannelMessage(id: "m\($0)", sequence: $0, timestamp: updatedAt, sender: .agent(id), content: .text("For you"),
                        request: $0 == request ? true : nil)
     }

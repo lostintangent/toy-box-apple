@@ -22,17 +22,17 @@ public enum ChannelCatalogEvent: Decodable, Equatable, Sendable {
     case snapshot(ChannelCatalog)
     /// The sorted IDs of every agent working now, sent only when the set changes.
     case working([String])
-    /// A channel's row, without its inbox, which the channel keeps until `channelInbox`.
-    case channelUpserted(Channel)
-    /// A channel's whole inbox, sent only when it changes.
-    case channelInbox(channelId: String, inbox: [ChannelMessage])
+    /// A channel's row, with its whole inbox only when that changed, and nil otherwise, so the channel
+    /// keeps the one it has.
+    case channelUpserted(Channel, inbox: [ChannelMessage]?)
     case channelDeleted(channelId: String)
     case memberUpserted(ChannelAgent)
     case memberDeleted(channelId: String, agentId: String)
     /// A type this client doesn't know, which it ignores.
     case unknown(String)
 
-    private enum CodingKeys: String, CodingKey { case type, catalog, working, channel, channelId, inbox, member, agentId }
+    private enum CodingKeys: String, CodingKey { case type, catalog, working, channel, channelId, member, agentId }
+    private enum ChannelKeys: String, CodingKey { case inbox }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -40,10 +40,10 @@ public enum ChannelCatalogEvent: Decodable, Equatable, Sendable {
         switch type {
         case "snapshot": self = .snapshot(try values.decode(ChannelCatalog.self, forKey: .catalog))
         case "working": self = .working(try values.decode([String].self, forKey: .working))
-        case "channel.upserted": self = .channelUpserted(try values.decode(Channel.self, forKey: .channel))
-        case "channel.inbox":
-            self = .channelInbox(channelId: try values.decode(String.self, forKey: .channelId),
-                                 inbox: try values.decode([ChannelMessage].self, forKey: .inbox))
+        case "channel.upserted":
+            let inbox = try values.nestedContainer(keyedBy: ChannelKeys.self, forKey: .channel)
+                .decodeIfPresent([ChannelMessage].self, forKey: .inbox)
+            self = .channelUpserted(try values.decode(Channel.self, forKey: .channel), inbox: inbox)
         case "channel.deleted": self = .channelDeleted(channelId: try values.decode(String.self, forKey: .channelId))
         case "channel.member.upserted": self = .memberUpserted(try values.decode(ChannelAgent.self, forKey: .member))
         case "channel.member.deleted":
@@ -56,23 +56,21 @@ public enum ChannelCatalogEvent: Decodable, Equatable, Sendable {
 
 public extension ChannelCatalog {
     /// Applies a change the way the web channel list does. Channels stay newest first, then by ID,
-    /// a row replaces one only from the same revision or later and keeps its inbox, a new member goes
-    /// first, and a deleted channel takes its members with it.
+    /// a row replaces one only from the same revision or later and keeps its inbox unless it carries a
+    /// new one, a new member goes first, and a deleted channel takes its members with it.
     mutating func apply(_ event: ChannelCatalogEvent) {
         switch event {
         case .snapshot(let catalog):
             self = catalog
         case .working(let ids):
             working = ids
-        case .channelUpserted(var channel):
+        case .channelUpserted(var channel, let inbox):
             let current = channels.first { $0.id == channel.id }
             if let current, current.revision > channel.revision { return }
-            channel.inbox = current?.inbox ?? []
+            channel.inbox = inbox ?? current?.inbox ?? []
             channels.removeAll { $0.id == channel.id }
             channels.append(channel)
             channels.sort { $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id < $1.id }
-        case .channelInbox(let channelId, let inbox):
-            if let index = channels.firstIndex(where: { $0.id == channelId }) { channels[index].inbox = inbox }
         case .channelDeleted(let channelId):
             channels.removeAll { $0.id == channelId }
             members.removeAll { $0.channelId == channelId }

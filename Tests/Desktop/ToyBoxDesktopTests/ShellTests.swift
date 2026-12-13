@@ -789,6 +789,8 @@ struct ShellTests {
         var request = testChannel(id: "request")
         request.requestSequence = 20
         request.latestSequence = 20
+        request.inbox = [.init(id: "m20", sequence: 20, timestamp: "2026-10-01T00:00:00Z", sender: .agent("request"),
+                               content: .text("Ship it?"), request: true)]
         var finished = testChannel(id: "finished")
         finished.completedSequence = 10
         finished.seenThrough = 9

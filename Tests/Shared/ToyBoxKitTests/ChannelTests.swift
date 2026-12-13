@@ -19,11 +19,11 @@ struct ChannelTests {
 
     @Test func attentionAndIdentity() {
         var channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
-                              latestSequence: 10, seenThrough: 4, completedSequence: 7,
-                              requestSequence: 8, inbox: [message(9)], updatedAt: "2026-10-01T00:00:00Z")
+                              latestSequence: 10, seenThrough: 4, completedSequence: 7, requestSequence: 8,
+                              inbox: [message(8, request: true), message(9)], updatedAt: "2026-10-01T00:00:00Z")
         #expect(channel.sidebarAttention(isOpen: true) == .waiting)
-        channel.requestSequence = nil
-        #expect(channel.attention == .finished && channel.canMarkRead)
+        channel.inbox.removeFirst()
+        #expect(channel.attention == .finished && channel.canMarkRead, "The inbox decides, not requestSequence")
         #expect(channel.sidebarAttention(isOpen: true) == nil)
         channel.seenThrough = 7
         #expect(channel.attention == .unread)
@@ -59,8 +59,8 @@ struct ChannelTests {
 
     @Test func anArchivedChannelKeepsItsRowsAttentionButNothingCountsIt() {
         var channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
-                              latestSequence: 10, seenThrough: 4, requestSequence: 8, inbox: [message(9)],
-                              updatedAt: "2026-10-01T00:00:00Z")
+                              latestSequence: 10, seenThrough: 4, requestSequence: 8,
+                              inbox: [message(8, request: true), message(9)], updatedAt: "2026-10-01T00:00:00Z")
         for group in [nil, Channel.Group.pinned] {
             channel.group = group
             #expect(channel.countedAttention() == .waiting)
@@ -68,7 +68,7 @@ struct ChannelTests {
         channel.group = .archived
         #expect(channel.sidebarAttention(isOpen: false) == .waiting)
         #expect(channel.countedAttention() == nil)
-        channel.requestSequence = nil
+        channel.inbox.removeFirst()
         #expect(channel.sidebarAttention(isOpen: false) == .unread)
         #expect(channel.countedAttention() == nil)
     }

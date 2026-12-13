@@ -25,9 +25,10 @@ struct ChannelCatalogTests {
         let upserted = try event("""
             {"type":"channel.upserted","channel":{"id":"c","name":"C","model":{"provider":"p","name":"m"},
              "tasks":[],"latestSequence":0,"seenThrough":0,"completedSequence":null,"requestSequence":null,
-             "updatedAt":"2026-10-01T00:00:00Z","revision":7,"request":null}}
+             "updatedAt":"2026-10-01T00:00:00Z","revision":7}}
             """)
-        #expect(upserted == .channelUpserted(channel("c", updatedAt: "2026-10-01T00:00:00Z", name: "C", revision: 7)))
+        #expect(upserted == .channelUpserted(channel("c", updatedAt: "2026-10-01T00:00:00Z", name: "C", revision: 7),
+                                             inbox: nil))
         #expect(try event(#"{"type":"channel.deleted","channelId":"c"}"#) == .channelDeleted(channelId: "c"))
         #expect(try event(#"{"type":"channel.member.upserted","member":{"id":"m","channelId":"c","name":"M"}}"#)
                 == .memberUpserted(ChannelAgent(id: "m", name: "M", channelId: "c")))
@@ -55,30 +56,26 @@ struct ChannelCatalogTests {
         #expect(catalog.channels == [expected])
     }
 
-    @Test func anUpsertKeepsTheInboxUntilTheInboxEventReplacesIt() throws {
+    @Test func anUpsertReplacesTheInboxOnlyWhenItCarriesOne() throws {
         let asked = ChannelMessage(id: "m4", sequence: 4, timestamp: "2026-10-01T00:00:00Z", sender: .agent("c"),
                                    content: .text("Ship it?"), request: true)
         var listed = channel("c", updatedAt: "2026-10-01T00:00:00Z")
         listed.inbox = [asked]
         var catalog = ChannelCatalog(lead: lead, channels: [listed])
-        let upserted = try JSONDecoder().decode(ChannelCatalogEvent.self, from: Data(#"""
-            {"type":"channel.upserted","channel":{"id":"c","name":"Renamed","model":{"provider":"p","name":"m"},
-             "latestSequence":5,"seenThrough":0,"completedSequence":null,"requestSequence":4,
-             "updatedAt":"2026-10-02T00:00:00Z","revision":1}}
-            """#.utf8))
-        catalog.apply(upserted)
-        #expect(catalog.channels.first?.name == "Renamed" && catalog.channels.first?.inbox == [asked])
-        catalog.apply(.channelUpserted(channel("new", updatedAt: "2026-10-03T00:00:00Z")))
+        func upserted(_ inbox: String) throws -> ChannelCatalogEvent {
+            try JSONDecoder().decode(ChannelCatalogEvent.self, from: Data(#"""
+                {"type":"channel.upserted","channel":{"id":"c","name":"Renamed","model":{"provider":"p","name":"m"},
+                 "latestSequence":5,"seenThrough":0,"completedSequence":null,"requestSequence":4,
+                 "updatedAt":"2026-10-02T00:00:00Z","revision":1\#(inbox)}}
+                """#.utf8))
+        }
+        catalog.apply(try upserted(""))
+        #expect(catalog.channels.first?.name == "Renamed" && catalog.channels.first?.inbox == [asked],
+                "Without an inbox, the channel keeps its own")
+        catalog.apply(try upserted(#","inbox":[]"#))
+        #expect(catalog.channels.first { $0.id == "c" }?.inbox == [], "An empty inbox replaces it")
+        catalog.apply(.channelUpserted(channel("new", updatedAt: "2026-10-03T00:00:00Z"), inbox: nil))
         #expect(catalog.channels.first { $0.id == "new" }?.inbox == [])
-
-        let replaced = try JSONDecoder().decode(ChannelCatalogEvent.self, from: Data(#"""
-            {"type":"channel.inbox","channelId":"c","inbox":[]}
-            """#.utf8))
-        #expect(replaced == .channelInbox(channelId: "c", inbox: []))
-        catalog.apply(replaced)
-        #expect(catalog.channels.first { $0.id == "c" }?.inbox == [])
-        catalog.apply(.channelInbox(channelId: "gone", inbox: [asked]))
-        #expect(catalog.channels.allSatisfy { $0.inbox.isEmpty }, "An inbox for a channel the list lacks goes nowhere")
     }
 
     @Test func upsertsKeepTheJSONRoutesOrder() {
@@ -87,12 +84,12 @@ struct ChannelCatalogTests {
             channel("a", updatedAt: "2026-10-02T00:00:00Z"),
             channel("c", updatedAt: "2026-10-02T00:00:00Z"),
         ])
-        catalog.apply(.channelUpserted(channel("c", updatedAt: "2026-10-04T00:00:00Z", name: "Renamed")))
+        catalog.apply(.channelUpserted(channel("c", updatedAt: "2026-10-04T00:00:00Z", name: "Renamed"), inbox: nil))
         #expect(catalog.channels.map(\.id) == ["c", "b", "a"])
         #expect(catalog.channels.first?.name == "Renamed")
-        catalog.apply(.channelUpserted(channel("d", updatedAt: "2026-10-03T00:00:00Z")))
+        catalog.apply(.channelUpserted(channel("d", updatedAt: "2026-10-03T00:00:00Z"), inbox: nil))
         #expect(catalog.channels.map(\.id) == ["c", "b", "d", "a"])
-        catalog.apply(.channelUpserted(channel("e", updatedAt: "2026-09-01T00:00:00Z")))
+        catalog.apply(.channelUpserted(channel("e", updatedAt: "2026-09-01T00:00:00Z"), inbox: nil))
         #expect(catalog.channels.map(\.id) == ["c", "b", "d", "a", "e"])
     }
 

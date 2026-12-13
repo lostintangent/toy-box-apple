@@ -75,16 +75,15 @@ export function createCatalogRoute(read: () => Catalog) {
             response.on("close", () => clients.delete(response));
         },
         /** Sends every channel, inbox and member that changed since the last call, and who's working
-         *  when that changed, to each open stream. Like the server's, an upsert leaves out the inbox,
-         *  which travels on its own as `channel.inbox`. */
+         *  when that changed, to each open stream. Like the server's, an upsert carries the inbox only
+         *  when it changed. */
         publish() {
             const catalog = read();
             const next = index(catalog);
             for (const { inbox, ...channel } of catalog.channels) {
-                if (sent.channels.get(channel.id) !== next.channels.get(channel.id)) send({ type: "channel.upserted", channel });
-                if (sent.inboxes.get(channel.id) !== next.inboxes.get(channel.id)) {
-                    send({ type: "channel.inbox", channelId: channel.id, inbox: inbox ?? [] });
-                }
+                const inboxChanged = sent.inboxes.get(channel.id) !== next.inboxes.get(channel.id);
+                if (inboxChanged) send({ type: "channel.upserted", channel: { ...channel, inbox: inbox ?? [] } });
+                else if (sent.channels.get(channel.id) !== next.channels.get(channel.id)) send({ type: "channel.upserted", channel });
             }
             for (const channelId of sent.channels.keys()) {
                 if (!next.channels.has(channelId)) send({ type: "channel.deleted", channelId });

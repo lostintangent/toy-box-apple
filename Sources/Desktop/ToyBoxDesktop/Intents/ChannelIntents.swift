@@ -163,10 +163,12 @@ final class ChannelIntents {
         }
     }
 
-    /// The channel on screen with its text, once its store has loaded.
+    /// The channel on screen with its text, once its store has loaded. Its status is the list's, since
+    /// only the list's row carries the inbox, and its snapshot's until the list has loaded.
     private func shownChannel() -> ChannelEntity? {
-        guard case .channel(let store) = host.onScreen(), let channel = store.state?.channel,
+        guard case .channel(let store) = host.onScreen(), let snapshot = store.state?.channel,
               let target = store.target else { return nil }
+        let channel = (try? host.channels())??.first { $0.target == target }?.channel ?? snapshot
         return ChannelEntity(Listed(target: target, channel: channel), content: store.readableText(name: channel.name))
     }
 
