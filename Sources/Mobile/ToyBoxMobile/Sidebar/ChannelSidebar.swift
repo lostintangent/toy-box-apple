@@ -369,6 +369,8 @@ struct ChannelSidebar: View {
                 Button("Settings", systemImage: "gearshape") { model.cover = .settings }
             }
         }
+        // The folded rail is the bottom bar stood on end, so a lifted card's keyboard would squeeze it.
+        .toolbarVisibility(isCollapsed && cards.isLifted ? .hidden : .automatic, for: .bottomBar)
     }
 
     private func row(_ item: Listed, now: Date) -> some View {
