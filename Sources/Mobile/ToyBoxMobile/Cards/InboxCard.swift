@@ -85,9 +85,7 @@ struct InboxCard: View {
         .background { CardSurface(surface: shown.surface, tint: shown.tint(in: colorScheme)) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(shown.channel.name) inbox")
-        .accessibilityAction(.escape) {
-            if isLifted { cards.lower() } else { cards.fold(inbox.target) }
-        }
+        .accessibilityAction(.escape, stepBack)
         .task(id: idle) {
             guard idle else { return }
             try? await Task.sleep(for: .seconds(3))
@@ -104,7 +102,7 @@ struct InboxCard: View {
     /// its time and ›, which open the channel.
     private func heading(_ channel: Channel) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Button { cards.fold(inbox.target) } label: {
+            Button(action: stepBack) {
                 HStack(spacing: 12) {
                     ChannelMark(channel.avatar, api: catalog.api, size: 28)
                     Text(channel.name)
@@ -126,6 +124,11 @@ struct InboxCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Open channel")
         }
+    }
+
+    /// A lifted card lowers back to its row, and a resting one folds into it.
+    private func stepBack() {
+        if isLifted { cards.lowerWithKeyboard() } else { cards.fold(inbox.target) }
     }
 }
 
@@ -463,7 +466,7 @@ struct InboxReplyField: View {
                         text: Bindable(draft).text, editor: session.editor, completionIsVisible: false,
                         onSend: send, onCompletionKey: { _ in false },
                         onPasteImages: { providers in for provider in providers { draft.attachProvider(provider) } },
-                        onEscape: cards.lower, insets: Self.insets)
+                        onEscape: cards.lowerWithKeyboard, insets: Self.insets)
                 }
                 Button(action: send) { InboxSendFace(isActive: canSend, isSending: isSending) }
                     .buttonStyle(.plain)
@@ -558,6 +561,19 @@ extension View {
     }
 }
 
+extension InboxCards {
+    /// Lowers the lifted card with the keyboard going down beside it. The card's field would keep
+    /// focus until the card's animation removes it, holding the keyboard up until the card lands.
+    /// Only the card's field can be editing while the card covers the list.
+    func lowerWithKeyboard() {
+        guard isLifted else { return }
+        lower()
+        if !isLifted {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+    }
+}
+
 private struct InboxCardList<Card: View, Row: View>: ViewModifier {
     let cards: InboxCards
     let card: CGRect?
@@ -574,7 +590,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
         content
             // Leaving the app or the channel leaving the list only lowers the card.
             .cardList(isLifted: cards.isLifted, target: cards.opened, targets: targets, endsWhenChanging: [],
-                      end: cards.lower) { list in
+                      end: cards.lowerWithKeyboard) { list in
                 Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                     if !cards.isLifted { bounds = frame }
                 }
@@ -582,7 +598,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                     // Puts the keyboard away, keeping the words, and opens nothing beneath.
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture(perform: cards.lower)
+                        .onTapGesture(perform: cards.lowerWithKeyboard)
                         .accessibilityHidden(true)
                 }
                 if let target, let cardRow {
