@@ -90,7 +90,7 @@ public struct TranscriptRequestActions: View {
     /// Whether a chosen reply is being saved, which holds the choices as they were until it confirms.
     fileprivate var isHeld = false
     fileprivate var offersReply = true
-    @Environment(\.transcriptReplyDraft) private var replyDraft
+    @Environment(\.transcriptReplyDraft) fileprivate var replyDraft
     @Environment(ChannelInteraction.self) private var interaction: ChannelInteraction?
 
     /// `sequence` is the pending request's own message, which shows `choices` only when they're its own.
@@ -141,15 +141,16 @@ public struct TranscriptRequestActions: View {
         TranscriptRequestChips(actions: self, drafted: drafted).equatable()
     }
 
-    static func didDrawChips(_ sequence: Int) {
+    static func didDrawChips(_ sequence: Int, replyDraft: ComposerDraft?) {
         #if DEBUG
-        chipsDrew(sequence)
+        chipsDrew(sequence, replyDraft)
         #endif
     }
 
     #if DEBUG
-    /// Each draw of a request's chips, by its sequence, which a test counts to prove typing redraws none.
-    package static var chipsDrew: (Int) -> Void = { _ in }
+    /// Each draw of a request's chips, by its sequence and the reply it reads, which a test counts to
+    /// prove typing redraws none.
+    package static var chipsDrew: (Int, ComposerDraft?) -> Void = { _, _ in }
     #endif
 
     /// A choice already in a transcript's reply takes you to the reply, as it does in the popover, rather
@@ -174,7 +175,7 @@ private struct TranscriptRequestChips: View, @MainActor Equatable {
     }
 
     var body: some View {
-        TranscriptRequestActions.didDrawChips(actions.sequence)
+        TranscriptRequestActions.didDrawChips(actions.sequence, replyDraft: actions.replyDraft)
         let (spacing, sequence, choices, sends) = (actions.spacing, actions.sequence, actions.choices, actions.sends)
         let (replyHelp, readAloud, isHeld) = (actions.replyHelp, actions.readAloud, actions.isHeld)
         return ChoiceFlowLayout(spacing: spacing) {

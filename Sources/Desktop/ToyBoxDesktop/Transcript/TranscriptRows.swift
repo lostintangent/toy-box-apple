@@ -83,13 +83,13 @@ struct TranscriptRowContent: View, @MainActor Equatable {
     }
 
     #if DEBUG
-    /// Each draw of a row, by its item, which a test counts to prove typing redraws none.
-    static var drew: (String) -> Void = { _ in }
+    /// Each draw of a row, by its store and item, which a test counts to prove typing redraws none.
+    static var drew: (ChannelStore, String) -> Void = { _, _ in }
     #endif
 
     var body: some View {
         #if DEBUG
-        let _ = Self.drew(item.id)
+        let _ = Self.drew(store, item.id)
         #endif
         VStack(alignment: .leading, spacing: TranscriptSpacing.divider) {
             if let divider = item.divider {
