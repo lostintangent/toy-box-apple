@@ -13,7 +13,6 @@ struct InboxPage: View {
     let inbox: Inbox
     let titleFit: ChannelTitleFit
     let open: (ChannelTarget) -> Void
-    @Environment(\.channelTextScale) private var scale
 
     var body: some View {
         let groups = inbox.groups(in: model.servers.shown, open: model.openChannels)
@@ -34,16 +33,18 @@ struct InboxPage: View {
             let frame = geometry.frame(in: .global)
             return ChannelTitleFit.Span(minX: frame.minX, maxX: frame.maxX)
         } action: { titleFit.update(detail: $0) }
-        .onChange(of: selected?.channel.name, initial: true) { _, name in titleFit.update(title: name ?? "") }
+        .onChange(of: selected.map { [$0.channel.name, Self.subtitle($0)] }, initial: true) { _, title in
+            titleFit.update(title: title?.first ?? "", subtitle: title?.last)
+        }
         // The title menu stands in for the system title, which the window keeps for the Window menu.
         .navigationTitle(selected?.channel.name ?? "Inbox")
-        .navigationSubtitle(selected == nil ? "" : "Inbox")
+        .navigationSubtitle(selected.map(Self.subtitle) ?? "")
         .toolbar(removing: selected == nil ? nil : .title)
         .toolbar {
             if let groups, let selected {
                 ToolbarItem(placement: .navigation) {
                     ChannelTitleMenu(target: selected.target, api: selected.catalog.api, title: selected.channel.name,
-                                     fit: titleFit) {
+                                     subtitle: Self.subtitle(selected), fit: titleFit) {
                         channelPicker(groups, selected: selected)
                     }
                 }
@@ -63,11 +64,6 @@ struct InboxPage: View {
                 ForEach(model.servers.shown.filter(\.connection.isFailing), id: \.api.baseURL) { catalog in
                     InboxServerProblem(catalog: catalog)
                 }
-                if model.servers.shown.count > 1 {
-                    Text(group.catalog.name)
-                        .font(.system(size: 12 * scale))
-                        .foregroundStyle(.secondary)
-                }
                 if group.isCaughtUp, let next {
                     InboxNext(channel: next.channel.name) { inbox.selection = next.target }
                 } else {
@@ -81,6 +77,11 @@ struct InboxPage: View {
         }
         // Each channel starts at its top.
         .id(group.target)
+    }
+
+    /// The title's second line, naming the page and the channel's server.
+    private static func subtitle(_ group: Inbox.Group) -> String {
+        "Inbox · \(group.catalog.name)"
     }
 
     /// Every channel with something for you, by server as the sidebar lists them, with the system's

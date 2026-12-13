@@ -12,6 +12,8 @@ struct ChannelTitleMenu<Content: View>: View {
     let target: ChannelTarget?
     let api: ChannelAPI
     let title: String
+    /// A second line under the name, like the Inbox page's server.
+    var subtitle: String?
     var fit: ChannelTitleFit?
     @ViewBuilder var content: Content
     @Environment(AppModel.self) private var model
@@ -31,11 +33,24 @@ struct ChannelTitleMenu<Content: View>: View {
                 ChannelMark(avatar, api: api, size: TitleMetrics.avatarSize)
                     .opacity(appearsActive ? 1 : 0.5)
                     .accessibilityHidden(true)
-                Text(title)
-                    .font(.system(size: TitleMetrics.fontSize, weight: .semibold))
-                    .foregroundStyle(appearsActive ? .primary : .tertiary)
+                if let subtitle {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title)
+                            .font(.system(size: TitleMetrics.stackedFontSize, weight: .semibold))
+                            .foregroundStyle(appearsActive ? .primary : .tertiary)
+                        Text(subtitle)
+                            .font(.system(size: TitleMetrics.subtitleSize))
+                            .foregroundStyle(appearsActive ? .secondary : .tertiary)
+                    }
                     .lineLimit(1)
                     .truncationMode(.tail)
+                } else {
+                    Text(title)
+                        .font(.system(size: TitleMetrics.fontSize, weight: .semibold))
+                        .foregroundStyle(appearsActive ? .primary : .tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
             // Inside the label, so the whole capsule opens the menu.
             .padding(.leading, TitleMetrics.leadingInset)
@@ -49,6 +64,7 @@ struct ChannelTitleMenu<Content: View>: View {
         // Like AppKit's expansion tooltip, a truncated title's help shows the whole name.
         .help(fit?.maxWidth == nil ? "Switch Channel" : title)
         .accessibilityLabel(title)
+        .accessibilityValue(subtitle ?? "")
         .accessibilityHint("Shows every channel")
         .frame(maxWidth: fit?.maxWidth, alignment: .leading)
     }
@@ -64,6 +80,9 @@ private enum TitleMetrics {
     /// The name's inset from the capsule's trailing end.
     static let trailingInset: CGFloat = 12
     static let fontSize: CGFloat = 15
+    /// With a subtitle, the two lines take a viewer title's sizes, so both fit the capsule.
+    static let stackedFontSize: CGFloat = 13
+    static let subtitleSize: CGFloat = 11
 }
 
 /// Keeps the title menu between the leading toolbar items and the trailing controls, truncating
@@ -104,8 +123,8 @@ final class ChannelTitleFit {
         var maxX: CGFloat
     }
 
-    func update(title: String) {
-        idealWidth = Self.idealWidth(of: title)
+    func update(title: String, subtitle: String? = nil) {
+        idealWidth = Self.idealWidth(of: title, subtitle: subtitle)
         refresh()
     }
 
@@ -121,12 +140,17 @@ final class ChannelTitleFit {
         refresh()
     }
 
-    /// The title menu's width with nothing in its way: the avatar and the name between the
-    /// capsule's insets.
-    static func idealWidth(of title: String) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: TitleMetrics.fontSize, weight: .semibold)
-        let text = (title as NSString).size(withAttributes: [.font: font]).width
-        return TitleMetrics.leadingInset + TitleMetrics.avatarSize + TitleMetrics.avatarGap + ceil(text)
+    /// The title menu's width with nothing in its way: the avatar and the name, or the wider of the
+    /// name and its subtitle, between the capsule's insets.
+    static func idealWidth(of title: String, subtitle: String? = nil) -> CGFloat {
+        func width(_ text: String, _ font: NSFont) -> CGFloat {
+            ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        }
+        let text = subtitle.map {
+            max(width(title, .systemFont(ofSize: TitleMetrics.stackedFontSize, weight: .semibold)),
+                width($0, .systemFont(ofSize: TitleMetrics.subtitleSize)))
+        } ?? width(title, .systemFont(ofSize: TitleMetrics.fontSize, weight: .semibold))
+        return TitleMetrics.leadingInset + TitleMetrics.avatarSize + TitleMetrics.avatarGap + text
             + TitleMetrics.trailingInset
     }
 
