@@ -23,7 +23,7 @@ struct SidebarInbox {
 /// It offers no next channel, since it belongs to its row, so it closes the moment you empty it with
 /// nothing typed.
 struct SidebarInboxPopover: View {
-    let channel: InboxCards.Inbox
+    let contents: InboxCards.Inbox
     let inbox: SidebarInbox
     @Binding var isHovered: Bool
 
@@ -32,7 +32,7 @@ struct SidebarInboxPopover: View {
     private static let messagesHeight: CGFloat = 420
 
     var body: some View {
-        ChannelInbox(inbox: channel, catalog: inbox.catalog, maxHeight: Self.messagesHeight,
+        ChannelInbox(inbox: contents, catalog: inbox.catalog, maxHeight: Self.messagesHeight,
                      select: inbox.select, engaged: { inbox.isPinned = true }, sent: inbox.sent,
                      emptied: { inbox.isOpen = false })
             .padding(Self.inset)

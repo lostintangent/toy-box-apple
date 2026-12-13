@@ -3,21 +3,23 @@ import SwiftUI
 extension View {
     /// Draws a message bubble for `surface` behind the content: its fills and, under Increase
     /// Contrast, its edge. The phone passes continuous corners and its pure black dark canvas.
-    public func transcriptBubble(_ surface: TranscriptSurface, cornerStyle: RoundedCornerStyle = .circular,
-                                 canvasIsBlack: Bool = false) -> some View {
-        modifier(TranscriptBubble(surface: surface, cornerStyle: cornerStyle, canvasIsBlack: canvasIsBlack))
+    public func transcriptBubble(_ surface: TranscriptSurface, cornerRadius: CGFloat = 12,
+                                 cornerStyle: RoundedCornerStyle = .circular, canvasIsBlack: Bool = false) -> some View {
+        modifier(TranscriptBubble(surface: surface, cornerRadius: cornerRadius, cornerStyle: cornerStyle,
+                                  canvasIsBlack: canvasIsBlack))
     }
 }
 
 private struct TranscriptBubble: ViewModifier {
     let surface: TranscriptSurface
+    let cornerRadius: CGFloat
     let cornerStyle: RoundedCornerStyle
     let canvasIsBlack: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: cornerStyle)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: cornerStyle)
         content
             .background {
                 ZStack {

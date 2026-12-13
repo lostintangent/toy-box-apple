@@ -100,7 +100,7 @@ private struct ChannelSidebarRowContent: View {
             .popover(isPresented: Binding(get: { isOpen }, set: { if !$0 { row.inbox?.isOpen = false } }),
                      arrowEdge: .trailing) {
                 if let inbox = row.inbox {
-                    SidebarInboxPopover(channel: .init(target: inbox.target, channel: channel, agents: row.agents),
+                    SidebarInboxPopover(contents: .init(target: inbox.target, channel: channel, agents: row.agents),
                                         inbox: inbox, isHovered: $isPopoverHovered)
                 }
             }
