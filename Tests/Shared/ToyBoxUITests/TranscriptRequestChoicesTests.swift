@@ -134,6 +134,18 @@ struct ChoiceFlowLayoutTests {
         }
     }
 
+    @Test func aRequestWithoutWordsReadsAsTheTranscriptShowsIt() {
+        func request(_ text: String, images: Int) -> ChannelMessage {
+            .init(id: "m5", sequence: 5, timestamp: "2026-10-01T00:00:00Z", sender: .agent("c"), content: .text(text),
+                  request: true,
+                  attachments: (0..<images).map { ChannelAttachment(url: "http://localhost/\($0).png", mimeType: "image/png") })
+        }
+        let agents = [ChannelAgent(id: "c", name: "Lead")]
+        #expect(TranscriptReadAloud.Request(request("", images: 1), channelID: "c", agents: agents).text == "Sent an image")
+        #expect(TranscriptReadAloud.Request(request("Which one?", images: 2), channelID: "c", agents: agents).text
+                == "Which one?", "Words read as themselves, whatever's attached")
+    }
+
     @Test func theMicrophoneHoldsReadAloudOffOnlyWhileItListens() async throws {
         let reader = TranscriptReadAloud.shared
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))

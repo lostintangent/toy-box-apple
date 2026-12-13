@@ -253,8 +253,7 @@ struct TranscriptAgentMessage: View {
                         if entry.request == .pending && agent.deleted != true {
                             TranscriptRequestActions(spacing: 8, sequence: entry.message.sequence, choices: choices,
                                                      replyHelp: "Reply to \(agent.name)",
-                                                     readAloud: .init(channelID: channel.id, sequence: entry.message.sequence,
-                                                                      text: entry.message.text),
+                                                     readAloud: .init(entry.message, channelID: channel.id, agents: channel.agents),
                                                      onChoose: onChoose) {
                                 interaction.reply(to: agent)
                             }

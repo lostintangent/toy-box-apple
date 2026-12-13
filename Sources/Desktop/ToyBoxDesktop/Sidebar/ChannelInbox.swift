@@ -11,7 +11,8 @@ import TranscriptKit
 /// asks it to, and otherwise says you're caught up above the reply, offering the next channel where
 /// there is one. Its host names the channel, so it draws no header, and it fills the width it's given.
 struct ChannelInbox: View {
-    let channel: Channel
+    /// The inbox as the list shows it, with the requests the outbox is answering already gone.
+    let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
     /// How tall the messages grow before they scroll, where the host doesn't scroll them itself.
     var maxHeight: CGFloat? = nil
@@ -42,20 +43,17 @@ struct ChannelInbox: View {
     static let gutter: CGFloat = 16 + 6
 
     var body: some View {
-        let listing = model.listing(for: catalog)
-        let current = listing.channel(channel)
-        let agents = listing.agents(channel)
-        let session = model.inboxSession(for: catalog.channel(id: channel.id))
-        let messages = current.inbox
-        let asks = messages.contains { $0.request == true }
+        let session = model.inboxSession(for: catalog.channel(id: inbox.channel.id))
+        let messages = inbox.messages
         VStack(alignment: .leading, spacing: 12) {
             if !messages.isEmpty {
-                list(messages, in: current, agents: agents, session: session)
+                list(messages, session: session)
             } else if emptied == nil, heldMessages || next != nil {
                 ChannelInboxCaughtUp(next: next, replying: $isReplying).frame(height: heldHeight)
             }
             ChannelInboxReply(session: session,
-                              prompt: asks ? "Reply to \(ChannelAgent(id: channel.id, in: agents).name)" : "Message the team",
+                              prompt: inbox.isWaiting ? "Reply to \(ChannelAgent(id: inbox.channel.id, in: inbox.agents).name)"
+                                  : "Message the team",
                               isFocused: $isReplying, engaged: engaged, sent: sent)
         }
         // The sidebar's rows keep to one line, which a popover beside one would inherit.
@@ -68,22 +66,12 @@ struct ChannelInbox: View {
     }
 
     @ViewBuilder
-    private func list(_ messages: [ChannelMessage], in current: Channel, agents: [ChannelAgent],
-                      session: ChannelComposerSession) -> some View {
+    private func list(_ messages: [ChannelMessage], session: ChannelComposerSession) -> some View {
         let items = VStack(alignment: .leading, spacing: 14) {
             ForEach(messages) { message in
                 ChannelInboxMessage(
-                    message: message, channelID: channel.id,
-                    // The lead's ID is its channel's, and the lead is the inbox's usual voice, so only a
-                    // member is named.
-                    member: message.sender.agentId.flatMap { $0 == channel.id ? nil : ChannelAgent(id: $0, in: agents) },
-                    agents: agents, catalog: catalog,
-                    choices: message.request == true
-                        ? .init(sequence: message.sequence, labels: message.suggestedReplies,
-                                isConnected: catalog.phase.failure == nil,
-                                sends: InboxCards.choiceSends(answering: message.sequence, channelID: channel.id, on: catalog))
-                        : nil,
-                    select: select.flatMap { select in catalog.target(channel.id).map { .init(target: $0, select: select) } },
+                    message: message, inbox: inbox, catalog: catalog,
+                    select: select.map { .init(target: inbox.target, select: $0) },
                     onChoose: { choose($0, answering: message.sequence, session: session) },
                     onRead: { read(through: message.sequence) })
                 .transition(.opacity)
@@ -112,7 +100,7 @@ struct ChannelInbox: View {
     /// Reads the channel through a message, which leaves with every message before it.
     private func read(through sequence: Int) {
         engaged()
-        let channelID = channel.id
+        let channelID = inbox.channel.id
         Task { await catalog.markRead(channelID, through: sequence) }
     }
 
@@ -121,13 +109,13 @@ struct ChannelInbox: View {
     /// sends it.
     private func choose(_ label: String, answering request: Int, session: ChannelComposerSession) {
         engaged()
-        guard InboxCards.choiceSends(answering: request, channelID: channel.id, on: catalog) else {
+        guard InboxCards.choiceSends(answering: request, channelID: inbox.channel.id, on: catalog) else {
             session.addToReply(label)
             isReplying = true
             return
         }
         guard let outbox = catalog.outbox else { return }
-        let channelID = channel.id, server = catalog.api.baseURL
+        let channelID = inbox.channel.id, server = catalog.api.baseURL
         Task {
             await outbox.send(label, to: channelID, on: server, answering: request)
             sent()
@@ -141,13 +129,8 @@ struct ChannelInbox: View {
 /// waiting mark there instead, and sits on the transcript's wash with its attachments and answers.
 private struct ChannelInboxMessage: View {
     let message: ChannelMessage
-    let channelID: String
-    /// Who sent it, or nil for the lead.
-    let member: ChannelAgent?
-    let agents: [ChannelAgent]
+    let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
-    /// Set on an open request.
-    let choices: TranscriptRequestChoices?
     let select: TranscriptRequestAttachments.ChannelSelection?
     let onChoose: (String) -> Void
     let onRead: () -> Void
@@ -156,6 +139,8 @@ private struct ChannelInboxMessage: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var isRequest: Bool { message.request == true }
+    /// Who sent it, or nil for the lead, the inbox's usual voice, which goes unnamed.
+    private var member: ChannelAgent? { inbox.member(of: message) }
 
     var body: some View {
         if isRequest {
@@ -228,7 +213,7 @@ private struct ChannelInboxMessage: View {
     }
 
     private func words(selectable: Bool = true) -> some View {
-        TranscriptMarkdown(content: message.text, agents: agents, baseURL: catalog.api.baseURL, selectable: selectable)
+        TranscriptMarkdown(content: message.text, agents: inbox.agents, baseURL: catalog.api.baseURL, selectable: selectable)
             .foregroundStyle(ChannelInbox.label)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -236,7 +221,7 @@ private struct ChannelInboxMessage: View {
 
     @ViewBuilder private var attachments: some View {
         if message.attachments?.isEmpty == false {
-            TranscriptRequestAttachments(message: message, agents: agents, api: catalog.api, channel: select)
+            TranscriptRequestAttachments(message: message, agents: inbox.agents, api: catalog.api, channel: select)
         }
     }
 
@@ -245,9 +230,9 @@ private struct ChannelInboxMessage: View {
             words()
             attachments
             TranscriptRequestActions(
-                spacing: 6, sequence: message.sequence, choices: choices,
-                readAloud: .init(channelID: channelID, sequence: message.sequence, text: message.text),
-                onChoose: onChoose)
+                message, channelID: inbox.channel.id, agents: inbox.agents, isConnected: catalog.phase.failure == nil,
+                sends: InboxCards.choiceSends(answering: message.sequence, channelID: inbox.channel.id, on: catalog),
+                spacing: 6, onChoose: onChoose)
                 .controlSize(.small)
                 .font(.system(size: 11 * scale))
         }

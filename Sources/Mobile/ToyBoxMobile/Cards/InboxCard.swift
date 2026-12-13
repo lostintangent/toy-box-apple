@@ -36,7 +36,7 @@ struct InboxCard: View {
         // it has the reply, so the held card shows its own.
         let held = cards.sending.flatMap { $0.target == inbox.target ? $0 : nil }
         let shown = held ?? inbox
-        let messages = held?.messages ?? catalog.unanswered(shown.channel)
+        let messages = shown.messages
         let composer = cards.composer(for: inbox, on: catalog)
         let isReadThrough = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted
             && !cards.isMessaging && !isLifted
@@ -242,10 +242,11 @@ private struct InboxCardMessage: View {
             if !message.text.isEmpty { words(on: .pendingAgent) }
             attachments
             // A choice holds the inbox as it was while it's saved, as the talk card holds its note.
-            TranscriptRequestActions(message, in: inbox, cards: cards, isConnected: catalog.phase.failure == nil,
+            TranscriptRequestActions(message, channelID: inbox.channel.id, agents: inbox.agents,
+                                     isConnected: catalog.phase.failure == nil,
                                      sends: InboxCards.choiceSends(answering: message.sequence,
                                                                    channelID: inbox.channel.id, on: catalog),
-                                     spacing: 8) { choice in
+                                     isHeld: cards.sending?.target == inbox.target, spacing: 8) { choice in
                 Task { await cards.choose(choice, answering: message.sequence, in: inbox, on: catalog) }
             }
             .controlSize(.small)

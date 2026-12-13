@@ -22,6 +22,13 @@ import TranscriptKit
             self.text = text
         }
 
+        /// A request read from its message: its words, or how the transcript shows one without any,
+        /// like "Sent an image".
+        public init(_ request: ChannelMessage, channelID: String, agents: [ChannelAgent]) {
+            let text = request.text.isEmpty ? ChannelRequestMessage(message: request, agents: agents).quote : request.text
+            self.init(channelID: channelID, sequence: request.sequence, text: text)
+        }
+
         func isSame(as other: Request) -> Bool { channelID == other.channelID && sequence == other.sequence }
     }
 

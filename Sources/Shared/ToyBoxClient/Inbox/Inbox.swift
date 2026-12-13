@@ -16,9 +16,12 @@ public final class Inbox {
         public let catalog: ChannelCatalogStore
         /// The channel as the sidebar shows it, live from its own store while it's open.
         public let channel: Channel
-        /// Its team, for naming who wrote each message.
-        public let agents: [ChannelAgent]
+        let listing: ChannelListing
         public var id: ChannelTarget { target }
+        /// Its inbox with the team that wrote it, which only the channel on show needs.
+        @MainActor public var inbox: InboxCards.Inbox {
+            .init(target: target, channel: channel, agents: listing.agents(channel))
+        }
         /// Whether it waits for a reply, which sorts it with the requests.
         public var isWaiting: Bool { !channel.requests.isEmpty }
         /// Its inbox emptied while you were in it, so it says you're caught up.
@@ -107,8 +110,7 @@ public final class Inbox {
                                          openChannelIDs: Set(open.filter { $0.serverURL == server }.map(\.channelID)))
             return catalog.channels.filter { $0.group != .archived }.compactMap { channel -> Group? in
                 guard let target = catalog.target(channel.id) else { return nil }
-                let channel = listing.channel(channel)
-                return Group(target: target, catalog: catalog, channel: channel, agents: listing.agents(channel))
+                return Group(target: target, catalog: catalog, channel: listing.channel(channel), listing: listing)
             }
         }
     }
