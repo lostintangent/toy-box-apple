@@ -10,9 +10,6 @@ public struct InboxTray: View {
         self.attention = attention
     }
 
-    /// How far a mark reaches above and after a tray this wide, for a frame that has to hold it.
-    public static func overflow(width: CGFloat) -> CGFloat { 4 * width / 24 }
-
     @Environment(\.colorScheme) private var colorScheme
 
     public var body: some View {

@@ -82,4 +82,31 @@ struct ChannelListingTests {
         #expect(store.presence["test"]?.state == "working")
         #expect(!changed.withLock { $0 })
     }
+
+    @Test func aCollapsedServerMarksAWaitingChannelOverAnUnreadOneAndNothingArchived() async throws {
+        func channel(_ id: String, unread: Int? = nil, completed: Int? = nil, asks: Int? = nil,
+                     archived: Bool = false) -> Channel {
+            let inbox = [unread, asks].compactMap(\.self).map { sequence in
+                ChannelMessage(id: "\(id)-\(sequence)", sequence: sequence, timestamp: "2026-10-22T08:00:00Z",
+                               sender: .agent(id), content: .text("Ready?"), request: sequence == asks ? true : nil)
+            }
+            return Channel(id: id, name: id, model: .init(provider: "test", name: "test"), latestSequence: 9,
+                           completedSequence: completed, requestSequence: asks, inbox: inbox,
+                           group: archived ? .archived : nil, updatedAt: "2026-10-22T08:00:00Z")
+        }
+        func collapsed(_ channels: Channel...) async throws -> Channel.Attention? {
+            let served = ChannelCatalog(lead: testLeadProfile, channels: channels)
+            let mock = MockTransport { _, _ in try .json(served) }
+            let catalog = ChannelCatalogStore(api: try mock.api())
+            await catalog.refresh()
+            return ChannelListing(catalog: catalog, openChannelIDs: []).collapsedAttention
+        }
+
+        #expect(try await collapsed(channel("quiet")) == nil)
+        #expect(try await collapsed(channel("quiet"), channel("old", unread: 3, asks: 4, archived: true)) == nil)
+        #expect(try await collapsed(channel("quiet"), channel("answered", unread: 3)) == .unread)
+        #expect(try await collapsed(channel("done", completed: 3)) == .unread,
+                "An answer that finished a task shows as its row's check")
+        #expect(try await collapsed(channel("answered", unread: 3), channel("asks", asks: 4)) == .waiting)
+    }
 }

@@ -18,10 +18,6 @@ struct ChannelSidebar: View {
     /// The servers whose Archived rows the person opened, by address.
     @ViewState private var openArchives: Set<URL> = []
     @AppStorage(ShowArchivedChannels.key) private var showsArchived = false
-    /// Whether the Inbox page is pushed over the list.
-    @ViewState private var showsInbox = false
-    /// The Inbox page's order, kept while a channel opened from it covers it, until the page pops.
-    @ViewState private var inbox = Inbox()
 
     init(searchFocused: FocusState<Bool>.Binding, isCollapsed: Bool) {
         self.searchFocused = searchFocused
@@ -50,11 +46,6 @@ struct ChannelSidebar: View {
         return Binding(get: { !collapsed.contains(server) }, set: { expanded in
             if expanded { collapsed.remove(server) } else { collapsed.insert(server) }
         })
-    }
-
-    /// Whether any of the server's channels waits for the person, as the Inbox counts them.
-    private func waits(_ catalog: ChannelCatalogStore) -> Bool {
-        ![catalog].waitingRequests(open: model.openChannels).isEmpty
     }
 
     /// A server's channels that match the search, pinned first.
@@ -91,9 +82,8 @@ struct ChannelSidebar: View {
         @Bindable var model = model
         let listed = listed
         let targets = listed.map(\.target)
-        // Opening a channel, the Inbox, Settings or Screens, a management flow or Search ends a card held
-        // over the list.
-        let listContext: [AnyHashable?] = [model.selection, showsInbox, model.cover, management.flow?.id,
+        // Opening a channel, Settings or Screens, a management flow or Search ends a card held over the list.
+        let listContext: [AnyHashable?] = [model.selection, model.cover, management.flow?.id,
                                            searchFocused.wrappedValue]
         // Every server has its section, even one, so the list always says whose channels it
         // shows and adding a second never reshapes it.
@@ -104,7 +94,8 @@ struct ChannelSidebar: View {
                 } header: {
                     let expansion = expansion(of: catalog)
                     ChannelSidebarServerHeader(catalog: catalog, isExpanded: expansion,
-                                               waits: !expansion.wrappedValue && waits(catalog)) {
+                                               attention: expansion.wrappedValue ? nil
+                                                   : model.listing(for: catalog).collapsedAttention) {
                         model.cover = .settings
                     }
                 }
@@ -121,11 +112,6 @@ struct ChannelSidebar: View {
             }
         }
         .dictationAccessSheet(talk.dictation)
-        .navigationDestination(isPresented: $showsInbox) { InboxPage(inbox: inbox) }
-        // Popping the page leaves it, so it sorts afresh next time.
-        .onChange(of: showsInbox) { _, shows in
-            if !shows { inbox = Inbox() }
-        }
     }
 
     /// A server's placeholders while it first connects, then its channels, then its Archived row
@@ -229,16 +215,12 @@ struct ChannelSidebar: View {
                 Button("New Channel", systemImage: "plus") { management.present(.newChannel(server: model.selectedServer)) }
                     .disabled(!model.canCreateChannel)
             }
-            // The folded rail keeps + alone, with Inbox and the system's More sharing the group below it.
+            // Screens and Terminal look into the server's Mac, so they share a group apart from New
+            // Channel. The unfolded sidebar keeps all three in one, which UIKit folds into ••• when narrow.
             if isCollapsed {
                 ToolbarSpacer(.fixed, placement: .primaryAction)
             }
             ToolbarItem(placement: .primaryAction) {
-                SidebarInboxButton(summary: Inbox.summary(in: model.servers.shown, open: model.openChannels)) {
-                    showsInbox = true
-                }
-            }
-            ToolbarItem(placement: .secondaryAction) {
                 // A toolbar ignores SwiftUI's rendering mode, and the symbol's own mode shades its screen.
                 let outline = UIImage(systemName: "display",
                                       withConfiguration: UIImage.SymbolConfiguration.preferringMonochrome())
@@ -246,7 +228,7 @@ struct ChannelSidebar: View {
                     Label { Text("Screens") } icon: { Image(uiImage: outline ?? UIImage()) }
                 }
             }
-            ToolbarItem(placement: .secondaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Button("Terminal", systemImage: "apple.terminal") { model.cover = .terminal }
             }
             DefaultToolbarItem(kind: .search, placement: .bottomBar)
@@ -421,16 +403,16 @@ private struct ChannelSidebarEditMenu: View {
 
 /// A server's section header: its name, led by its dot only while it's
 /// failing, then its channel count once its catalog has loaded, which collapse and expand its
-/// channels. A collapsed one trails the waiting symbol while any of its channels waits. A failing
+/// channels. A collapsed one trails what its hidden rows would show, the waiting symbol or else the
+/// unread dot, in their mark's slot, since the list is where its answers arrive. A failing
 /// server's dot is its own button, over the header's, which opens the failure. There's no banner,
 /// pill or Retry, since pull to refresh already retries.
 private struct ChannelSidebarServerHeader: View {
     let catalog: ChannelCatalogStore
     @Binding var isExpanded: Bool
-    /// Whether it's collapsed with a channel waiting for the person.
-    let waits: Bool
+    /// What it marks while collapsed: waiting or unread, and nil while expanded.
+    let attention: Channel.Attention?
     let openSettings: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let connection = catalog.connection
@@ -441,7 +423,8 @@ private struct ChannelSidebarServerHeader: View {
         let value = [channels.map { "\($0) \($0 == 1 ? "channel" : "channels")" },
                      catalog.name == host ? nil : host,
                      connection.accessibilityValue,
-                     waits ? "waiting for you" : nil].compactMap(\.self)
+                     attention == .waiting ? "waiting for you" : attention == .unread ? "unread" : nil]
+            .compactMap(\.self)
         Button {
             withAnimation { isExpanded.toggle() }
         } label: {
@@ -457,11 +440,7 @@ private struct ChannelSidebarServerHeader: View {
                         .fixedSize()
                 }
                 Spacer(minLength: 0)
-                if waits {
-                    Image(systemName: Channel.Attention.waiting.symbol)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Channel.Attention.waiting.color(in: colorScheme))
-                }
+                ChannelAttentionMark(attention, font: .subheadline.weight(.semibold))
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)

@@ -275,7 +275,7 @@ struct ShellTests {
         }
     }
 
-    @Test func theRailOffersTheInboxInEveryPosture() async throws {
+    @Test func theRailOffersScreensAndTerminalInEveryPosture() async throws {
         try await withDefaults { defaults in
             let model = AppModel(arguments: ["--server", "https://fixture.example"], environment: [:],
                                  defaults: defaults, session: fixtureSession())
@@ -293,27 +293,30 @@ struct ShellTests {
                 host.view.frame = window.bounds
             }
             /// The test host neither vends UIKit's bar buttons to accessibility nor activates SwiftUI's, so
-            /// this reads the rail's navigation item, and the simulator drive proves the tap and the push.
-            @MainActor func expectInbox(_ posture: String) async throws {
-                func inbox() -> UIBarButtonItem? {
-                    navigationScreens(in: host).lazy.compactMap { screen in
+            /// this reads the rail's navigation item, where an item in ••• has no button of its own.
+            @MainActor func expectRail(_ posture: String) async throws {
+                func titles() -> [String] {
+                    navigationScreens(in: host).flatMap { screen in
                         let item = screen.navigationItem
                         return (item.leadingItemGroups + item.trailingItemGroups).flatMap(\.barButtonItems)
-                            .first { $0.accessibilityIdentifier == "inbox" }
-                    }.first
+                            .compactMap(\.title)
+                    }
                 }
-                try await waitUntil("Inbox in the rail \(posture) among \(navigationScreens(in: host).map { barDescription($0.navigationItem) })",
-                                    in: window) { inbox() != nil }
-                let names = [inbox()?.accessibilityLabel, inbox()?.title].compactMap(\.self)
-                #expect(names.contains { $0.hasPrefix("Inbox") }, "Inbox \(posture) is named \(names)")
+                let rail = { navigationScreens(in: host).map { barDescription($0.navigationItem) } }
+                try await waitUntil("New Channel in the rail \(posture) among \(rail())", in: window) {
+                    titles().contains("New Channel")
+                }
+                #expect(titles().contains("Screens") && titles().contains("Terminal"),
+                        "Screens and Terminal are buttons \(posture), not in •••: \(rail())")
+                #expect(!titles().contains("Inbox"), "The phone's inbox is in the list \(posture): \(rail())")
             }
 
             pose(CGSize(width: 466, height: 678), .compact)
             try await expectColumns(["Toy Box"], in: window)
-            try await expectInbox("folded")
+            try await expectRail("folded")
             pose(CGSize(width: 951, height: 669), .regular)
             try await expectColumns(["Toy Box"], in: window)
-            try await expectInbox("unfolded")
+            try await expectRail("unfolded")
         }
     }
 
