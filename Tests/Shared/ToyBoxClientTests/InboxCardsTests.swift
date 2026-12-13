@@ -194,6 +194,37 @@ struct InboxCardsTests {
         #expect(checks[a.target] == nil, "A card opened again takes its row's check off")
     }
 
+    @Test func theListHoldsItsOrderWhileACardIsOpenAndUntilTheRowItAnsweredSettlesItsCheck() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)], channels: ["c"])
+        defer { server.end() }
+        let checks = CardChecks(animate: beats.animate, pause: beats.pause)
+        let cards = cards(checks: checks)
+        let order = ["a", "b", "c"].map(server.target)
+        let c = server.inbox("c")
+        // The reply's activity puts its channel first in the catalog.
+        let active = ["c", "a", "b"].map { id in server.catalog.channels.first { $0.id == id }! }
+        func listed() -> [String] { cards.ordered(active, on: server.catalog.api.baseURL).map(\.id) }
+        #expect(listed() == ["c", "a", "b"], "Nothing holds the list before a card opens")
+        cards.open(order[0], order: order)
+        #expect(listed() == ["a", "b", "c"])
+        cards.fold()
+        #expect(listed() == ["c", "a", "b"], "A card folded with nothing sent lets the list go")
+
+        cards.message(c.target, order: order)
+        let composer = cards.composer(for: c, on: server.catalog)
+        draft.text = "Ship it"
+        let sending = Task { await cards.send(c) { await composer.send() != nil } }
+        try await eventually { cards.landing == c.target }
+        #expect(listed() == ["a", "b", "c"], "The row stays put while its card lands")
+        try await beats.end(.seconds(0.35))
+        await sending.value
+        #expect(listed() == ["a", "b", "c"] && checks[c.target] == .sent, "and while it wears the check")
+        try await beats.end(.seconds(2.35))
+        try await beats.end(.seconds(0.45))
+        try await eventually { checks[c.target] == nil }
+        #expect(listed() == ["c", "a", "b"], "Once the check settles, the list takes its own order")
+    }
+
     private func cards(checks: CardChecks? = nil,
                        announce: @escaping @MainActor (String) -> Void = { _ in }) -> InboxCards {
         let draft = draft

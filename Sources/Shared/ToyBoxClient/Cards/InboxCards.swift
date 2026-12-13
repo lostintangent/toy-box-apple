@@ -28,6 +28,10 @@ public final class InboxCards {
     /// The latest choice to join a reply, which the card's field puts in through its own editor, so
     /// Undo takes it back out.
     public private(set) var addition: Addition?
+    /// The list's order as the last card opened.
+    private var order: [ChannelTarget]?
+    /// The row the last reply went to, whose check holds the list's order until it settles.
+    private var answered: ChannelTarget?
     @ObservationIgnored private var composer: ChannelComposerSession?
     @ObservationIgnored private let checks: CardChecks
     @ObservationIgnored private let draft: @MainActor (ChannelStore) -> ComposerDraft
@@ -44,17 +48,20 @@ public final class InboxCards {
         self.announce = announce
     }
 
-    /// Opens a row's card, folding any other.
-    public func open(_ target: ChannelTarget) {
+    /// Opens a row's card, folding any other. `order` is the list's channels, top to bottom.
+    public func open(_ target: ChannelTarget, order: [ChannelTarget] = []) {
         guard !isLifted, sending == nil, opened != target else { return }
         checks.clear(target)
+        self.order = order
         checks.animate(.open) { opened = target }
     }
 
-    /// Opens a row's card from Message, lifted for its reply, folding any other.
-    public func message(_ target: ChannelTarget) {
+    /// Opens a row's card from Message, lifted for its reply, folding any other. `order` is the list's
+    /// channels, top to bottom.
+    public func message(_ target: ChannelTarget, order: [ChannelTarget] = []) {
         guard !isLifted, sending == nil else { return }
         checks.clear(target)
+        self.order = order
         checks.animate(.open) {
             opened = target
             isLifted = true
@@ -96,6 +103,14 @@ public final class InboxCards {
     private func close() {
         opened = nil
         isMessaging = false
+    }
+
+    /// A server's channels in the order they had as the card opened, with any new ones after them,
+    /// while a card is open or landing and until the row its reply went to settles its check, so the
+    /// reply's own activity never moves a row out from under the card or its check.
+    package func ordered(_ channels: [Channel], on server: URL) -> [Channel] {
+        let holds = opened != nil || landing != nil || answered.map { checks[$0] != nil } == true
+        return ChannelListing.ordered(channels, holding: holds ? order : nil, on: server)
     }
 
     /// The rows whose bottom line the open card covers: its own, and the one above, whose line is the
@@ -163,6 +178,7 @@ public final class InboxCards {
                 close()
             }
             checks.sent(inbox.target)
+            answered = inbox.target
             if lands { landing = inbox.target }
         }
         announce("Reply sent in \(inbox.channel.name)")

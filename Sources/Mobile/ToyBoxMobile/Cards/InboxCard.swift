@@ -29,8 +29,6 @@ struct InboxCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ViewState private var messagesHeight: CGFloat?
-    @ViewState private var chrome: CGFloat = 0
 
     var body: some View {
         // A choice being saved holds the card as it was, and the outbox answers a request as soon as
@@ -39,9 +37,8 @@ struct InboxCard: View {
         let shown = held ?? inbox
         let messages = held?.messages ?? catalog.unanswered(shown.channel)
         let composer = cards.composer(for: inbox, on: catalog)
-        let scroll = InboxCardScroll(words: messagesHeight, fade: Self.fade, limit: maxHeight - chrome)
         let idle = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted && !cards.isMessaging && !isLifted
-        VStack(alignment: .leading, spacing: 0) {
+        InboxCardColumn(maxHeight: maxHeight - Self.margin * 2, least: Self.fade * 2 + Self.gap) {
             heading(shown.channel)
             Group {
                 if messages.isEmpty {
@@ -50,7 +47,7 @@ struct InboxCard: View {
                             .foregroundStyle(ChannelInk.secondary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 4)
-                            .padding(.top, 8)
+                            .padding(.top, Self.gap)
                     }
                 } else {
                     ScrollView {
@@ -61,13 +58,13 @@ struct InboxCard: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messagesHeight = $0 }
                     }
-                    .modifier(scroll)
+                    .modifier(InboxCardScroll(fade: Self.fade))
                     // Lifted over the keyboard, the newest message stays above the reply.
                     .defaultScrollAnchor(isLifted ? .bottom : .top)
                     .accessibilityIdentifier("inbox-card-messages")
-                    .padding(.top, 8)
+                    .padding(.top, Self.gap)
+                    .layoutValue(key: InboxCardColumn.GivesWay.self, value: true)
                 }
             }
             // Messages fade as they leave, so you see what a tap read.
@@ -84,10 +81,6 @@ struct InboxCard: View {
         }
         // The card reaches `margin` past its row on each side, so its content keeps the row's edges.
         .padding(Self.margin)
-        // Everything but the messages, which are what give way.
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-            chrome = max(height - (messages.isEmpty ? 0 : scroll.height ?? 0), 0)
-        }
         // A lifted card's base and shadow come from the list, so they outlast its shrink into its row.
         .background { CardSurface(surface: shown.surface, tint: shown.tint(in: colorScheme)) }
         .accessibilityElement(children: .contain)
@@ -104,6 +97,8 @@ struct InboxCard: View {
 
     /// The height of the messages' fade, one line of body text.
     private static var fade: CGFloat { UIFont.preferredFont(forTextStyle: .body).lineHeight }
+    /// The space between the heading and the messages.
+    private static let gap: CGFloat = 8
 
     /// The channel's mark, name, time and chevron, where the row had them, which open the channel.
     private func heading(_ channel: Channel) -> some View {
@@ -238,25 +233,51 @@ private struct InboxCardMessage: View {
     }
 }
 
-/// The card's messages, in the scroll view that holds them. They show in full up to `limit`, never
-/// under 2 lines, and past that they scroll, fading out over a line at whichever edge they continue past.
+/// Stacks the card's heading, messages and reply, giving the messages, marked `GivesWay`, whatever
+/// `maxHeight` leaves once everything else has its own height, never under `least`. It sizes them all
+/// in one pass, so messages that fit never start collapsed.
+private struct InboxCardColumn: Layout {
+    struct GivesWay: LayoutValueKey {
+        static let defaultValue = false
+    }
+
+    let maxHeight: CGFloat
+    let least: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        return CGSize(width: width, height: heights(subviews, width: width).reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (subview, height) in zip(subviews, heights(subviews, width: bounds.width)) {
+            subview.place(at: CGPoint(x: bounds.minX, y: y), proposal: .init(width: bounds.width, height: height))
+            y += height
+        }
+    }
+
+    private func heights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
+        let natural = subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }
+        let room = maxHeight - zip(subviews, natural).reduce(0) { $0 + ($1.0[GivesWay.self] ? 0 : $1.1) }
+        return zip(subviews, natural).map { subview, height in
+            subview[GivesWay.self] ? min(height, max(least, room)) : height
+        }
+    }
+}
+
+/// The card's messages, in the scroll view that holds them, fading out over a line at whichever edge
+/// they continue past. Messages that fit don't fade.
 private struct InboxCardScroll: ViewModifier {
-    /// The messages' whole height, once measured.
-    let words: CGFloat?
     let fade: CGFloat
-    let limit: CGFloat
     /// Whether the messages run on above or below what's shown.
     @ViewState private var hidden: Edge.Set = []
-
-    /// How tall the messages show.
-    var height: CGFloat? {
-        words.map { min($0, max(fade * 2, limit)) }
-    }
 
     func body(content: Content) -> some View {
         content
             .scrollBounceBehavior(.basedOnSize)
             .onScrollGeometryChange(for: Edge.Set.self) { geometry in
+                guard geometry.contentSize.height > geometry.containerSize.height + 1 else { return [] }
                 let visible = geometry.visibleRect
                 return Edge.Set().union(visible.minY > 1 ? .top : [])
                     .union(visible.maxY < geometry.contentSize.height - 1 ? .bottom : [])
@@ -272,7 +293,6 @@ private struct InboxCardScroll: ViewModifier {
                         .frame(height: fade)
                 }
             }
-            .frame(height: height)
     }
 }
 

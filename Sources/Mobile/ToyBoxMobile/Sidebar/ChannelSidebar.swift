@@ -83,7 +83,8 @@ struct ChannelSidebar: View {
 
     private func listed(_ channels: [Channel], in catalog: ChannelCatalogStore) -> [Listed] {
         let listing = model.listing(for: catalog)
-        return talk.ordered(channels.filter { $0.matches(trimmedQuery) }, on: catalog.api.baseURL).compactMap { channel in
+        let server = catalog.api.baseURL
+        return talk.ordered(cards.ordered(channels.filter { $0.matches(trimmedQuery) }, on: server), on: server).compactMap { channel in
             catalog.target(channel.id).map { Listed(channel: channel, target: $0, catalog: catalog, listing: listing) }
         }
     }
@@ -276,7 +277,7 @@ struct ChannelSidebar: View {
             // lingers after Back on the folded phone.
             .talkRow(target, recorder: talk, offered: !searchFocused.wrappedValue && !cards.isLifted && !isOpen,
                      line: rows.hiddenLines.contains(target) ? .hidden : isCollapsed ? .visible : .automatic,
-                     message: { cards.message(target) }) {
+                     message: { cards.message(target, order: listed.map(\.target)) }) {
                 talk(to: item)
             }
             .background { TalkRowLine(isHidden: talk.hiddenLines.contains(target)) }
@@ -299,7 +300,7 @@ struct ChannelSidebar: View {
                 .onResize { cardFrame = $0 }
         } else if marked {
             // A plain button answers only on what it draws, so the whole row takes the tap.
-            Button { cards.open(item.target) } label: {
+            Button { cards.open(item.target, order: listed.map(\.target)) } label: {
                 row(item, now: now).contentShape(.rect)
             }
             .buttonStyle(.plain)
