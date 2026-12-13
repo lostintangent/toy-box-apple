@@ -4,8 +4,9 @@
 
 ### Features
 
-- A new Inbox takes you through each channel with something for you, one at a time, so you can read what your team sent, mark it read and reply without opening the conversation, then move on to the next.
+- A channel with something for you now opens right in your channel list, so you can read what your team sent, mark it read and reply in place, then carry on down the list without opening a conversation.
 - Your channel list is calmer: each channel shows what it's about and only marks whether it has something new or needs your reply, so you can see at a glance where you're needed.
+- Swiping a channel now lets you message it as well as talk to it, so you can send a quick note without leaving your list.
 - When an agent asks you several things at once, a suggested reply now joins your answer instead of sending on its own, so you can answer them all in one message.
 
 ### Bugs/Polish
