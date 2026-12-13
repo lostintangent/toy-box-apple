@@ -107,7 +107,7 @@ final class ComposerSession {
     }
 
     /// Adds words after the reply through the text view, so Undo takes them back out, with the caret
-    /// after them.
+    /// after them. Words already there only focus the reply.
     func addToReply(_ words: String) {
         dictation.commitNow()
         let replacing: (NSRange, String) -> Bool = { [editor, draft] range, text in
@@ -116,7 +116,8 @@ final class ComposerSession {
             editor.selection = NSRange(location: range.location + text.utf16.count, length: 0)
             return true
         }
-        if composer.addToReply(words, replacing: replacing) { editor.focus() }
+        composer.addToReply(words, replacing: replacing)
+        editor.focus()
     }
 
     func importPhotos(_ items: [PhotosPickerItem]) async {

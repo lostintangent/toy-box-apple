@@ -143,7 +143,6 @@ struct MenuBarInboxGroup: View {
                         // The group's own Reply opens the field, so the choices draw without one.
                         TranscriptRequestActions(
                             spacing: 6, sequence: message.sequence, choices: choices,
-                            drafted: Set(message.suggestedReplies.filter(session.draft.holds(choice:))),
                             onChoose: { choose($0, answering: message, sends: choices.sends, session: session) })
                             .controlSize(.small)
                     }
@@ -166,7 +165,7 @@ struct MenuBarInboxGroup: View {
     private func choose(_ label: String, answering request: ChannelMessage, sends: Bool,
                         session: ChannelComposerSession) {
         guard sends else {
-            if !session.draft.holds(choice: label) { session.addToReply(label) }
+            session.addToReply(label)
             reply()
             return
         }

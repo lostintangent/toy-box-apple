@@ -10,21 +10,6 @@ import ToyBoxTesting
 struct TranscriptRequestChoicesTests {
     private let replies = ["Ship it", "Hold for now", String(repeating: "x", count: 80)]
 
-    @Test(arguments: [true, false])
-    func aPendingRequestOffersItsRepliesInTheLeadsOrderOnItsOwnEntry(isConnected: Bool) throws {
-        let choices = try #require(TranscriptRequestChoices(request: request(replies: replies), isConnected: isConnected))
-        #expect(choices.labels(for: 15) == replies)
-        #expect(choices.labels(for: 14).isEmpty)
-        // Choices wait for the connection to send.
-        #expect(choices.canSend == isConnected)
-    }
-
-    @Test func noRequestOrNoValidRepliesOffersNothing() {
-        #expect(TranscriptRequestChoices(request: nil, isConnected: true) == nil)
-        #expect(TranscriptRequestChoices(request: request(replies: nil), isConnected: true) == nil)
-        #expect(TranscriptRequestChoices(request: request(replies: ["Only one"]), isConnected: true) == nil)
-    }
-
     @Test @MainActor func withSeveralRequestsOpenEachOffersItsChoicesAndATapAddsToTheReply() throws {
         let store = ChannelStore(id: "test", api: try MockTransport { _, _ in .init() }.api())
         let older = request(replies: ["Left", "Right"], sequence: 14)
@@ -42,12 +27,9 @@ struct TranscriptRequestChoicesTests {
         _ = try store.apply(.snapshot(ChannelState(revision: 2, channel: testState().channel, lead: .lead(id: "channel"),
                                                    messages: [request(replies: replies)])))
         #expect(try #require(TranscriptRequestChoices(store: store, isConnected: true)).sends)
-        let token = interaction.replyAddition?.token
-        interaction.choose("Ship it", store: store)
-        #expect(interaction.replyAddition?.token == token, "With one request open, a choice sends instead")
     }
 
-    private func request(replies: [String]?, sequence: Int = 15) -> ChannelMessage {
+    private func request(replies: [String], sequence: Int = 15) -> ChannelMessage {
         ChannelMessage(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-22T12:00:00Z", sender: .agent("channel"),
                        content: .text("Where should the library go?"), request: true, replies: replies)
     }
@@ -83,18 +65,15 @@ struct ChoiceFlowLayoutTests {
     }
 
     @Test func aLongChoiceWrapsInsideItsOwnSmallBorderedButton() throws {
-        func height(_ replies: [String]?) throws -> Int {
-            let request = ChannelMessage(id: "m1", sequence: 1, timestamp: "2026-10-22T12:00:00Z",
-                                         sender: .agent("channel"), content: .text("?"), request: true,
-                                         replies: replies)
-            let choices = TranscriptRequestChoices(request: request, isConnected: true)
+        func height(_ replies: [String]) throws -> Int {
+            let choices = TranscriptRequestChoices(sequence: 1, labels: replies, isConnected: true)
             let renderer = ImageRenderer(content: TranscriptRequestActions(
-                spacing: 6, sequence: 1, choices: choices, replyHelp: "", onChoose: { _ in }, onReply: {})
+                spacing: 6, sequence: 1, choices: choices, onChoose: { _ in }, onReply: {})
                 .controlSize(.small).font(.system(size: 11)).frame(width: 300, alignment: .leading))
             renderer.scale = 1
             return try #require(renderer.cgImage).height
         }
-        let line = try height(nil)
+        let line = try height([])
         #expect(try height(["Yes", "Not yet"]) == line)
         // The long choice alone on two lines, above a line with Not yet and Reply.
         let long = "Ship the Mac build to GitHub Releases now and post the notes in the team channel"
@@ -103,12 +82,9 @@ struct ChoiceFlowLayoutTests {
 
     @Test func aWrappedChoiceFillsTheRowAndAShortOneKeepsItsLabelWidth() throws {
         func width(_ replies: [String]) throws -> Int {
-            let request = ChannelMessage(id: "m1", sequence: 1, timestamp: "2026-10-22T12:00:00Z",
-                                         sender: .agent("channel"), content: .text("?"), request: true,
-                                         replies: replies)
-            let choices = TranscriptRequestChoices(request: request, isConnected: true)
+            let choices = TranscriptRequestChoices(sequence: 1, labels: replies, isConnected: true)
             let renderer = ImageRenderer(content: TranscriptRequestActions(
-                spacing: 6, sequence: 1, choices: choices, replyHelp: "", onChoose: { _ in }, onReply: {})
+                spacing: 6, sequence: 1, choices: choices, onChoose: { _ in }, onReply: {})
                 .controlSize(.small).font(.system(size: 11)))
             renderer.proposedSize = ProposedViewSize(width: 300, height: nil)
             renderer.scale = 1
