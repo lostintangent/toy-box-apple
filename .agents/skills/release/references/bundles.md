@@ -57,7 +57,7 @@ signing scripts.
   builds have no group entitlement or snapshot publishing, and isolated validation, snapshot and
   benchmark copies remove widget and group metadata. Register the containing app with
   LaunchServices before probing WidgetKit registration.
-- The Quick Send and Needs You controls share that extension. Both executables include
+- The Quick Send and Inbox controls share that extension. Both executables include
   foreground intents from `ToyBoxControlIntents` through `AppIntentsPackage`. `bun run build`
   extracts the package metadata, merges it into the host and extension, then signs. Controls open
   host routes and never send from the extension. Every Mac build also fails if the app's metadata

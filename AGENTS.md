@@ -42,8 +42,8 @@ Edit only what you own, and ask the owner in the channel for anything else. App 
 | Core, with the surface's owner | `Sources/Shared/ToyBoxUI/` and `ToyBoxTerminal/`, and each surface's folder in `ToyBoxClient/` |
 | Shell | `App`, `Shell`, `Sidebar`, `Channel`, `Notifications`, `Intents`, `Settings` and `Shared` in both apps, and the Mac's `MenuBar` and `QuickSend` |
 | Transcript | `Transcript` in both apps, `Sources/Shared/TranscriptKit/` and `Tests/Shared/TranscriptKitTests/` |
-| Composer | `Composer`, the composer and its tray, in both apps, and the phone's `Cards` (the list's talk and Needs You cards) |
-| Overview | `Overview`, `Artifacts`, `Management`, `Screens` and `Terminal` in both apps, the phone's `LiveActivities`, and the widgets: `Sources/Shared/ToyBoxWidgetViews/`, `Sources/Desktop/Extensions/ToyBoxDesktopWidget/`, `Sources/Mobile/Extensions/ToyBoxMobileWidget/` and `Tests/Mobile/Extensions/ToyBoxMobileWidgetTests/` |
+| Composer | `Composer`, the composer and its tray, in both apps, and the phone's `Cards` (the list's talk and inbox cards) |
+| Overview | `Overview`, `Inbox`, `Artifacts`, `Management`, `Screens` and `Terminal` in both apps, the phone's `LiveActivities`, and the widgets: `Sources/Shared/ToyBoxWidgetViews/`, `Sources/Desktop/Extensions/ToyBoxDesktopWidget/`, `Sources/Mobile/Extensions/ToyBoxMobileWidget/` and `Tests/Mobile/Extensions/ToyBoxMobileWidgetTests/` |
 | Intelligence | `Sources/Shared/ToyBoxIntelligence/` and `Tests/Shared/ToyBoxIntelligenceTests/` |
 | Designer | `Resources/Shared/AppIcon.icon` |
 
@@ -103,8 +103,8 @@ Surfaces meet at these seams:
 - **Work in isolation.** Each task gets its own branch, named `<owner>/<task>-<slug>`, worktree
   and scratch path, so parallel builds never share `.build`. Quit the instances you launch.
 - **Never touch real data.** Tests that write use the [demo servers](#commands). Read the live
-  server on 3100 freely, but never post or mutate there without the Lead's approval of a specific
-  scratch channel, and leave its process running.
+  server on 3100 freely, but post or mutate there only in a scratch channel the Lead approves, and
+  leave it running.
 - **Fix causes, not symptoms.** Reproduce a bug and name the rule it breaks before changing code,
   then see whether the platform gets it right without ours. When a fix needs a fix, stop and post
   what you know. Never stack correction loops, retries, timers or extra layout passes.
@@ -150,9 +150,9 @@ Surfaces meet at these seams:
   editing the store, and report a failure only when the user would otherwise think it saved.
 - **Management writes are sent once,** never retried or checked, keeping what the user entered on
   failure. Changes to a channel itself show at once and revert on failure.
-- **Only the user acts.** Only reading a channel's transcript or sending to it marks it read, and
-  only the server's committed reply answers a request. Opening a widget, intent or preview does
-  neither.
+- **Only the user acts.** Only reading a channel's transcript, sending to it or Mark as Read marks
+  it read, and only the server's committed reply answers a request. A widget, intent or preview
+  does neither.
 
 ### Commands
 
