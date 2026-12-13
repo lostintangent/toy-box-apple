@@ -4,8 +4,7 @@ import SwiftUI
 import ToyBoxUI
 
 /// The channel's avatar and name as a floating glass button in the title's place, like the Mac's,
-/// which opens its menu: Channel Actions in a channel, or the other channels on the Inbox page. The
-/// system title menu would add a chevron and its own bar.
+/// which opens Channel Actions. The system title menu would add a chevron and its own bar.
 struct ChannelTitleMenu<Content: View>: View {
     let target: ChannelTarget?
     let api: ChannelAPI
@@ -13,8 +12,6 @@ struct ChannelTitleMenu<Content: View>: View {
     let subtitle: String?
     /// The widest the name can be.
     let maxWidth: CGFloat?
-    /// What VoiceOver says the menu shows.
-    var hint = "Shows channel actions"
     @ViewBuilder var content: Content
     @Environment(AppModel.self) private var model
 
@@ -48,7 +45,7 @@ struct ChannelTitleMenu<Content: View>: View {
         .menuIndicator(.hidden)
         .accessibilityLabel(title)
         .accessibilityValue(subtitle ?? "")
-        .accessibilityHint(hint)
+        .accessibilityHint("Shows channel actions")
     }
 }
 

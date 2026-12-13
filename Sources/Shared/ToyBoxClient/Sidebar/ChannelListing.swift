@@ -39,6 +39,18 @@ public struct ChannelListing {
         self.channel(channel).sidebarAttention(isOpen: openChannelIDs.contains(channel.id))
     }
 
+    /// What a collapsed server marks for the rows it hides: waiting while any of its channels waits
+    /// for the person, otherwise unread while any row is unread or finished, so an answer that also
+    /// finished a task still shows. Archived channels mark neither, as they leave the badges.
+    public var collapsedAttention: Channel.Attention? {
+        guard let catalog else { return nil }
+        if !catalog.waitingRequests(openChannelIDs: openChannelIDs).isEmpty { return .waiting }
+        let hasUnread = catalog.channels.contains { channel in
+            channel.group != .archived && attention(channel).map { $0 != .waiting } == true
+        }
+        return hasUnread ? .unread : nil
+    }
+
     public func agents(_ channel: Channel) -> [ChannelAgent] {
         if openChannelIDs.contains(channel.id), let store = catalog?.existingChannel(id: channel.id), store.isLoaded {
             return store.roster

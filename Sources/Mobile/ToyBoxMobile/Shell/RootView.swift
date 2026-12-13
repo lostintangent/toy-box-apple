@@ -165,12 +165,8 @@ struct RootView: View {
             if sizeClass == .regular { columnVisibility = $0 }
         })
         return NavigationSplitView(columnVisibility: visibility, preferredCompactColumn: $preferredCompactColumn) {
-            // The list's own stack pushes the Inbox in its column, so a channel opened from the page
-            // goes over it, and Back returns to it.
-            NavigationStack {
-                ChannelSidebar(searchFocused: $isSearchFocused, isCollapsed: sizeClass == .compact)
-            }
-            .navigationSplitViewColumnWidth(min: 240, ideal: 256, max: 320)
+            ChannelSidebar(searchFocused: $isSearchFocused, isCollapsed: sizeClass == .compact)
+                .navigationSplitViewColumnWidth(min: 240, ideal: 256, max: 320)
         } detail: {
             // Nothing measures the detail from around it. Even unread, that measurement makes a folded
             // reopen end the new screen's work as it pushes.
