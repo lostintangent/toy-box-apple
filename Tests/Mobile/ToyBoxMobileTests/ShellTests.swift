@@ -2207,4 +2207,3 @@ extension AppModel {
     var height: CGFloat = 288 + 1 / 3
     var frames: [CGRect] = []
 }
-
