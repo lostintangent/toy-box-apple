@@ -42,8 +42,12 @@ private struct ComposerImageTile: View {
                 } else {
                     Button { onReattach(image.id) } label: {
                         Image(systemName: "exclamationmark.triangle")
+                            .foregroundStyle(.tint)
                             .frame(width: 56, height: 56)
+                            .contentShape(Rectangle())
                     }
+                    // A card's strip sits in a list row, where a default button takes the whole row's taps.
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Reattach \(image.name)")
                 }
             }

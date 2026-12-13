@@ -583,6 +583,104 @@ struct ComposerTests {
         #expect(!view.isScrollEnabled)
     }
 
+    @Test func aRestingCopyScrollsTheLeastThatShowsItsCaretAsItsCaretWordsAndTextSizeChange() async throws {
+        let five = "One\nTwo\nThree\nFour\nFive"
+        func resting(_ text: String = five, at caret: Int) -> some View {
+            ComposerRestingText(text: text, selection: NSRange(location: caret, length: 0))
+                .frame(width: 300)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let host = UIHostingController(rootView: resting(at: five.utf16.count))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func layOut() {
+            window.layoutIfNeeded()
+            host.view.layoutIfNeeded()
+        }
+        layOut()
+        let copy = try #require(descendants(of: host.view).lazy.compactMap { $0 as? ComposerTextView }.first)
+        func end() -> CGFloat { copy.contentSize.height - copy.bounds.height }
+        func shown() -> Comment {
+            let caret = copy.selectedTextRange.map { copy.caretRect(for: $0.start) } ?? .null
+            return "offset \(copy.contentOffset.y) of \(end()), caret \(caret)"
+        }
+        #expect(copy.isScrollEnabled)
+        #expect(end() > 0 && abs(copy.contentOffset.y - end()) <= 0.5, shown())
+
+        // The words stay the same as the lifted editor moves its caret, first to a line already in view.
+        let atEnd = copy.contentOffset.y
+        host.rootView = resting(at: ("One\nTwo\nThree\n" as NSString).length)
+        layOut()
+        #expect(copy.contentOffset.y == atEnd, shown())
+        host.rootView = resting(at: 0)
+        layOut()
+        #expect(abs(copy.contentOffset.y) <= 0.5, shown())
+
+        // Typing a line at the end of the lifted editor's words.
+        let six = five + "\nSix"
+        host.rootView = resting(six, at: six.utf16.count)
+        layOut()
+        #expect(copy.text == six && abs(copy.contentOffset.y - end()) <= 0.5, shown())
+
+        let font = try #require(copy.font).pointSize
+        let before = copy.contentOffset.y
+        host.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await waitUntil("the copy rescaled its words", in: host.view) {
+            (copy.font?.pointSize ?? 0) > font
+        }
+        layOut()
+        #expect(end() > before + 0.5 && abs(copy.contentOffset.y - end()) <= 0.5, shown())
+
+        host.rootView = resting("One", at: 3)
+        layOut()
+        #expect(!copy.isScrollEnabled)
+        #expect(abs(copy.contentOffset.y) <= 0.5, shown())
+    }
+
+    /// A card's reply is the channel's own draft, which the channel can change while the card is shut.
+    @Test func aCardOpenedAgainRestsAtTheEndOfWhatItsChannelWroteMeanwhile() async throws {
+        let card = try InboxReplyHarness.Hosted()
+        defer { card.window.isHidden = true }
+
+        card.cards.open(card.inbox.target)
+        try await waitUntil("the card opens at rest", in: card.host.view) { card.resting != nil }
+        #expect(card.resting?.selectedRange == NSRange(location: 0, length: 0))
+        card.cards.fold()
+        try await waitUntil("the card folds", in: card.host.view) { card.resting == nil }
+
+        // Five lines typed in the channel, then its card opened again.
+        card.draft.text = "One\nTwo\nThree\nFour\nFive"
+        card.cards.open(card.inbox.target)
+        try await waitUntil("the card opens again", in: card.host.view) { card.resting != nil }
+        card.host.view.layoutIfNeeded()
+        let copy = try #require(card.resting)
+        #expect(copy.selectedRange == NSRange(location: card.draft.text.utf16.count, length: 0))
+        #expect(copy.contentOffset.y > 0, "The card rests on the caret's line, the last, not the first")
+    }
+
+    /// At rest the card is a list row, where a button with the default style answers a tap anywhere in
+    /// the row, like one on the card's padding or its time.
+    @Test func aTapOnTheRestingCardsRowOutsideItsButtonsLiftsNothing() async throws {
+        let card = try InboxReplyHarness.Hosted()
+        defer { card.window.isHidden = true }
+        card.cards.open(card.inbox.target)
+        try await waitUntil("the card opens at rest", in: card.host.view) { card.resting != nil }
+
+        let list = try #require(descendants(of: card.host.view).lazy.compactMap { $0 as? UICollectionView }.first)
+        let delegate = try #require(list.delegate)
+        let row = IndexPath(item: 0, section: 0)
+        // What UIKit asks of a list cell as a finger lands on it and lifts.
+        let highlights = delegate.collectionView?(list, shouldHighlightItemAt: row) ?? true
+        if highlights, delegate.collectionView?(list, shouldSelectItemAt: row) ?? true {
+            delegate.collectionView?(list, didSelectItemAt: row)
+        }
+        delegate.collectionView?(list, performPrimaryActionForItemAt: row)
+        card.host.view.layoutIfNeeded()
+        #expect(!card.cards.isLifted, "Attach lifts the card for Photos only from its own tap (highlights: \(highlights))")
+    }
+
     @Test func tentativeDictationStaysOutOfTheBindingAndFinalWordsFormOneUndoStep() throws {
         var text = "Hello old world"
         let editor = ComposerEditor()
@@ -1118,6 +1216,61 @@ struct ComposerTests {
 @MainActor @Observable private final class KeyboardScreen {
     var showsFind = false
     var keyboardIsVisible = false
+}
+
+/// The channel list's shape around one card: its row shows the card at rest while it's open, and the
+/// list holds the reply both copies share.
+private struct InboxReplyHarness: View {
+    let cards: InboxCards
+    let inbox: InboxCards.Inbox
+    let catalog: ChannelCatalogStore
+
+    var body: some View {
+        List {
+            if cards.opened == inbox.target {
+                InboxReplyField(inbox: inbox, composer: cards.composer(for: inbox, on: catalog), cards: cards,
+                                isEditing: false)
+            }
+        }
+        .listStyle(.plain)
+        .inboxCardList(cards, targets: [inbox.target], bounds: .constant(.zero), endsWhenChanging: []) { _, _ in
+            EmptyView()
+        } row: { _ in
+            EmptyView()
+        }
+    }
+
+    /// One channel's card in a window, with the channel's draft and no motion.
+    @MainActor struct Hosted {
+        let draft = ComposerDraft(imageIsReadable: { _ in true })
+        let cards: InboxCards
+        let inbox: InboxCards.Inbox
+        let host: UIHostingController<InboxReplyHarness>
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 600))
+
+        init() throws {
+            let server = "https://inbox-card.invalid"
+            let draft = draft
+            cards = InboxCards(checks: CardChecks { _, change, completion in change(); completion() },
+                               draft: { _ in draft }, announce: { _ in })
+            let channel = Channel(id: "workshop", name: "Workshop", model: .init(provider: "test", name: "test"),
+                                  updatedAt: "2026-10-26T12:00:00Z")
+            inbox = .init(target: try #require(ChannelTarget(serverURL: server, channelID: channel.id)),
+                          channel: channel, agents: [])
+            host = UIHostingController(rootView: InboxReplyHarness(
+                cards: cards, inbox: inbox, catalog: ChannelCatalogStore(api: try ChannelAPI(serverURL: server))))
+            window.rootViewController = host
+            window.isHidden = false
+        }
+
+        /// The card's words at rest, passing over a folded row's cell that the list hides for reuse.
+        var resting: ComposerTextView? {
+            func shown(in view: UIView) -> [UIView] {
+                view.subviews.filter { !$0.isHidden }.flatMap { [$0] + shown(in: $0) }
+            }
+            return shown(in: host.view).lazy.compactMap { $0 as? ComposerTextView }.first
+        }
+    }
 }
 
 /// The channel screen's shape: one keyboard value at the root, and Find taking the composer's place.

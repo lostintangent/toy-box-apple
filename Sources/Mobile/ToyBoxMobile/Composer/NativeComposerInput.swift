@@ -107,13 +107,7 @@ struct NativeComposerInput: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     func makeUIView(context: Context) -> ComposerTextView {
-        let view = ComposerTextView()
-        view.backgroundColor = .clear
-        view.textColor = .label
-        view.font = .preferredFont(forTextStyle: .body)
-        view.adjustsFontForContentSizeCategory = true
-        view.textContainerInset = insets
-        view.textContainer.lineFragmentPadding = 0
+        let view = ComposerTextView(insets: insets)
         view.returnKeyType = .default
         view.accessibilityLabel = "Message"
         view.delegate = context.coordinator
@@ -235,6 +229,40 @@ struct NativeComposerInput: UIViewRepresentable {
             commitDictationBeforeEdit()
             return true
         }
+    }
+}
+
+/// A composer's words without its editor, laid out and scrolled by the same text view, so focusing
+/// the composer in its place moves none of them.
+struct ComposerRestingText: UIViewRepresentable {
+    let text: String
+    let selection: NSRange
+    var insets = NativeComposerInput.textInsets
+
+    func makeUIView(context: Context) -> ComposerTextView {
+        let view = ComposerTextView(insets: insets)
+        view.isEditable = false
+        view.isUserInteractionEnabled = false
+        view.restsOnSelection = true
+        // Whatever shows it, like the inbox card's Reply button, speaks for it.
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ view: ComposerTextView, context: Context) {
+        let selection = selection.clamped(to: text.utf16.count)
+        guard view.text != text || view.selectedRange != selection else { return }
+        if view.text != text {
+            view.text = text
+            view.invalidateIntrinsicContentSize()
+        }
+        view.selectedRange = selection
+        view.setNeedsLayout()
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerTextView,
+                      context: Context) -> CGSize? {
+        uiView.composerSizeThatFits(proposal)
     }
 }
 
@@ -463,6 +491,18 @@ final class ComposerTextView: UITextView {
     var onCompletionKey: ((ComposerCompletionKey) -> Bool)?
     var onPasteImages: (([NSItemProvider]) -> Void)?
     var onEscape: (() -> Void)?
+    /// Keeps the caret in view at every layout, for a copy no one scrolls, as focusing it would.
+    var restsOnSelection = false
+
+    convenience init(insets: UIEdgeInsets) {
+        self.init()
+        backgroundColor = .clear
+        textColor = .label
+        font = .preferredFont(forTextStyle: .body)
+        adjustsFontForContentSizeCategory = true
+        textContainerInset = insets
+        textContainer.lineFragmentPadding = 0
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -477,10 +517,25 @@ final class ComposerTextView: UITextView {
         guard bounds.width > 0 else { return }
         let scrolls = sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
             > bounds.height + 0.5
-        if scrolls != isScrollEnabled {
-            isScrollEnabled = scrolls
-            if scrolls { scrollRangeToVisible(selectedRange) }
+        let starts = scrolls && !isScrollEnabled
+        if scrolls != isScrollEnabled { isScrollEnabled = scrolls }
+        if starts || restsOnSelection && scrolls { revealSelection() }
+    }
+
+    /// Scrolls the least that shows the caret, writing nothing when it already shows. Only the text's
+    /// margin sits above the first line, so a caret there rests unscrolled.
+    private func revealSelection() {
+        guard let start = selectedTextRange?.start else { return }
+        let caret = caretRect(for: start)
+        let least = -adjustedContentInset.top
+        let most = max(least, contentSize.height + adjustedContentInset.bottom - bounds.height)
+        var offset = contentOffset.y
+        if caret.minY < offset {
+            offset = caret.minY <= textContainerInset.top ? least : caret.minY
+        } else if caret.maxY > offset + bounds.height {
+            offset = min(caret.maxY - bounds.height, most)
         }
+        if offset != contentOffset.y { contentOffset.y = offset }
     }
 
     override func insertText(_ text: String) {

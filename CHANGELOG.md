@@ -13,6 +13,7 @@
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.
 - Putting the keyboard away while replying from your channel list now settles the card back into its row, just as sending does, keeping what you typed for later.
 - Once you've read everything in a card in your channel list, it now tucks straight back into its row, instead of pausing to say you're caught up.
+- Replying from a card in your channel list now looks and works just like replying in the conversation, photos included, so there's nothing new to learn.
 
 ## iPhone 0.1.69
 
