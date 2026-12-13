@@ -547,6 +547,7 @@ final class MobileAutomationRun {
         let viewport: [Double]
         let traits: MobileAutomationTree.Traits?
         let traitsError: String?
+        let reduceMotion: Bool
         var error: String?
     }
 
@@ -600,7 +601,8 @@ final class MobileAutomationRun {
         case .unavailable(let failure): traits = nil; traitsError = failure.rawValue
         }
         let status = Status(state: state, step: index, labels: tree.labels, viewport: tree.viewport,
-                            traits: traits, traitsError: traitsError, error: error)
+                            traits: traits, traitsError: traitsError,
+                            reduceMotion: UIAccessibility.isReduceMotionEnabled, error: error)
         try JSONEncoder().encode(status).write(to: directory.appending(path: "status.json"), options: .atomic)
     }
 

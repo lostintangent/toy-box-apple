@@ -17,7 +17,8 @@ type MobileDriveStep = Timed & (
 );
 type MobileDriveTraits = { contentSizeCategory: string; interfaceStyle: string };
 type Status = { state: "running" | "ready" | "completed" | "failed"; step: number;
-    labels: string[]; viewport: number[]; error?: string; traits?: MobileDriveTraits; traitsError?: string };
+    labels: string[]; viewport: number[]; error?: string; traits?: MobileDriveTraits; traitsError?: string;
+    reduceMotion?: boolean };
 
 function record(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -102,7 +103,8 @@ function parseMobileDriveStatus(value: unknown): Status {
         || !Array.isArray(value.viewport) || !value.viewport.every(item => typeof item === "number")
         || (value.error !== undefined && typeof value.error !== "string")
         || (value.traitsError !== undefined && (typeof value.traitsError !== "string" || !value.traitsError.length))
-        || value.traits !== undefined && value.traitsError !== undefined) {
+        || value.traits !== undefined && value.traitsError !== undefined
+        || (value.reduceMotion !== undefined && typeof value.reduceMotion !== "boolean")) {
         throw new Error("The app published an invalid drive status.");
     }
     let traits: MobileDriveTraits | undefined;
@@ -115,7 +117,8 @@ function parseMobileDriveStatus(value: unknown): Status {
     return { state: value.state as Status["state"], step: value.step,
         labels: value.labels, viewport: value.viewport, ...(value.error === undefined ? {} : { error: value.error }),
         ...(traits === undefined ? {} : { traits }),
-        ...(value.traitsError === undefined ? {} : { traitsError: value.traitsError }) };
+        ...(value.traitsError === undefined ? {} : { traitsError: value.traitsError }),
+        ...(value.reduceMotion === undefined ? {} : { reduceMotion: value.reduceMotion as boolean }) };
 }
 
 async function atomicJSON(path: string, value: unknown) {
@@ -180,7 +183,13 @@ class MobileDriveSession {
     private hostError: string | undefined;
 
     constructor(private drive: MobileDrive, private host: DriveHost,
-        private expectedTraits: Partial<MobileDriveTraits> = {}) {}
+        private expectedTraits: Partial<MobileDriveTraits> = {}, private reduceMotion?: boolean) {}
+
+    private requireMotion(status: Status) {
+        if (this.reduceMotion === undefined || status.reduceMotion === this.reduceMotion) return;
+        const seen = status.reduceMotion === undefined ? "unreported" : status.reduceMotion ? "on" : "off";
+        throw driveFailure(status, `App Reduce Motion is ${seen}, expected ${this.reduceMotion ? "on" : "off"}.`);
+    }
 
     private requireTraits(status: Status) {
         if (!Object.values(this.expectedTraits).some(value => value !== undefined)) return;
@@ -212,11 +221,13 @@ class MobileDriveSession {
             }
             if (this.hostError !== undefined) throw driveFailure(status, this.hostError);
             this.requireTraits(status);
+            this.requireMotion(status);
             this.completed = true;
             return;
         }
         if (status.state !== "ready" || this.acknowledged.has(status.step)) return;
         this.requireTraits(status);
+        this.requireMotion(status);
         const operation = AbortSignal.any([
             ...(signal ? [signal] : []), ...(deadline ? [deadline] : []),
             AbortSignal.timeout((step.timeout ?? 12) * 1_000),
@@ -247,10 +258,10 @@ class MobileDriveSession {
 }
 
 export async function runMobileDrive(drive: MobileDrive, host: DriveHost, signal?: AbortSignal,
-    expectedTraits: Partial<MobileDriveTraits> = {}) {
+    expectedTraits: Partial<MobileDriveTraits> = {}, reduceMotion?: boolean) {
     let latest: Status | undefined;
     let deadline = Date.now() + 60_000;
-    const session = new MobileDriveSession(drive, host, expectedTraits);
+    const session = new MobileDriveSession(drive, host, expectedTraits, reduceMotion);
     while (Date.now() < deadline) {
         if (signal?.aborted) {
             throw latest ? driveFailure(latest, "Drive interrupted.") : new Error("Drive interrupted before app startup.");
@@ -283,6 +294,7 @@ export async function runMobileDrive(drive: MobileDrive, host: DriveHost, signal
             if (Object.values(expectedTraits).some(value => value !== undefined)) {
                 console.log(`Verified effective app traits: ${JSON.stringify(status.traits)}`);
             }
+            if (reduceMotion !== undefined) console.log(`Verified Reduce Motion: ${reduceMotion ? "on" : "off"}`);
             console.log(`Drive complete. Screenshots: ${drive.output}`);
             return session.screenshots;
         }
