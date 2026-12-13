@@ -47,7 +47,9 @@ struct RootView: View {
     @ViewState private var didRunHandoffProof = false
     #endif
 
-    static let sidebarMinimumWidth: CGFloat = 220
+    /// The narrowest sidebar whose toolbar keeps the toggle, Inbox and + in their own glass. Any
+    /// narrower and the system merges all three into one capsule.
+    static let sidebarMinimumWidth: CGFloat = 228
     static let sidebarIdealWidth: CGFloat = 248
 
     /// The window passes its launch width until it reports its frame.
