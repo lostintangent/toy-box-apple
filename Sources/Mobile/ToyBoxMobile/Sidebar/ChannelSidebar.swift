@@ -30,8 +30,6 @@ struct ChannelSidebar: View {
     @ViewState private var cardRow: CGRect?
     /// The card the person just opened, until its first layout scrolls it into view.
     @ViewState private var revealing: ChannelTarget?
-    /// The open card in global space while its reply lifts it above the list.
-    @ViewState private var liftedCard: CGRect?
     /// The servers whose sections are collapsed, by address.
     @ViewState private var collapsed: Set<URL> = []
     /// The servers whose Archived rows the person opened, by address.
@@ -171,7 +169,7 @@ struct ChannelSidebar: View {
             }
         }
         .dictationAccessSheet(talk.dictation)
-        .inboxCardList(cards, card: liftedCard, targets: targets, bounds: $listBounds,
+        .inboxCardList(cards, targets: targets, bounds: $listBounds,
                        endsWhenChanging: listContext) { target, maxHeight in
             if let item = listed.first(where: { $0.target == target }) {
                 card(item, now: now, isLifted: true, maxHeight: maxHeight)
@@ -182,9 +180,6 @@ struct ChannelSidebar: View {
                     .padding(.leading, InboxCard.margin)
                     .padding(.trailing, reach)
             }
-        }
-        .onChange(of: cards.isLifted) { _, lifted in
-            if !lifted { liftedCard = nil }
         }
         .onChange(of: listBounds) { _, bounds in viewport = viewport.applying(bounds) }
     }
@@ -259,6 +254,9 @@ struct ChannelSidebar: View {
         // reaches past the row's sides. A card's row ends at the card's own edge, so its corners stay
         // round as it shrinks.
         return ZStack(alignment: .top) { rowContent(item, marked: marked, isOpen: isOpen, now: rows.now) }
+            // The open row, with its card in place or lifted from it by Message.
+            .background { if isOpen { Color.clear.onResize { cardFrame = CardFrame(target: target, frame: $0) } } }
+            .inboxCardRow(target, cards: cards, leading: InboxCard.margin, trailing: reach)
             .clipShape(CardShape(overflow: InboxCard.margin + (isCard ? reach : InboxCard.margin),
                                  animatesOverflow: false)
                 .offset(x: -InboxCard.margin))
@@ -297,20 +295,12 @@ struct ChannelSidebar: View {
     }
 
     /// A channel's row: its open card, a marked row, which opens the card, or a quiet row, which opens
-    /// the channel.
+    /// the channel. A card from Message lifts straight from its row, which stays a row beneath it.
     @ViewBuilder private func rowContent(_ item: Listed, marked: Bool, isOpen: Bool, now: Date) -> some View {
-        if isOpen {
+        if isOpen && !cards.isMessaging {
             card(item, now: now, maxHeight: viewport.frame.height - 16)
-                .background {
-                    if cards.isLifted {
-                        Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { liftedCard = $0 }
-                    }
-                }
-                // The lifted copy draws the card while its reply is open.
-                .opacity(cards.isLifted && liftedCard != nil ? 0 : 1)
                 .padding(.leading, -InboxCard.margin)
                 .padding(.trailing, -reach)
-                .onResize { cardFrame = CardFrame(target: item.target, frame: $0) }
         } else if marked {
             // A plain button answers only on what it draws, so the whole row takes the tap.
             Button { cards.open(item.target, order: listed.map(\.target)) } label: {

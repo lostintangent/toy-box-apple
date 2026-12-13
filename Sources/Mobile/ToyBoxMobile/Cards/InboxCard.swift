@@ -547,19 +547,71 @@ extension View {
         }
     }
 
-    /// Lifts the open card above the list from its row at `card` in global space, drawn by `lifted`,
+    /// Lifts the open card above the list from its row, which `inboxCardRow` marks, drawn by `lifted`,
     /// and rises above the keyboard. One tap on the dimmed list lowers it. Once its reply sends, the
     /// card shrinks back into its row, drawn by `row`. Holds the list while lifted, and lowers and folds
     /// the open card when anything in `context` changes. Reports the list's visible area in global
     /// space to `bounds` while the card isn't lifted.
     func inboxCardList<Card: View, Row: View>(
-        _ cards: InboxCards, card: CGRect?, targets: [ChannelTarget], bounds: Binding<CGRect>,
+        _ cards: InboxCards, targets: [ChannelTarget], bounds: Binding<CGRect>,
         endsWhenChanging context: [AnyHashable?],
         @ViewBuilder lifted: @escaping (_ target: ChannelTarget, _ maxHeight: CGFloat) -> Card,
         @ViewBuilder row: @escaping (_ target: ChannelTarget) -> Row
     ) -> some View {
-        modifier(InboxCardList(cards: cards, card: card, targets: targets, bounds: bounds, context: context,
+        modifier(InboxCardList(cards: cards, targets: targets, bounds: bounds, context: context,
                                lifted: lifted, row: row))
+    }
+
+    /// The list row of `target`, which its card lifts from and lands back in, reaching `leading` and
+    /// `trailing` past the row's sides like the card. It hides while the lifted card covers it.
+    func inboxCardRow(_ target: ChannelTarget, cards: InboxCards, leading: CGFloat, trailing: CGFloat) -> some View {
+        modifier(InboxCardRow(target: target, cards: cards, leading: leading, trailing: trailing))
+    }
+}
+
+/// The row the lifted card rises from and lands back in, in global space. Only that row reports its
+/// frame, from the moment its card lifts, so a card from Message draws straight over its row, and the
+/// row never grows beneath it.
+@MainActor @Observable private final class InboxCardHold {
+    struct Row: Equatable {
+        var target: ChannelTarget
+        var frame: CGRect
+    }
+
+    var row: Row?
+
+    func frame(of target: ChannelTarget?) -> CGRect? {
+        row.flatMap { $0.target == target ? $0.frame : nil }
+    }
+}
+
+private struct InboxCardRow: ViewModifier {
+    let target: ChannelTarget
+    let cards: InboxCards
+    let leading: CGFloat
+    let trailing: CGFloat
+    @Environment(InboxCardHold.self) private var hold: InboxCardHold?
+
+    func body(content: Content) -> some View {
+        let isLifted = cards.isLifted && cards.opened == target
+        let isCovered = isLifted && hold?.frame(of: target) != nil
+        content
+            .animation(nil) { $0.opacity(isCovered ? 0 : 1) }
+            .background {
+                // A sent card lands back on its row, so the row reports until it has.
+                if isLifted || cards.landing == target {
+                    // Measured inside the padding, since the padded view keeps the row's narrower frame.
+                    Color.clear
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                            hold?.row = .init(target: target, frame: frame)
+                        }
+                        .padding(.leading, -leading)
+                        .padding(.trailing, -trailing)
+                        .onDisappear {
+                            if hold?.row?.target == target { hold?.row = nil }
+                        }
+                }
+            }
     }
 }
 
@@ -578,18 +630,17 @@ extension InboxCards {
 
 private struct InboxCardList<Card: View, Row: View>: ViewModifier {
     let cards: InboxCards
-    let card: CGRect?
     let targets: [ChannelTarget]
     @Binding var bounds: CGRect
     let context: [AnyHashable?]
     let lifted: (ChannelTarget, CGFloat) -> Card
     let row: (ChannelTarget) -> Row
-    /// The lifted card's row, kept while the card shrinks back into it.
-    @ViewState private var cardRow: CGRect?
+    @ViewState private var hold = InboxCardHold()
 
     func body(content: Content) -> some View {
         let target = cards.isLifted ? cards.opened : cards.landing
         content
+            .environment(hold)
             // Leaving the app or the channel leaving the list only lowers the card.
             .cardList(isLifted: cards.isLifted, target: cards.opened, targets: targets, endsWhenChanging: [],
                       end: cards.lowerWithKeyboard) { list in
@@ -603,22 +654,20 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                         .onTapGesture(perform: cards.lowerWithKeyboard)
                         .accessibilityHidden(true)
                 }
-                if let target, let cardRow {
-                    let row = cardRow.offsetBy(dx: -list.minX, dy: -list.minY)
+                if let target, let frame = hold.frame(of: target) {
+                    let row = frame.offsetBy(dx: -list.minX, dy: -list.minY)
                     // The list's visible area, above the keyboard, inside the safe area and any bar.
                     let room = CGRect(origin: .zero, size: list.size).insetBy(dx: 0, dy: 8)
                     CardLayout(placement: .init(row: row, room: room), x: row.minX, isLifted: cards.isLifted) {
                         landing(target, maxHeight: room.height)
                             .frame(width: row.width)
                     }
+                    // The card is already there in its row, so it lifts without fading in. Only the
+                    // keyboard moves it.
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
             .onChange(of: context) { cards.leave() }
-            .onChange(of: card) { _, card in
-                if let card { cardRow = card }
-            }
-            // Another card lifts from its own row, once the list reports it.
-            .onChange(of: target) { cardRow = nil }
     }
 
     /// The lifted card, or, once it sends, its row with the check, which the card's shape clips as
