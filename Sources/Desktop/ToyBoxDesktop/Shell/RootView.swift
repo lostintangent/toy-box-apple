@@ -409,8 +409,7 @@ struct RootView: View {
 
     private func consumeNavigationRequest() {
         guard let request = model.navigationRequest, isKeyWindow else { return }
-        handoff.cancel()
-        selection = request.channel
+        select(request.destination)
         if let sequence = request.sequence { interaction.reveal(sequence: sequence) }
         model.navigationRequest = nil
     }

@@ -1485,57 +1485,15 @@ struct MenuBarExtraTests {
         #expect(status.working.map(\.target) == [target("studio", on: other)])
     }
 
-    @Test func anInboxGroupShowsItsNewestThreeButNeverHidesARequest() {
-        func item(_ sequence: Int, request: Bool = false) -> ChannelMessage {
-            ChannelMessage(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-22T08:00:00Z",
-                           sender: .init(type: "agent", agentId: "lead"), content: .text("\(sequence)"),
-                           request: request ? true : nil)
-        }
-        let messages = (1...5).map { item($0) }
-        #expect(MenuBarInboxGroup.shown(messages).map(\.sequence) == [3, 4, 5])
-        #expect(MenuBarInboxGroup.shown(Array(messages.prefix(2))).map(\.sequence) == [1, 2])
-        let asked = [item(1, request: true)] + messages.dropFirst() + [item(6, request: true)]
-        #expect(MenuBarInboxGroup.shown(asked).map(\.sequence) == [1, 5, 6])
-        let requests = (1...4).map { item($0, request: true) } + [item(5)]
-        #expect(MenuBarInboxGroup.shown(requests).map(\.sequence) == [1, 2, 3, 4])
-    }
-
-    @Test func aShortRequestTakesItsLinesAndALongOneScrollsWithinTheCap() throws {
-        func scrollView(for quote: String) throws -> NSScrollView {
-            let host = NSHostingView(rootView: MenuBarInboxRequestText(quote: quote, presentationID: UUID())
-                .frame(width: 348)
-                .fixedSize(horizontal: false, vertical: true))
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 348, height: 400),
-                                  styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            defer { window.close() }
-            window.contentView = host
-            host.layoutSubtreeIfNeeded()
-            func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-            return try #require(descendants(host).compactMap { $0 as? NSScrollView }.first)
-        }
-        let short = try scrollView(for: "Where should the shared library sit?")
-        let shortContent = try #require(short.documentView).frame.height
-        #expect(short.frame.height == shortContent)
-        #expect(shortContent > 0 && shortContent < 40)
-        let long = try scrollView(for: String(repeating: "The request keeps going with constraints. ", count: 40))
-        #expect(long.frame.height == MenuBarInboxRequestText.maximumHeight)
-        #expect(try #require(long.documentView).frame.height > 2 * MenuBarInboxRequestText.maximumHeight)
-    }
-
-    @Test func aLongRequestFadesItsBottomUntilTheReaderReachesTheEnd() {
-        func opacity(offset: CGFloat, content: CGFloat) -> Double {
-            let geometry = ScrollGeometry(contentOffset: CGPoint(x: 0, y: offset),
-                                          contentSize: CGSize(width: 348, height: content),
-                                          contentInsets: EdgeInsets(),
-                                          containerSize: CGSize(width: 348, height: min(content, 160)))
-            return MenuBarInboxRequestText.endOpacity(hiddenBelow: MenuBarInboxRequestText.hiddenBelow(geometry))
-        }
-        #expect(opacity(offset: 0, content: 16) == 1)
-        #expect(opacity(offset: 0, content: 544) == 0)
-        #expect(opacity(offset: 372, content: 544) == 0.5)
-        #expect(opacity(offset: 384, content: 544) == 1)
-        #expect(opacity(offset: 400, content: 544) == 1)
+    @Test func theArrowKeysWalkTheInboxLikeAMenuAndStopAtItsEnds() {
+        let rows = [target("a"), target("b"), target("c")]
+        #expect(MenuBarInbox.moving(nil, by: 1, in: rows) == target("a"))
+        #expect(MenuBarInbox.moving(nil, by: -1, in: rows) == target("c"))
+        #expect(MenuBarInbox.moving(target("a"), by: 1, in: rows) == target("b"))
+        #expect(MenuBarInbox.moving(target("c"), by: 1, in: rows) == target("c"))
+        #expect(MenuBarInbox.moving(target("a"), by: -1, in: rows) == target("a"))
+        #expect(MenuBarInbox.moving(target("answered"), by: 1, in: rows) == target("a"))
+        #expect(MenuBarInbox.moving(nil, by: 1, in: []) == nil)
     }
 
     @Test func whenActiveLingersAfterActivityAndHoldsWhileAMenuIsOpen() async throws {

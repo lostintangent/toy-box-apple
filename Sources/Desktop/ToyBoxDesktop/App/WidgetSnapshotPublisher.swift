@@ -113,9 +113,7 @@ extension AppModel {
             guard quickSend.isEnabled else { throw QuickSendIntake.IntakeError.unavailable }
             quickSend.present()
         case .inbox:
-            guard quickSend.isEnabled else { throw QuickSendIntake.IntakeError.unavailable }
-            quickSend.dismiss()
-            menuBar.requestPresentation()
+            activateInbox()
         case .open(let request):
             activate(ChannelTarget(serverURL: request.serverURL, channelID: request.channelID),
                      sequence: request.sequence)
