@@ -20,6 +20,7 @@
 
 - A new Inbox takes you through each channel with something for you, one at a time, so you can read what your team sent, mark it read and reply without opening the conversation, then move on to the next.
 - Your sidebar is calmer: each channel shows what it's about and only marks whether it has something new or needs your reply, so you can see at a glance where you're needed.
+- Resting your pointer on any channel in the sidebar shows what's new there and lets you reply, then gets out of your way once you're caught up, so you can check in on another channel without leaving the one you're in.
 - The menu bar now lists every channel with something for you, not only its requests, and you can read and reply to each one right there, so you can catch up from whatever you're doing.
 - When an agent asks you several things at once, a suggested reply now joins your answer instead of sending on its own, so you can answer them all in one message.
 

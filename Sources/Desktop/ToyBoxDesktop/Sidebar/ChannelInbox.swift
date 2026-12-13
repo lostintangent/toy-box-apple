@@ -23,6 +23,8 @@ struct ChannelInbox: View {
     var engaged: () -> Void = {}
     /// A reply or choice sent, which the popover closes on.
     var sent: () -> Void = {}
+    /// Dismisses the host 3 seconds after "You’re caught up" while the draft is empty.
+    var caughtUp: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isReplying: Bool
@@ -46,6 +48,7 @@ struct ChannelInbox: View {
         let session = model.inboxSession(for: catalog.channel(id: channel.id))
         let messages = catalog.unanswered(current)
         let asks = messages.contains { $0.request == true }
+        let idle = caughtUp != nil && messages.isEmpty && heldMessages && !session.draft.hasContent
         VStack(alignment: .leading, spacing: 12) {
             if !messages.isEmpty {
                 list(messages, in: current, agents: agents, session: session)
@@ -61,6 +64,10 @@ struct ChannelInbox: View {
         // Messages fade as they leave, so you see what a click read.
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
         .onChange(of: messages.isEmpty, initial: true) { if !$1 { heldMessages = true } }
+        .task(id: idle) {
+            guard idle, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            caughtUp?()
+        }
     }
 
     @ViewBuilder

@@ -252,20 +252,19 @@ struct ChannelSidebar: View {
         }
     }
 
-    /// A row other than the selected one shows its inbox beside it, and keeps showing it once open,
-    /// so answering the last request leaves the popover caught up rather than gone.
+    /// A row other than the selected one shows its inbox beside it, even a quiet channel's, which is
+    /// just its reply.
     private func row(_ listed: Listed, listing: ChannelListing, showsInbox: Bool) -> some View {
         let catalog = listed.catalog
         let channel = listed.channel
         let current = listing.channel(channel)
         let agents = listing.agents(channel)
-        let hasInbox = showsInbox && (!current.inbox.isEmpty || answering == listed.target)
         return ChannelSidebarRow(
             channel: current, agents: agents, working: listing.working(channel, agents: agents),
             attention: listing.attention(channel),
             folder: folderAvailability(current, api: catalog.api),
             api: catalog.api, isSelected: .channel(listed.target) == listSelection,
-            inbox: hasInbox ? inbox(listed.target, catalog: catalog) : nil, check: checks[listed.target],
+            inbox: showsInbox ? inbox(listed.target, catalog: catalog) : nil, check: checks[listed.target],
             talk: talk.target == listed.target ? talk : nil,
             startTalk: offersTalk ? { talk(to: listed) } : nil,
             openFolder: { if let path = current.directory { model.folders.open(path) } },
@@ -290,7 +289,7 @@ struct ChannelSidebar: View {
         guard state.hasPrefix(prefix) else { return false }
         let id = String(state.dropFirst(prefix.count))
         for await target in Observations({
-            listed.first(where: { $0.channel.id == id && !$0.channel.inbox.isEmpty && $0.target != selectedChannel })?.target
+            listed.first(where: { $0.channel.id == id && $0.target != selectedChannel })?.target
         }) {
             guard let target else { continue }
             answering = target
