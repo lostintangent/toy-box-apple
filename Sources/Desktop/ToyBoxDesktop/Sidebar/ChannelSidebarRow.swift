@@ -121,7 +121,7 @@ private struct ChannelSidebarRowContent: View {
         let dark = colorScheme == .dark
         let pressed = isPressed ? 0.05 : 0
         let fill = attention == .waiting
-            ? Channel.Attention.waiting.color(in: colorScheme).opacity((dark ? 0.2 : 0.14) + pressed)
+            ? Color.orange.opacity((dark ? 0.2 : 0.14) + pressed)
             : Color.primary.opacity((dark ? 0.12 : 0.08) + pressed)
         return RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(fill)

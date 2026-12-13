@@ -53,7 +53,8 @@ extension Channel.Attention {
 
     public func color(in scheme: ColorScheme) -> Color {
         switch self {
-        case .waiting: .orange
+        // Light's system orange is under 3:1 on white, so a mark takes the same hue, darker.
+        case .waiting: scheme == .dark ? .orange : Color(.sRGB, red: 0.749, green: 0.341, blue: 0)
         case .finished: ChannelTaskColors.changes(in: scheme).added
         case .unread: .blue
         }

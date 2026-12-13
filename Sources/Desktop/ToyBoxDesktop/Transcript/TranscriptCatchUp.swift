@@ -189,7 +189,7 @@ private struct TranscriptCatchUpLine: View {
         case .need(let isReplied):
             Image(systemName: isReplied ? "checkmark" : "questionmark.bubble.fill")
                 .font(.system(size: 13, weight: isReplied ? .semibold : .regular))
-                .foregroundStyle(isReplied ? Color.secondary : Color.orange)
+                .foregroundStyle(isReplied ? Color.secondary : Channel.Attention.waiting.color(in: colorScheme))
         case .avatar(let agentId):
             AgentAvatarView(agent: ChannelAgent(id: agentId, in: agents), size: 16)
         case .event(let type):

@@ -9,6 +9,7 @@
 - Reading a request aloud now works when it's only a picture, telling you what was sent instead of staying silent.
 - On a folded iPhone Duo, replying from your channel list no longer squeezes the buttons beside it under the keyboard. Search and Settings step aside until you're done.
 - A question waiting for your reply now carries just its orange mark instead of a label, in your conversations and your inbox, so the question itself is the first thing you read.
+- In Light mode, the mark on a question waiting for your reply is now a deeper orange, so it's easy to spot against white.
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.
 - Putting the keyboard away while replying from your channel list now settles the card back into its row, just as sending does, keeping what you typed for later.
 - Once you've read everything in a card in your channel list, it now tucks straight back into its row, instead of pausing to say you're caught up.
@@ -54,6 +55,7 @@
 - Typing @ now lists your team first and Everyone last, so the one you usually mean is right at the top.
 - Reading a request aloud now works when it's only a picture, telling you what was sent instead of staying silent.
 - A question waiting for your reply now carries just its orange mark instead of a label, in your conversations and your inbox, so the question itself is the first thing you read.
+- In Light mode, the mark on a question waiting for your reply is now a deeper orange, so it's easy to spot against white.
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.
 
 ## iPhone 0.1.67
