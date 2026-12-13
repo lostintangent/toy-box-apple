@@ -42,7 +42,7 @@ if (import.meta.main) await main(async () => {
         screenshot: { type: "string" }, hold: { type: "boolean" }, display: { type: "string" },
         displays: { type: "boolean" }, server: { type: "string" },
         drive: { type: "string" }, "content-size": { type: "string" }, appearance: { type: "string" },
-        "software-keyboard": { type: "boolean" },
+        "software-keyboard": { type: "boolean" }, "reduce-motion": { type: "boolean" },
     } });
     const launch = mobileLaunchOptions(values["content-size"], values.appearance);
     if (values.drive && (values.hold || values.screenshot || values.displays || values.shutdown)) {
@@ -51,15 +51,16 @@ if (import.meta.main) await main(async () => {
     if (values.display && !values.screenshot) throw new Error("--display requires --screenshot.");
     if (values["build-only"]) {
         if (values.shutdown || values.screenshot || values.hold || values.displays || values.drive
-            || values["content-size"] || values.appearance || values.server || values["software-keyboard"]) {
+            || values["content-size"] || values.appearance || values.server || values["software-keyboard"]
+            || values["reduce-motion"]) {
             throw new Error("--build-only cannot use simulator launch, capture or shutdown options.");
         }
         console.log(await bundleMobile());
         return;
     }
-    if ((values["content-size"] || values.appearance || values["software-keyboard"])
+    if ((values["content-size"] || values.appearance || values["software-keyboard"] || values["reduce-motion"])
         && (values.shutdown || (values.screenshot || values.displays) && !values.hold)) {
-        throw new Error("Content size, appearance and the software keyboard require launching the app, "
+        throw new Error("Content size, appearance, the software keyboard and Reduce Motion require launching the app, "
             + "not a capture/list/shutdown-only command.");
     }
     const unlock = await machineLock("mobile-simulator");
@@ -122,6 +123,9 @@ if (import.meta.main) await main(async () => {
         await command(["xcrun", "simctl", "spawn", simulator.udid, "defaults", "write", "com.apple.keyboard.preferences",
             "AutomaticMinimizationEnabled", "-bool", values["software-keyboard"] ? "false" : "true"],
             { env: mobileEnvironment });
+        // Reduce Motion is the simulator's setting, not the app's, so every launch sets it too.
+        await command(["xcrun", "simctl", "spawn", simulator.udid, "defaults", "write", "com.apple.Accessibility",
+            "ReduceMotionEnabled", "-bool", values["reduce-motion"] ? "true" : "false"], { env: mobileEnvironment });
         interruption.signal.throwIfAborted();
         // A drive starts at the channel list. An empty remembered channel in the volatile argument domain
         // skips launch restoring the last one, so no step races its push or has to undo it.
@@ -138,7 +142,7 @@ if (import.meta.main) await main(async () => {
             await runMobileDrive(drive, simulatorDriveHost(simulator.udid, mobileEnvironment, server), interruption.signal, {
                 ...(launch.contentSize ? { contentSizeCategory: launch.contentSize } : {}),
                 ...(launch.appearance ? { interfaceStyle: launch.appearance } : {}),
-            });
+            }, values["reduce-motion"] === true);
             return;
         }
         if (values.hold) {
