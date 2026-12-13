@@ -77,7 +77,7 @@ final class ComposerSession {
         ), dictationSystem: dictationSystem)
     }
 
-    /// A session on another's reply, like the Inbox page's, which sends on the channel list's connection.
+    /// A session on another's reply, like an inbox card's, which sends on the channel list's connection.
     init(composer: ChannelComposerSession, dictationSystem: DictationSystem? = nil) {
         self.composer = composer
         dictation = Dictation(system: dictationSystem ?? .live)
