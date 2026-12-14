@@ -781,7 +781,8 @@ struct InboxCardRowStack: Layout {
 
     /// How far the row is from its row, at 0, to its card, at 1.
     var progress: CGFloat
-    /// The card's newest message, which grows only as one arrives, since a read leaves the newest.
+    /// The card's newest message, which grows only as one arrives. A read keeps it, clears it, or leaves
+    /// an older request behind.
     var newest: CGFloat
     /// The newest message once its arrival has played, which an animation never interpolates.
     private let arrived: CGFloat

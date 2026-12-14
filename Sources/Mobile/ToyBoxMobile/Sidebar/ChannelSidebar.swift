@@ -248,9 +248,12 @@ struct ChannelSidebar: View {
             rowContent(item, marked: marked, isButton: isButton, isOpen: isOpen, now: rows.now)
         }
             // A message reaches an open card from the server with no animation, so it grows the card as it
-            // fades in. An open, a fold or a read reach here with none too, and leave the newest as it is.
+            // fades in. An open, a fold or a read reach here with none too, and leave the newest as it is,
+            // gone, or a request you've already read.
             .transaction(value: newest) {
-                if isCardOut, newest != nil, $0.animation == nil { $0.animation = InboxCard.arrival }
+                if isCardOut, let newest, newest > channel.seenThrough, $0.animation == nil {
+                    $0.animation = InboxCard.arrival
+                }
             }
             // The open row, with its card in place or lifted from it by Message.
             .background {
