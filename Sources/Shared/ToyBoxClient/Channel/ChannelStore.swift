@@ -75,23 +75,23 @@ public final class ChannelStore {
     /// outside the loaded messages, and any newer one this channel's stream already has. The user's
     /// next message answers them all.
     private var openRequests: [ChannelMessage] = []
-    /// The open requests less those a reply on its way answers, which come back if it ends up Not
-    /// sent, as the channel list's do. The newest is `requests.last`.
-    public var requests: [ChannelMessage] {
-        let replied = repliedThrough
-        return openRequests.filter { $0.sequence > replied }
-    }
+    /// The newest request the user's latest message in the stream answers, or 0.
+    private var answeredInStream = 0
+    /// The open requests the user hasn't answered. A reply on its way answers them until it ends up
+    /// Not sent, as the channel list's do. The newest is `requests.last`.
+    public var requests: [ChannelMessage] { openRequests.filter { !answers($0.sequence) } }
     /// The newest request a reply on its way answers, Sending or confirmed before the stream has it, or 0.
     public var repliedThrough: Int { outbox?.answeredThrough(in: id, on: api.baseURL) ?? 0 }
 
     /// Whether the user answered the request at `sequence`, with a message the stream has or a reply on
     /// its way, as the transcript's rows read it.
-    public func answers(_ sequence: Int) -> Bool { sequence <= repliedThrough || messages.answers(sequence) }
-    /// The newest request the server has open, including one a reply on its way answers. A reply's
-    /// own request and Quick Send's check that its request still waits read this.
+    public func answers(_ sequence: Int) -> Bool { sequence <= max(answeredInStream, repliedThrough) }
+    /// The newest request the server has open, including one the user answered that its snapshot
+    /// hasn't caught up with. A reply's own request and Quick Send's check that its request still waits
+    /// read this.
     public private(set) var openRequestSequence: Int?
-    /// The newest open request, unless a reply on its way answers it.
-    public var requestSequence: Int? { openRequestSequence.flatMap { $0 > repliedThrough ? $0 : nil } }
+    /// The newest open request the user hasn't answered.
+    public var requestSequence: Int? { openRequestSequence.flatMap { answers($0) ? nil : $0 } }
     public private(set) var tasks: [ChannelTask] = []
     public private(set) var artifacts: [ChannelArtifact] = []
     /// Who shared each artifact and when, by file ID, from the loaded messages.
@@ -526,6 +526,7 @@ public final class ChannelStore {
     /// A request from before the user's latest loaded message is answered, whichever list still has it.
     private func syncRequests() {
         let answered = messages.last { $0.sender.type == "user" }?.sequence ?? 0
+        answeredInStream = answered
         var open = Dictionary((row?.requests ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // The stream's copy carries reactions, which the list leaves out.
         for message in messages where message.request == true && !message.isSystem { open[message.id] = message }

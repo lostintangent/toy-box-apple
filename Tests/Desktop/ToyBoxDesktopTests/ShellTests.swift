@@ -380,7 +380,7 @@ struct QuickSendComposerTests {
             let store = catalog.channel(id: "test")
             store.connect()
             defer { store.disconnect() }
-            try await eventually { store.requestSequence == 8 }
+            try await waitUntil("the request loads") { store.requestSequence == 8 }
 
             let session = AuxiliaryComposerSession(store: store, scope: .inboxReply(sequence: 8), draft: draft)
             draft.text = "Yes"
