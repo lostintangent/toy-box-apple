@@ -330,9 +330,14 @@ struct ChannelSidebar: View {
             } else if answering == target {
                 closeInbox()
             }
-        }), isPinned: $answeringIsPinned, select: { selection = .channel(target) }, sent: {
+        }), isPinned: Binding(get: { answering == target && answeringIsPinned }, set: { pinned in
+            // A click already on its way to a popover that closed pins nothing, so the next row's opens unpinned.
+            if answering == target { answeringIsPinned = pinned }
+        }), select: { selection = .channel(target) }, sent: {
+            guard answering == target else { return false }
             checks.sent(target)
-            if answering == target { closeInbox() }
+            closeInbox()
+            return true
         })
     }
 

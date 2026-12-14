@@ -22,9 +22,10 @@ struct ChannelInbox: View {
     var next: Next? = nil
     /// Any click inside, which keeps the popover open once the pointer leaves it.
     var engaged: () -> Void = {}
-    /// A reply or choice the outbox takes, before it's saved, which the popover closes on in the
-    /// update that shows it.
-    var sent: () -> Void = {}
+    /// Takes a reply or choice as the outbox takes it, before it's saved, which the popover closes on
+    /// in the update that shows it. False sends nothing, as once the popover has closed, so a click or
+    /// Return already on its way can't send again. The page and menu bar stay open and take every one.
+    var sent: () -> Bool = { true }
     /// The inbox emptied with nothing typed, which the popover closes on instead of saying you're caught up.
     var emptied: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
@@ -117,8 +118,7 @@ struct ChannelInbox: View {
         let channelID = inbox.channel.id, server = catalog.api.baseURL
         Task {
             // In the job that queues the reply, so a second click can't pass before the first queues.
-            guard !outbox.answers(request, in: channelID, on: server) else { return }
-            sent()
+            guard !outbox.answers(request, in: channelID, on: server), sent() else { return }
             await outbox.send(label, to: channelID, on: server, answering: request)
         }
     }
@@ -213,7 +213,7 @@ struct ChannelInboxReply: View {
     let prompt: String
     var isFocused: FocusState<Bool>.Binding
     let engaged: () -> Void
-    let sent: () -> Void
+    let sent: () -> Bool
     @Environment(\.channelTextScale) private var scale
 
     private var canSend: Bool { session.canSend() }
@@ -252,6 +252,6 @@ struct ChannelInboxReply: View {
     private func send() {
         guard canSend else { return }
         engaged()
-        Task { await session.send { sent(); return true } }
+        Task { await session.send(if: sent) }
     }
 }

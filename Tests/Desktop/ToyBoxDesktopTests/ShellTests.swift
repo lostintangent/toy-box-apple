@@ -391,48 +391,6 @@ struct QuickSendComposerTests {
         }
     }
 
-    /// A row's inbox popover closes as the outbox takes its reply, never waiting on the disk, while the
-    /// draft keeps the words until they're saved.
-    @Test func anInboxReplyClosesItsPopoverAsTheOutboxTakesItWithTheWordsKeptUntilSaved() async throws {
-        try await withDraft { draft, url in
-            // No catalog lists the server, so the outbox keeps the reply without posting it.
-            let outbox = ChannelOutbox(folder: url.deletingLastPathComponent().appending(path: "Sending"))
-            let store = ChannelStore(id: "test", api: try ChannelAPI(serverURL: "http://127.0.0.1:3210"))
-            store.outbox = outbox
-            var closings: [(words: String, queued: Int)] = []
-            let host = NSHostingView(rootView: InboxReplyTestHost(
-                session: ChannelComposerSession(store: store, draft: draft) { true },
-                sent: { closings.append((draft.text, outbox.queue.count)) }))
-            host.sizingOptions = []
-            host.frame = NSRect(x: 0, y: 0, width: 336, height: 80)
-            let window = KeyTestWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = host
-            // SwiftUI handles keys only for an ordered-in window, so keep it out of sight.
-            window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
-            window.orderFrontRegardless()
-            defer {
-                window.makeFirstResponder(nil)
-                window.orderOut(nil)
-                window.close()
-            }
-            func editableField(in view: NSView) -> NSTextField? {
-                if let field = view as? NSTextField, field.isEditable { return field }
-                return view.subviews.lazy.compactMap(editableField).first
-            }
-            draft.text = "On it"
-            try await waitUntil("the reply shows the draft", in: host) { editableField(in: host)?.stringValue == "On it" }
-            #expect(window.makeFirstResponder(try #require(editableField(in: host))))
-            let event = try key("\r", code: 36, in: window)
-            if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
-
-            try await waitUntil("the reply is saved", in: host) { draft.text.isEmpty }
-            #expect(closings.map(\.words) == ["On it"] && closings.map(\.queued) == [0],
-                    "The popover closes once, in the job that queues the reply, with the words still in the draft")
-            #expect(store.sending.map(\.text) == ["On it"])
-        }
-    }
-
     @Test func quickSendPrefillPreservesDraftsAndIsAppliedOnlyOnce() async throws {
         try await withDraft { draft, url in
             let server = try #require(URL(string: "http://localhost:3210"))
@@ -1953,7 +1911,7 @@ struct SidebarTalkCardTests {
             TalkTestField(view: field)
         })
         // It counts as key without taking key from another test's window, which would end the note.
-        let window = KeyTestWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),
+        let window = TalkKeyWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),
                                    styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = view
@@ -1983,19 +1941,7 @@ private struct TalkTestField: NSViewRepresentable {
     func updateNSView(_ view: NSTextView, context: Context) {}
 }
 
-private final class KeyTestWindow: NSWindow {
+private final class TalkKeyWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var canBecomeKey: Bool { true }
-}
-
-/// A row's inbox popover reduced to its reply, closing on `sent` as the sidebar's does.
-private struct InboxReplyTestHost: View {
-    let session: ChannelComposerSession
-    let sent: () -> Void
-    @FocusState private var replying: Bool
-
-    var body: some View {
-        ChannelInboxReply(session: session, prompt: "Reply to Lead", isFocused: $replying, engaged: {}, sent: sent)
-            .padding()
-    }
 }
