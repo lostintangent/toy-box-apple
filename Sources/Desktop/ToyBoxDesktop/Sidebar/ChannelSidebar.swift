@@ -354,6 +354,11 @@ struct ChannelSidebar: View {
     @ViewBuilder
     private func contextMenu(_ listed: Listed, api: ChannelAPI) -> some View {
         let channel = listed.channel
+        ChannelGroupMenuItems(channel.id, in: listed.catalog)
+        Button("Edit Channel…", systemImage: "pencil") {
+            management.present(.editChannel(listed.target))
+        }
+        Divider()
         if channel.canMarkRead {
             Button("Mark as Read", systemImage: "checkmark.message") {
                 Task { await listed.catalog.markRead(channel.id) }
@@ -378,11 +383,6 @@ struct ChannelSidebar: View {
                 }
             }
             Button("Copy Folder Path", systemImage: "doc.on.doc") { model.folders.copy(path) }
-        }
-        Divider()
-        ChannelGroupMenuItems(channel.id, in: listed.catalog)
-        Button("Edit Channel…", systemImage: "pencil") {
-            management.present(.editChannel(listed.target))
         }
         Divider()
         // No Delete-key shortcut, since one stray keystroke in the list shouldn't start a deletion.
