@@ -246,6 +246,9 @@ struct ChannelSidebar: View {
         let target = item.target
         let marked = isMarked(item)
         let isOpen = cards.opened == target
+        // A card folds back into the button that opened it, even once read through, so its row
+        // returns where it rests, and only then becomes a link.
+        let isButton = marked || cards.folding == target
         let isCard = isOpen || cards.landing == target || checks[target] != nil
         // UIKit lifts a menu over whatever's out, and Delete here has no confirmation, so a row
         // offers neither while a note or card is out, nor as the open card itself.
@@ -253,7 +256,9 @@ struct ChannelSidebar: View {
         // A card opens and shrinks from its row's top, inside the row and in the card's shape, which
         // reaches past the row's sides. A card's row ends at the card's own edge, so its corners stay
         // round as it shrinks.
-        return ZStack(alignment: .top) { rowContent(item, marked: marked, isOpen: isOpen, now: rows.now) }
+        return ZStack(alignment: .top) {
+            rowContent(item, marked: marked, isButton: isButton, isOpen: isOpen, now: rows.now)
+        }
             // The open row, with its card in place or lifted from it by Message.
             .background { if isOpen { Color.clear.onResize { cardFrame = CardFrame(target: target, frame: $0) } } }
             .inboxCardRow(target, cards: cards, leading: InboxCard.margin, trailing: reach)
@@ -296,18 +301,26 @@ struct ChannelSidebar: View {
 
     /// A channel's row: its open card, a marked row, which opens the card, or a quiet row, which opens
     /// the channel. A card from Message lifts straight from its row, which stays a row beneath it.
-    @ViewBuilder private func rowContent(_ item: Listed, marked: Bool, isOpen: Bool, now: Date) -> some View {
+    @ViewBuilder private func rowContent(_ item: Listed, marked: Bool, isButton: Bool, isOpen: Bool,
+                                         now: Date) -> some View {
         if isOpen && !cards.isMessaging {
             card(item, now: now, maxHeight: viewport.frame.height - 16)
                 .padding(.leading, -InboxCard.margin)
                 .padding(.trailing, -reach)
-        } else if marked {
-            // A plain button answers only on what it draws, so the whole row takes the tap.
-            Button { cards.open(item.target, order: listed.map(\.target)) } label: {
+        } else if isButton {
+            // A plain button answers only on what it draws, so the whole row takes the tap. A row read
+            // through while its card folds opens the channel, as the link it becomes does.
+            Button {
+                if marked {
+                    cards.open(item.target, order: listed.map(\.target))
+                } else {
+                    model.selection = item.target
+                }
+            } label: {
                 row(item, now: now).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Shows the inbox")
+            .accessibilityHint(marked ? "Shows the inbox" : "")
         } else {
             NavigationLink(value: item.target) { row(item, now: now) }
                 .navigationLinkIndicatorVisibility(.hidden)

@@ -4,6 +4,7 @@
 
 ### Bugs/Polish
 
+- Reading through a card in your list now closes it as smoothly as tapping it closed.
 - Collapsing a server in your channel list now puts away a card you left open there, so its channels are back in their usual order when you expand it again.
 
 ## iPhone 0.1.72
