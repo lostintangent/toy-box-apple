@@ -28,6 +28,10 @@ struct ChannelSidebar: View {
     /// swipe slides it sideways. A push slides the whole list, so a card that first lays out mid-push
     /// still finds the list's edge.
     @ViewState private var cardRow: CGRect?
+    /// The card opening now at its full height, from its first layout, which scrolls it into view.
+    @ViewState private var revealed: InboxCardReveal?
+    /// Whether the list is scrolling the opening card into view, so its growth lifts the rows above.
+    @ViewState private var isRevealing = false
     /// The servers whose sections are collapsed, by address.
     @ViewState private var collapsed: Set<URL> = []
     /// The servers whose Archived rows the person opened, by address.
@@ -138,16 +142,20 @@ struct ChannelSidebar: View {
                 }
             }
             .accessibilityIdentifier("channel-list")
+            .defaultScrollAnchor(isRevealing ? .bottom : nil, for: .sizeChanges)
             // Runs once the list has reported its own frame from the same layout, so the two agree
             // even while a push slides them.
             .onChange(of: cardFrame) { _, frame in
                 if let frame { cardRow = frame.offsetBy(dx: -listBounds.minX, dy: -listBounds.minY) }
             }
-            // A card the person opens comes fully into view once, as its open ends, since the list
-            // grows its row with the card. Scrolling it again as it grows would chase the list's bars,
-            // and a finger on either list.
-            .onChange(of: cards.opening) { opening, now in
-                if let opening, now == nil { reveal(opening, in: proxy) }
+            .onChange(of: cards.opening) { _, opening in
+                if opening == nil { revealed = nil; isRevealing = false }
+            }
+            // A card the person opens comes fully into view once, as it starts to open, aimed at its
+            // full height since the list grows its row with it. Scrolling it again as it grows would
+            // chase the list's bars, and a finger on either list.
+            .onChange(of: revealed) { _, card in
+                if let card { reveal(card, in: proxy) }
             }
         }
         .onScrollPhaseChange { _, phase in
@@ -181,9 +189,17 @@ struct ChannelSidebar: View {
         var now: Date
     }
 
-    private func reveal(_ card: ChannelTarget, in proxy: ScrollViewProxy) {
-        guard cards.opened == card, !cards.isLifted, !isScrolling else { return }
-        withAnimation { proxy.scrollTo(card) }
+    private func reveal(_ card: InboxCardReveal, in proxy: ScrollViewProxy) {
+        // A card opened while another was still opening replaces that one's reveal.
+        isRevealing = false
+        guard cards.opened == card.target, !cards.isLifted, !isScrolling else { return }
+        if card.frame.minY < listBounds.minY {
+            withAnimation(CardMotion.open.animation) { proxy.scrollTo(card.target, anchor: .top) }
+        } else if card.frame.maxY > listBounds.maxY {
+            // The row is still its own height, so it lands at the bottom, then grows upward into view.
+            isRevealing = true
+            withAnimation(CardMotion.open.animation) { proxy.scrollTo(card.target, anchor: .bottom) }
+        }
     }
 
     private func card(_ item: Listed, now: Date, isLifted: Bool = false, maxHeight: CGFloat) -> InboxCard {
@@ -296,6 +312,12 @@ struct ChannelSidebar: View {
             card(item, now: now, maxHeight: viewport.frame.height - 16)
                 .padding(.leading, -InboxCard.margin)
                 .padding(.trailing, -reach)
+                // The card lays out at its full height from the start of its open, as its row grows.
+                .onResize { frame in
+                    if cards.opening == item.target, revealed?.target != item.target {
+                        revealed = InboxCardReveal(target: item.target, frame: frame)
+                    }
+                }
                 .layoutValue(key: InboxCardRowStack.IsCard.self, value: true)
         } else if isButton {
             // A plain button answers only on what it draws, so the whole row takes the tap. A row read
@@ -580,4 +602,10 @@ private struct ChannelSidebarServerHeader: View {
             }
         }
     }
+}
+
+/// A card the person just opened, at its full height.
+private struct InboxCardReveal: Equatable {
+    var target: ChannelTarget
+    var frame: CGRect
 }

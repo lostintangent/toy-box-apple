@@ -4,6 +4,7 @@
 
 ### Bugs/Polish
 
+- Tapping a channel with something new opens its card and brings it into view in one smooth motion again, instead of opening first and scrolling after.
 - A card you have open now resizes smoothly every time a new message arrives or you read part of it, instead of sometimes jumping.
 - Pressing and holding a channel now lifts the channel itself, with Pin, Archive and Edit at the top of its menu, instead of a squeezed preview.
 
