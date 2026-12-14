@@ -5,6 +5,7 @@
 ### Bugs/Polish
 
 - A card you have open now resizes smoothly every time a new message arrives or you read part of it, instead of sometimes jumping.
+- Pressing and holding a channel now lifts the channel itself, with Pin, Archive and Edit at the top of its menu, instead of a squeezed preview.
 
 ## iPhone 0.1.76
 
@@ -105,6 +106,7 @@
 - In Light mode, the mark on a question waiting for your reply is now a deeper orange, so it's easy to spot against white.
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.
 - Once you answer a question, the conversation and the Dock badge stop asking for your reply right away, even while a weak connection is still sending it, and ask again only if your reply couldn't be sent.
+- Right-clicking a channel in the sidebar now puts Pin, Archive and Edit at the top of its menu, so they're the first things you reach.
 
 ## iPhone 0.1.67
 

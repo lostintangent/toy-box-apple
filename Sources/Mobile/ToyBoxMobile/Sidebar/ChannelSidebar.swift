@@ -243,6 +243,9 @@ struct ChannelSidebar: View {
         // reaches past the row's sides, and the row grows and shrinks with it, moving the rows below.
         // A card's row ends at the card's own edge, so its corners stay round as it shrinks.
         let isCardOut = isOpen && !cards.isMessaging
+        let shape = CardShape(overflow: InboxCard.margin + (isCard ? reach : InboxCard.margin),
+                              animatesOverflow: false)
+            .offset(x: -InboxCard.margin)
         return InboxCardResizingRow(isCardOut: isCardOut, tally: InboxCardRowStack.tally(of: channel)) {
             rowContent(item, marked: marked, isButton: isButton, isOpen: isOpen, now: rows.now)
         }
@@ -251,9 +254,9 @@ struct ChannelSidebar: View {
                 if isOpen { Color.clear.onResize { if $0.width != cardFrame?.width { cardFrame = $0 } } }
             }
             .inboxCardRow(target, cards: cards, leading: InboxCard.margin, trailing: reach)
-            .clipShape(CardShape(overflow: InboxCard.margin + (isCard ? reach : InboxCard.margin),
-                                 animatesOverflow: false)
-                .offset(x: -InboxCard.margin))
+            .clipShape(shape)
+            // A menu lifts the row in its own shape, not the full-width cell around it.
+            .contentShape(.contextMenuPreview, shape)
             // A marked row opens its card rather than its channel.
             .selectionDisabled(marked || isOpen)
             .opacity(cards.isLifted && !isOpen ? 0.4 : 1)
@@ -261,9 +264,6 @@ struct ChannelSidebar: View {
             .listRowInsets(.vertical, 0)
             .contextMenu {
                 if offersActions { contextMenu(item) }
-            } preview: {
-                ChannelSidebarPreview(channel: item.listing.channel(item.channel),
-                                      agents: item.listing.agents(item.channel))
             }
             // Revealing Delete is its confirmation, so it deletes with no alert.
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -431,6 +431,14 @@ struct ChannelSidebar: View {
 
     @ViewBuilder private func contextMenu(_ item: Listed) -> some View {
         let channel = item.channel
+        Group {
+            ChannelGroupMenuItems(channel.id, in: item.catalog)
+            Button("Edit Channel", systemImage: "pencil") {
+                management.present(.editChannel(item.target))
+            }
+        }
+        .disabled(!model.canManageChannels(on: item.catalog))
+        Divider()
         Button("Open Channel", systemImage: "bubble.left.and.bubble.right") {
             model.selection = item.target
         }
@@ -447,14 +455,6 @@ struct ChannelSidebar: View {
             Button("Copy Folder Path", systemImage: "doc.on.doc") { UIPasteboard.general.string = path }
         }
         Divider()
-        Group {
-            ChannelGroupMenuItems(channel.id, in: item.catalog)
-            Button("Edit Channel", systemImage: "pencil") {
-                management.present(.editChannel(item.target))
-            }
-        }
-        .disabled(!model.canManageChannels(on: item.catalog))
-        Divider()
         Button("Delete Channel", systemImage: "trash", role: .destructive) {
             management.present(.deleteChannel(item.target))
         }
@@ -470,27 +470,6 @@ struct ChannelSidebar: View {
 
     func released() async {
         for await touching in Observations({ self.isTouching }) where !touching { return }
-    }
-}
-
-private struct ChannelSidebarPreview: View {
-    let channel: Channel
-    let agents: [ChannelAgent]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(channel.name).font(.headline)
-            if let path = channel.directory, !path.isEmpty {
-                Label(path, systemImage: "folder").font(.footnote)
-            }
-            if let purpose = channel.purpose, !purpose.isEmpty {
-                Text(purpose).font(.footnote)
-            }
-            Text("Team: " + agents.map(\.name).formatted(.list(type: .and)))
-                .font(.footnote)
-                .foregroundStyle(ChannelInk.secondary)
-        }
-        .padding(16)
     }
 }
 
