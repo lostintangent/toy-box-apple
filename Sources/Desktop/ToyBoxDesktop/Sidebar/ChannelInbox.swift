@@ -184,27 +184,14 @@ struct ChannelInboxCaughtUp: View {
                 .font(.system(size: 13 * scale))
                 .foregroundStyle(ChannelInbox.secondaryText)
             if let next {
-                Button(action: next.go) {
-                    Label("Next: \(next.channel)", systemImage: "arrow.right")
-                        .labelStyle(TrailingIconLabelStyle())
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(replying.wrappedValue ? nil : .defaultAction)
+                Button("Next: \(next.channel)", action: next.go)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(replying.wrappedValue ? nil : .defaultAction)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
-    }
-}
-
-/// A label whose symbol follows its title, as Next's arrow points onward.
-private struct TrailingIconLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            configuration.title
-            configuration.icon
-        }
     }
 }
 
