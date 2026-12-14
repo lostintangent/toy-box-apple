@@ -21,8 +21,9 @@ struct InboxCard: View {
     static let column: CGFloat = 28 + 12
     /// How a message fades into or out of the card.
     static let messageFade = Animation.easeOut(duration: 0.2)
-    /// How a message reaching the open card grows it, with its fade, so Reduce Motion snaps both.
-    static var arrival: Animation? { UIAccessibility.isReduceMotionEnabled ? nil : messageFade }
+    /// How the open card grows or shrinks as a message reaches it or a read leaves some, with their
+    /// fade, so Reduce Motion snaps both.
+    static var resize: Animation? { UIAccessibility.isReduceMotionEnabled ? nil : messageFade }
 
     let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
@@ -744,58 +745,66 @@ private struct InboxCheckMark<Avatar: View>: View {
 /// A list row and the card it opens into, at its top, as tall as the one leaving at first and as the
 /// one arriving once the card has opened or folded. The list sizes its cell to it on every frame, so
 /// the rows below move with the card and the row's clip, which the card fills, opens and closes from
-/// its top. A message arriving in the open card grows it the same way, from the height it had then.
+/// its top. A message arriving in the open card, or a read that leaves some, resizes it the same way,
+/// from the height it had then.
 struct InboxCardRowStack: Layout {
     struct IsCard: LayoutValueKey {
         static let defaultValue = false
     }
 
-    /// The row's last heights as a row and as its card, and the arrival its card is growing with. A
+    /// The row's last heights as a row and as its card, and the change its card is resizing with. A
     /// view on its way out leaves the layout at once, though it still draws, so its height stays here.
     struct Heights {
         var row: CGFloat?
         var card: CGFloat?
-        var arrival: Arrival?
+        var change: Change?
     }
 
-    /// A message reaching the open card, kept from when it arrived, so the card grows from the height
-    /// it had then, and one arriving on top of it grows from where that one was.
-    struct Arrival {
-        /// The card's height as the message arrived.
+    /// A message reaching the open card or a read taking some from it, kept from when it came, so the
+    /// card resizes from the height it had then, and one on top of it resizes from where that one was.
+    struct Change {
+        /// The card's height as it came.
         var from: CGFloat
-        /// The card's newest message as it arrived, partway through any arrival before it.
+        /// The inbox's tally as it came, partway through any change before it.
         var start: CGFloat
-        /// The arriving message.
+        /// The inbox's tally with it.
         var end: CGFloat
 
-        /// How far the card has grown, from 0 to 1, as `newest` moves from `start` to `end`. Anything
-        /// but a newer message, like a read through all of them, has already played.
-        func growth(at newest: CGFloat) -> CGFloat {
-            end > start ? min(max((newest - start) / (end - start), 0), 1) : 1
+        /// How far the card has resized, from 0 to 1, as `tally` moves from `start` to `end`. One that
+        /// came without an animation has already played.
+        func growth(at tally: CGFloat) -> CGFloat {
+            end != start ? min(max((tally - start) / (end - start), 0), 1) : 1
         }
 
-        func height(at newest: CGFloat, card: CGFloat) -> CGFloat {
-            from + (card - from) * growth(at: newest)
+        func height(at tally: CGFloat, card: CGFloat) -> CGFloat {
+            from + (card - from) * growth(at: tally)
         }
     }
 
     /// How far the row is from its row, at 0, to its card, at 1.
     var progress: CGFloat
-    /// The card's newest message, which grows only as one arrives. A read keeps it, clears it, or leaves
-    /// an older request behind.
-    var newest: CGFloat
-    /// The newest message once its arrival has played, which an animation never interpolates.
-    private let arrived: CGFloat
+    /// The inbox's tally, from `tally(of:)`, or 0 once it's empty.
+    var tally: CGFloat
+    /// The tally once its change has played, which an animation never interpolates.
+    private let tallied: CGFloat
 
-    init(isCardOut: Bool, newest: Int?) {
+    init(isCardOut: Bool, tally: Int?) {
         progress = isCardOut ? 1 : 0
-        self.newest = CGFloat(newest ?? 0)
-        arrived = self.newest
+        self.tally = CGFloat(tally ?? 0)
+        tallied = self.tally
+    }
+
+    /// A number that rises as a message reaches `channel`'s inbox and as a read takes any from it, or
+    /// nil once nothing's left there. A read can leave an older request newest, so it counts the
+    /// newest message read through instead.
+    static func tally(of channel: Channel) -> Int? {
+        guard let newest = channel.inbox.last?.sequence else { return nil }
+        return channel.seenThrough + max(channel.seenThrough, newest)
     }
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(progress, newest) }
-        set { (progress, newest) = (newValue.first, newValue.second) }
+        get { AnimatablePair(progress, tally) }
+        set { (progress, tally) = (newValue.first, newValue.second) }
     }
 
     func makeCache(subviews: Subviews) -> Heights { Heights() }
@@ -811,12 +820,12 @@ struct InboxCardRowStack: Layout {
             width = max(width, size.width)
             if subview[IsCard.self] { cache.card = size.height } else { cache.row = size.height }
         }
-        if cache.arrival?.end != arrived, let previous {
-            let from = cache.arrival?.height(at: newest, card: previous) ?? previous
-            cache.arrival = Arrival(from: from, start: newest, end: arrived)
+        if cache.change?.end != tallied, let previous {
+            let from = cache.change?.height(at: tally, card: previous) ?? previous
+            cache.change = Change(from: from, start: tally, end: tallied)
         }
         let row = cache.row ?? cache.card ?? 0
-        let card = cache.card.map { cache.arrival?.height(at: newest, card: $0) ?? $0 } ?? row
+        let card = cache.card.map { cache.change?.height(at: tally, card: $0) ?? $0 } ?? row
         return CGSize(width: proposal.width ?? width, height: row + (card - row) * progress)
     }
 

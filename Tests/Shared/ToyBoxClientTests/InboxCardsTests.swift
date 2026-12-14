@@ -246,7 +246,7 @@ struct InboxCardsTests {
         #expect(cards.landing == nil, "A card from Message has already folded, and its landing still ends")
     }
 
-    @Test func readingInACardTakesItsMessagesAtOnceInTheCardsOwnMotion() async throws {
+    @Test func readingInACardTakesItsMessagesAtOnceAndOnlyAReadThroughPlaysTheCardsMotion() async throws {
         let messages = [CardServer.message(4, in: "c"), CardServer.message(5, in: "c")]
         let server = try await CardServer.start(channels: ["c"], inbox: ["c": messages])
         defer { server.end() }
@@ -255,13 +255,13 @@ struct InboxCardsTests {
         cards.open(c)
 
         cards.read(through: 4, in: server.inbox("c"), on: server.catalog)
-        #expect(server.inbox("c").channel.inbox.count == 1 && cards.opened == c && cards.folding == nil,
-                "A card with something left stays open")
+        #expect(server.inbox("c").channel.inbox.count == 1 && cards.opened == c && cards.folding == nil
+                    && beats.motions == [.open],
+                "A card with something left stays open, and resizes as a read from elsewhere would")
         cards.read(through: 5, in: server.inbox("c"), on: server.catalog)
-        #expect(server.inbox("c").channel.inbox.isEmpty && beats.motions == [.open, .open, .open],
+        #expect(server.inbox("c").channel.inbox.isEmpty && beats.motions == [.open, .open],
                 "Otherwise the emptied card would jump before it folds")
         #expect(cards.opened == nil && cards.folding == c, "Read through, it folds in that same motion, as a tap does")
-        beats.finish(.open)
         beats.finish(.open)
         #expect(cards.folding == c, "Its row holds until the fold has played")
         beats.finish(.open)
