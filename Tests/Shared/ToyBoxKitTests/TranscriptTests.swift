@@ -34,6 +34,9 @@ struct TranscriptTests {
         let pending = TranscriptRowBuilder().rows(Array(messages.dropLast()), lead: lead, members: [ada])
         guard case .agent(_, let pendingEntries) = pending[0].content else { return }
         #expect(pendingEntries[3].request == .pending)
+        let replying = TranscriptRowBuilder().rows(Array(messages.dropLast()), lead: lead, members: [ada], answered: 4)
+        guard case .agent(_, let replyingEntries) = replying[0].content else { return }
+        #expect(replyingEntries[3].request == .acknowledged, "A reply on its way answers it")
     }
 
     @Test func whatIsntForTheUserCollapsesAsOnTheWeb() throws {

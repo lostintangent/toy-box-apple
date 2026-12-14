@@ -363,6 +363,39 @@ struct ChannelOutboxTests {
         }
     }
 
+    /// The open channel reads its requests through the outbox, as the list does, while a tapped choice
+    /// still counts every request the server has open.
+    @Test func theOpenChannelLeavesTheRequestsAReplyOnItsWayAnswersUntilItIsNotSent() async throws {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let asks = [4, 5].map {
+            ChannelMessage(id: "m\($0)", sequence: $0, timestamp: "2026-10-01T00:00:00Z", sender: .agent("test"),
+                           content: .text("Which one?"), request: true)
+        }
+        let served = Served(Self.catalog([Self.channel(request: 5)]))
+        served.channel.withLock { $0 = testState(messages: asks) }
+        let mock = Self.transport(served) { _, _ in
+            var refused = Self.failure(422)
+            refused.keepOpen = true
+            return refused
+        }
+        let outbox = outbox(folder, clock: TestClock())
+        let catalog = try await catalog(mock, outbox: outbox)
+        let store = catalog.channel(id: "test")
+        store.connect()
+        defer { store.disconnect() }
+        try await eventually { store.requests.map(\.sequence) == [4, 5] }
+
+        let id = await outbox.send("The first", to: "test", on: catalog.api.baseURL, answering: 4)
+        #expect(store.requests.map(\.sequence) == [5] && store.repliedThrough == 4)
+        #expect(!store.choiceSends, "Request 4 stays open on the server until the reply lands")
+
+        try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test/messages") == 1 }
+        mock.finishPendingResponses(path: "/api/v1/channels/test/messages")
+        try await eventually { outbox.message(id)?.state == .notSent }
+        #expect(store.requests.map(\.sequence) == [4, 5] && store.repliedThrough == 0)
+    }
+
     @Test func aReplyAnswersEveryRequestThroughTheNewestItSawUntilItIsNotSentOrTheCatalogMovesOn() async throws {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -71,10 +71,18 @@ public final class ChannelStore {
         didSet { if working != oldValue, let state { syncPresence(state) } }
     }
     public private(set) var messages: [ChannelMessage] = []
-    /// The open requests, oldest first: the channel list's, including ones outside the loaded
-    /// messages, and any newer one this channel's stream already has. The user's next message
-    /// answers them all, so the newest is `requests.last`.
-    public private(set) var requests: [ChannelMessage] = []
+    /// The open requests as the server has them, oldest first: the channel list's, including ones
+    /// outside the loaded messages, and any newer one this channel's stream already has. The user's
+    /// next message answers them all.
+    private var openRequests: [ChannelMessage] = []
+    /// The open requests less those a reply on its way answers, which come back if it ends up Not
+    /// sent, as the channel list's do. The newest is `requests.last`.
+    public var requests: [ChannelMessage] {
+        let replied = repliedThrough
+        return openRequests.filter { $0.sequence > replied }
+    }
+    /// The newest request a reply on its way answers, Sending or confirmed before the stream has it, or 0.
+    public var repliedThrough: Int { outbox?.answeredThrough(in: id, on: api.baseURL) ?? 0 }
     public private(set) var requestSequence: Int?
     public private(set) var tasks: [ChannelTask] = []
     public private(set) var artifacts: [ChannelArtifact] = []
@@ -88,8 +96,9 @@ public final class ChannelStore {
     /// Opening the list pages back with `loadOlder(until:)` through its last entry, the oldest.
     public private(set) var bookmarkList: [ChannelBookmark] = []
 
-    /// Whether a tapped choice sends at once. See `SuggestedReplies.choiceSends(openRequests:)`.
-    public var choiceSends: Bool { SuggestedReplies.choiceSends(openRequests: requests.count) }
+    /// Whether a tapped choice sends at once, counting every request the server still has open, as the
+    /// inbox's choices do. See `SuggestedReplies.choiceSends(openRequests:)`.
+    public var choiceSends: Bool { SuggestedReplies.choiceSends(openRequests: openRequests.count) }
 
     /// Whether a snapshot has arrived, without observing anything that changes after it.
     public var isLoaded: Bool { details != nil }
@@ -512,7 +521,7 @@ public final class ChannelStore {
         var open = Dictionary((row?.requests ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // The stream's copy carries reactions, which the list leaves out.
         for message in messages where message.request == true && !message.isSystem { open[message.id] = message }
-        requests = open.values.filter { $0.sequence > answered }.sorted { $0.sequence < $1.sequence }
+        openRequests = open.values.filter { $0.sequence > answered }.sorted { $0.sequence < $1.sequence }
     }
 
     private func syncPresence(_ state: ChannelState) {

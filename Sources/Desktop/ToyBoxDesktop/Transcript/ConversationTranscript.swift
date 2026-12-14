@@ -54,7 +54,8 @@ struct ConversationTranscript: View {
         guard let lead = store.roster.first else { return [] }
         return rowBuilder.rows(store.messages, lead: lead, members: Array(store.roster.dropFirst()),
                                unreadAfter: visit.unreadAfter(in: store),
-                               filter: interaction.messageView, bookmarks: store.bookmarks)
+                               filter: interaction.messageView, bookmarks: store.bookmarks,
+                               answered: store.repliedThrough)
     }
 
     var viewport: TranscriptViewport { geometry.viewport }

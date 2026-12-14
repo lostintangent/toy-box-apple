@@ -155,15 +155,19 @@ public final class ChannelOutbox {
 
     // MARK: The waiting rule
 
-    /// Whether a request reads as answered outside its channel: a reply that was sent while it was
-    /// open is sending, or was confirmed and the catalog still lists the request. A Not sent reply
-    /// doesn't count, so the request comes back where it was.
+    /// Whether a request reads as answered before the server settles it: a reply that was sent while
+    /// it was open is sending, or was confirmed and the catalog still lists the request. A Not sent
+    /// reply doesn't count, so the request comes back where it was.
     public func answers(_ request: Int, in channelID: String, on server: URL) -> Bool {
+        request <= answeredThrough(in: channelID, on: server)
+    }
+
+    /// The newest request `answers` counts as answered in a channel, or 0.
+    public func answeredThrough(in channelID: String, on server: URL) -> Int {
         let server = ChannelTarget.normalizedServer(server)
-        if let through = answered[Destination(server: server, channelID: channelID)], through >= request { return true }
-        return queue.contains {
-            $0.server == server && $0.channelID == channelID && ($0.request ?? 0) >= request && $0.state == .sending
-        }
+        let sending = queue.lazy.filter { $0.server == server && $0.channelID == channelID && $0.state == .sending }
+        return max(answered[Destination(server: server, channelID: channelID)] ?? 0,
+                   sending.compactMap(\.request).max() ?? 0)
     }
 
     // MARK: The catalog store's signals
