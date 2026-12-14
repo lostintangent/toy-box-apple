@@ -261,7 +261,7 @@ struct ChannelSidebar: View {
         let agents = listing.agents(channel)
         return ChannelSidebarRow(
             channel: current, agents: agents, working: listing.working(channel, agents: agents),
-            attention: listing.attention(channel),
+            attention: current.sidebarAttention(isOpen: model.openChannels.contains(listed.target)),
             folder: folderAvailability(current, api: catalog.api),
             api: catalog.api, isSelected: .channel(listed.target) == listSelection,
             inbox: showsInbox ? inbox(listed.target, catalog: catalog) : nil, check: checks[listed.target],

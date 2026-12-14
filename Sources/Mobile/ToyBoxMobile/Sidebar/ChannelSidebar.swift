@@ -45,7 +45,7 @@ struct ChannelSidebar: View {
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// A listed channel on its server.
+    /// A listed channel on its server, as the list shows it.
     private struct Listed {
         var channel: Channel
         var target: ChannelTarget
@@ -79,7 +79,7 @@ struct ChannelSidebar: View {
         let listing = model.listing(for: catalog)
         let server = catalog.api.baseURL
         return talk.ordered(cards.ordered(channels.filter { $0.matches(trimmedQuery) }, on: server), on: server).compactMap { channel in
-            catalog.target(channel.id).map { Listed(channel: channel, target: $0, catalog: catalog, listing: listing) }
+            catalog.target(channel.id).map { Listed(channel: listing.channel(channel), target: $0, catalog: catalog, listing: listing) }
         }
     }
 
@@ -168,8 +168,7 @@ struct ChannelSidebar: View {
     }
 
     private func card(_ item: Listed, now: Date, maxHeight: CGFloat) -> InboxCard {
-        let inbox = InboxCards.Inbox(target: item.target, channel: item.listing.channel(item.channel),
-                                     agents: item.listing.agents(item.channel))
+        let inbox = InboxCards.Inbox(target: item.target, channel: item.channel, agents: item.listing.agents(item.channel))
         return InboxCard(inbox: inbox, catalog: item.catalog, cards: cards, now: now, maxHeight: maxHeight)
     }
 
@@ -209,8 +208,7 @@ struct ChannelSidebar: View {
 
     private func listRow(_ item: Listed, rows: Rows) -> some View {
         let target = item.target
-        let channel = item.listing.channel(item.channel)
-        let marked = isMarked(target, inbox: channel.inbox)
+        let marked = isMarked(target, inbox: item.channel.inbox)
         let isOpen = cards.opened == target
         let isCardOut = cards.opened != nil
         // A card folds back into the button that opened it, even once read through, so its row
@@ -225,7 +223,7 @@ struct ChannelSidebar: View {
         return rowContent(item, marked: marked, isButton: isButton, now: rows.now)
             // The open row, which its card lifts from.
             .background {
-                if isOpen { Color.clear.onResize { if $0.width != cardFrame?.width { cardFrame = $0 } } }
+                if isOpen { Color.clear.onResize(from: cardFrame?.width) { cardFrame = $0 } }
             }
             .inboxCardRow(target, cards: cards, leading: InboxCard.margin, trailing: reach)
             .clipShape(shape)
@@ -348,14 +346,14 @@ struct ChannelSidebar: View {
     private func row(_ item: Listed, now: Date) -> some View {
         let (channel, listing) = (item.channel, item.listing)
         let agents = listing.agents(channel)
-        let current = listing.channel(channel)
         return ChannelSidebarRow(
-            channel: current, agents: agents,
+            channel: channel, agents: agents,
             working: listing.working(channel, agents: agents),
-            attention: listing.attention(channel), now: now, api: item.catalog.api, isCollapsed: isCollapsed,
+            attention: channel.sidebarAttention(isOpen: model.openChannels.contains(item.target)), now: now,
+            api: item.catalog.api, isCollapsed: isCollapsed,
             talk: talk.target == item.target ? talk : nil,
             check: checks[item.target], cardInset: InboxCard.margin - reach,
-            opensChannel: !isMarked(item.target, inbox: current.inbox)
+            opensChannel: !isMarked(item.target, inbox: channel.inbox)
         )
     }
 
@@ -547,6 +545,17 @@ private struct ChannelSidebarServerHeader: View {
             if let failure {
                 SidebarFailureDot(connection: connection, server: host, failure: failure, openSettings: openSettings)
             }
+        }
+    }
+}
+
+extension View {
+    /// Runs `action` with the view's global frame when it lays out at a width other than `width`, and
+    /// not while it only moves or grows taller. A global frame's size differs in its last digits from
+    /// one scroll position to the next, so the width comes from the view's own layout.
+    func onResize(from width: CGFloat?, action: @escaping (CGRect) -> Void) -> some View {
+        onGeometryChange(for: CGRect.self) { CGRect(origin: $0.frame(in: .global).origin, size: $0.size) } action: { frame in
+            if frame.width != width { action(frame) }
         }
     }
 }
