@@ -7,9 +7,9 @@ import TranscriptKit
 
 /// A channel's inbox, beside its row and on the Inbox page: each message for you, oldest first, an
 /// open request on the transcript's wash with its choices, then the channel's own reply, which is
-/// always there. A quiet channel shows the reply alone. One you've just emptied closes a host that
-/// asks it to, and otherwise says you're caught up above the reply, offering the next channel where
-/// there is one. Its host names the channel, so it draws no header, and it fills the width it's given.
+/// always there. An empty one says you're caught up above the reply, offering the next channel where
+/// there is one, except in a host that closes as it empties, which shows a quiet channel's reply alone.
+/// Its host names the channel, so it draws no header, and it fills the width it's given.
 struct ChannelInbox: View {
     /// The inbox as the list shows it, with the requests the outbox is answering already gone.
     let inbox: InboxCards.Inbox
@@ -34,8 +34,6 @@ struct ChannelInbox: View {
     /// The messages' height when the popover first showed, which it keeps while it's open, so new
     /// ones scroll inside and the reply never moves.
     @ViewState private var heldHeight: CGFloat?
-    /// Whether it has shown a message, so emptying it closes the host or says you're caught up.
-    @ViewState private var heldMessages = false
 
     /// A popover draws `.primary` and `.secondary` vibrant, dimmer than the window's own text.
     static let label = Color(nsColor: .labelColor)
@@ -43,12 +41,16 @@ struct ChannelInbox: View {
     static let secondaryText = label.opacity(0.7)
 
     var body: some View {
-        let session = model.inboxSession(for: catalog.channel(id: inbox.channel.id))
+        let store = catalog.channel(id: inbox.channel.id)
+        // The conversation's draft, sending while the server is connected, since the channel needn't be open.
+        let session = ChannelComposerSession(store: store, draft: model.composerSession(for: store).draft) { [catalog] in
+            catalog.phase.failure == nil
+        }
         let messages = inbox.messages
         VStack(alignment: .leading, spacing: 12) {
             if !messages.isEmpty {
                 list(messages, session: session)
-            } else if emptied == nil, heldMessages || next != nil {
+            } else if emptied == nil {
                 ChannelInboxCaughtUp(next: next, replying: $isReplying).frame(height: heldHeight)
             }
             ChannelInboxReply(session: session,
@@ -60,8 +62,8 @@ struct ChannelInbox: View {
         .lineLimit(nil)
         // Messages fade as they leave, so you see what a click read.
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
-        .onChange(of: messages.isEmpty, initial: true) { _, isEmpty in
-            if !isEmpty { heldMessages = true } else if heldMessages, !session.draft.hasContent { emptied?() }
+        .onChange(of: messages.isEmpty) { _, isEmpty in
+            if isEmpty, !session.draft.hasContent { emptied?() }
         }
     }
 

@@ -395,13 +395,13 @@ struct ShellTests {
         }
     }
 
-    @Test func anOpenCardReportsItsFrameOnlyWhenItResizesNotAsTheListScrolls() async throws {
+    @Test func anOpenCardReportsItsFrameOnlyAtANewWidthNotAsTheListScrollsOrItGrowsTaller() async throws {
         let card = ResizingCard()
         let list = List {
             ForEach(0..<30, id: \.self) { index in
                 if index == 2 {
-                    Text("Card").frame(maxWidth: .infinity).frame(height: card.height)
-                        .onResize { card.frames.append($0) }
+                    Text("Card").frame(maxWidth: .infinity).frame(width: card.width, height: card.height)
+                        .onResize(from: card.frames.last?.width) { card.frames.append($0) }
                 } else {
                     Text("Row \(index)").frame(height: 61 + CGFloat(index % 3) / 3)
                 }
@@ -427,9 +427,14 @@ struct ShellTests {
         #expect(card.frames.count == 1, "Reported \(card.frames.map(\.size)) while only moving.")
         #expect(abs((card.frames.first?.height ?? 0) - (288 + 1 / 3)) < 0.01)
 
+        let contentHeight = scroll.contentSize.height
         card.height = 300
+        try await waitUntil("the taller card's layout", in: host.view) { scroll.contentSize.height != contentHeight }
+        #expect(card.frames.count == 1, "Reported \(card.frames.map(\.size)) while only growing taller.")
+
+        card.width = 300
         try await waitUntil("the card's resize report", in: host.view) { card.frames.count == 2 }
-        #expect(card.frames.last?.height == 300, "A real resize still reports.")
+        #expect(card.frames.last?.size == CGSize(width: 300, height: 300), "A new width reports.")
         #expect(card.frames.last?.minY != card.frames.first?.minY, "The frame is in global space, where it scrolled.")
     }
 
@@ -2204,6 +2209,7 @@ extension AppModel {
 
 /// A list row's height, and the frames it reports as it resizes.
 @MainActor @Observable private final class ResizingCard {
+    var width: CGFloat?
     var height: CGFloat = 288 + 1 / 3
     var frames: [CGRect] = []
 }
