@@ -75,8 +75,6 @@ public struct TranscriptRequestActions: View {
     let readAloud: TranscriptReadAloud.Request?
     let onChoose: (String) -> Void
     let onReply: (() -> Void)?
-    /// Whether a chosen reply is being saved, which holds the choices as they were until it confirms.
-    private var isHeld = false
     @ViewState private var chosen = false
 
     /// `sequence` is the pending request's own message, which shows `choices` only when they're its own.
@@ -93,14 +91,13 @@ public struct TranscriptRequestActions: View {
     }
 
     /// An inbox request's actions, from its message, on both apps. The inbox's reply field is always
-    /// there, so it has no Reply. `isHeld` keeps the choices as they were while the one chosen is saved.
+    /// there, so it has no Reply.
     package init(_ request: ChannelMessage, channelID: String, agents: [ChannelAgent], isConnected: Bool,
-                 sends: Bool, isHeld: Bool = false, spacing: CGFloat, onChoose: @escaping (String) -> Void) {
+                 sends: Bool, spacing: CGFloat, onChoose: @escaping (String) -> Void) {
         self.init(spacing: spacing, sequence: request.sequence,
                   choices: .init(sequence: request.sequence, labels: request.suggestedReplies,
-                                 isConnected: isConnected || isHeld, sends: sends),
+                                 isConnected: isConnected, sends: sends),
                   readAloud: .init(request, channelID: channelID, agents: agents), onChoose: onChoose)
-        self.isHeld = isHeld
     }
 
     /// A choice that joins the reply stays, since the reply can still change.
@@ -108,7 +105,7 @@ public struct TranscriptRequestActions: View {
 
     public var body: some View {
         ChoiceFlowLayout(spacing: spacing) {
-            if !chosen || isHeld {
+            if !chosen {
                 ForEach(Array((choices?.labels(for: sequence) ?? []).enumerated()), id: \.offset) { index, label in
                     Button {
                         if sends {
@@ -156,9 +153,6 @@ public struct TranscriptRequestActions: View {
             }
         }
         .buttonStyle(.bordered)
-        .allowsHitTesting(!isHeld)
-        // A held reply that ends Not sent offers its choices again.
-        .onChange(of: isHeld) { chosen = false }
         #if os(iOS)
         // iOS draws a bordered label in the accent color, which sets blue on the orange wash. The Mac's
         // is already primary.
