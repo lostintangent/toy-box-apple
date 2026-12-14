@@ -480,10 +480,11 @@ struct RootView: View {
     private var channelOrder: (all: [String], attention: Set<String>) {
         var all: [String] = [], attention: Set<String> = []
         for catalog in model.catalogs {
+            let listing = model.listing(for: catalog)
             for channel in catalog.channels.listOrder(showingArchived: showsArchived) {
                 guard let id = catalog.target(channel.id)?.identifier else { continue }
                 all.append(id)
-                if channel.countedAttention() != nil { attention.insert(id) }
+                if listing.channel(channel).countedAttention() != nil { attention.insert(id) }
             }
         }
         return (all, attention)
