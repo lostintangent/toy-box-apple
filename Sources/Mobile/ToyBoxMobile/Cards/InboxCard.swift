@@ -736,8 +736,8 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                 // A card that waits for you wears the request's wash, and one with only messages the agent bubble's.
                 let waits = waits ?? waited
                 CardSurface(surface: waits ? .pendingAgent : .agent, tint: waits ? .orange : .secondary,
-                            base: isOpen, wash: isOpen, edge: isOpen, shadow: isOpen,
-                            animations: .init(base: isOpen ? nil : lands, wash: shows, edge: shows, shadow: shows))
+                            base: (isOpen, isOpen ? nil : lands), wash: (isOpen, shows), edge: (isOpen, shows),
+                            shadow: (isOpen, shows))
             }
             .onPreferenceChange(InboxCardWaits.self) { waits in
                 if let waits { waited = waits }

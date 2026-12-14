@@ -150,7 +150,7 @@ private struct ChannelSidebarRowContent: View {
                         time
                     }
                 }
-                secondLine.talkLine(row.talk)
+                secondLine.talkSlot(.line, row.talk)
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
@@ -181,7 +181,7 @@ private struct ChannelSidebarRowContent: View {
                     .onDisappear { micFrame = .null }
                 }
             }
-            .talkTime(row.talk)
+            .talkSlot(.time, row.talk)
             .font(.system(size: 11 * scale))
     }
 
@@ -206,7 +206,7 @@ private struct ChannelSidebarRowContent: View {
             if faces > 0 { AgentAvatarStack(agents: working, size: 16, limit: faces).fixedSize() }
             if attention != nil {
                 ChannelAttentionMark(attention, font: .system(size: 13))
-                    .frame(minWidth: 16, minHeight: 16).padding(.leading, 6).talkFades(row.talk)
+                    .frame(minWidth: 16, minHeight: 16).padding(.leading, 6).talkSlot(.trailing, row.talk)
             }
         }
     }
@@ -216,7 +216,7 @@ private struct ChannelSidebarRowContent: View {
     private var icon: some View {
         ChannelMark(channel.avatar, api: row.api)
             .cardMark(row.check == .sent ? .check : .channel)
-            .talkMark(row.talk)
+            .talkSlot(.mark, row.talk)
     }
 
     private var showsFolder: Bool {

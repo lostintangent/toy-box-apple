@@ -3,7 +3,7 @@ import ToyBoxKit
 import SwiftUI
 
 // What the cards share: the talk card and the phone's inbox card draw the same surface, hold the list
-// and place themselves above it, and the talk card ends in Cancel and Send.
+// and place themselves above it.
 
 /// The cards' sizes. The Mac draws them at its sidebar's scale, around its 30-point avatar, where
 /// the card takes the row highlight's corners.
@@ -30,39 +30,25 @@ package enum CardMetrics {
 /// surface's fills, with a thin edge and, while lifted, a shadow. Each layer fades in its own
 /// animation, so the surface's size always moves with its card's own transaction.
 package struct CardSurface: View {
-    package struct Animations {
-        let base: Animation?
-        let wash: Animation?
-        let edge: Animation?
-        let shadow: Animation?
-
-        package init(base: Animation?, wash: Animation?, edge: Animation?, shadow: Animation?) {
-            self.base = base
-            self.wash = wash
-            self.edge = edge
-            self.shadow = shadow
-        }
-    }
+    /// Whether a layer shows, and the animation it fades in.
+    package typealias Layer = (shows: Bool, animation: Animation?)
 
     let surface: TranscriptSurface
     /// The edge's color, drawn at 30 percent.
     let tint: Color
     /// The list's own background, so the dimmed rows never show through.
-    let base: Bool
-    let wash: Bool
-    let edge: Bool
-    let shadow: Bool
-    let animations: Animations
+    let base: Layer
+    let wash: Layer
+    let edge: Layer
+    let shadow: Layer
 
-    package init(surface: TranscriptSurface, tint: Color, base: Bool, wash: Bool, edge: Bool, shadow: Bool,
-                 animations: Animations) {
+    package init(surface: TranscriptSurface, tint: Color, base: Layer, wash: Layer, edge: Layer, shadow: Layer) {
         self.surface = surface
         self.tint = tint
         self.base = base
         self.wash = wash
         self.edge = edge
         self.shadow = shadow
-        self.animations = animations
     }
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -72,15 +58,15 @@ package struct CardSurface: View {
         let isDark = colorScheme == .dark
         ZStack {
             shape.fill(Self.canvas)
-                .animation(animations.base) { $0.opacity(base ? 1 : 0) }
+                .animation(base.animation) { $0.opacity(base.shows ? 1 : 0) }
             ZStack {
                 ForEach(Array(surface.fills(isDark: isDark, canvasIsBlack: Self.canvasIsBlack).enumerated()), id: \.offset) {
                     shape.fill($0.element)
                 }
             }
-            .animation(animations.wash) { $0.opacity(wash ? 1 : 0) }
+            .animation(wash.animation) { $0.opacity(wash.shows ? 1 : 0) }
         }
-        .animation(animations.shadow) { $0.shadow(color: .black.opacity(shadow ? (isDark ? 0.3 : 0.12) : 0), radius: 24, y: 8) }
+        .animation(shadow.animation) { $0.shadow(color: .black.opacity(shadow.shows ? (isDark ? 0.3 : 0.12) : 0), radius: 24, y: 8) }
         .overlay {
             Group {
                 if contrast == .increased, let edge = surface.increasedContrastEdge {
@@ -89,7 +75,7 @@ package struct CardSurface: View {
                     shape.strokeBorder(tint.opacity(0.3), lineWidth: 0.5)
                 }
             }
-            .animation(animations.edge) { $0.opacity(edge ? 1 : 0) }
+            .animation(edge.animation) { $0.opacity(edge.shows ? 1 : 0) }
         }
     }
 
@@ -307,66 +293,6 @@ private struct CardList<Card: View>: ViewModifier {
                 if !active { lower() }
             }
             #endif
-    }
-}
-
-/// The talk card's Cancel and Send, which the Mac sends with Return.
-struct CardControls: View {
-    let canSend: Bool
-    /// Keeps Send lit while the note's last words finish, so the circle never flickers gray.
-    let isSending: Bool
-    let cancel: () -> Void
-    let send: () -> Void
-
-    var body: some View {
-        // The circles keep their gap however far their hit targets reach past them.
-        HStack(spacing: CardMetrics.controlGap - (CardMetrics.hitTarget - CardMetrics.control)) {
-            Button(action: cancel) {
-                Image(systemName: "xmark")
-                    .font(.system(size: CardMetrics.control * 14 / 32, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: CardMetrics.control, height: CardMetrics.control)
-                    .background(Color.primary.opacity(0.12), in: Circle())
-                    .frame(width: CardMetrics.hitTarget, height: CardMetrics.hitTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(isSending)
-            .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("Cancel")
-            Button(action: send) { sendFace }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .keyboardShortcut(Self.sendShortcut)
-                .accessibilityLabel("Send to Lead")
-        }
-    }
-
-    private static var sendShortcut: KeyboardShortcut {
-        #if os(macOS)
-        .defaultAction
-        #else
-        KeyboardShortcut(.return, modifiers: .command)
-        #endif
-    }
-
-    private var sendFace: some View {
-        let active = canSend || isSending
-        return Image(systemName: "arrow.up")
-            .font(.system(size: CardMetrics.control * 17 / 32, weight: .medium))
-            .frame(width: CardMetrics.control, height: CardMetrics.control)
-            .background(active ? Color.accentColor : Self.unavailable, in: Circle())
-            .foregroundStyle(active ? .white : .secondary)
-            .frame(width: CardMetrics.hitTarget, height: CardMetrics.hitTarget)
-            .contentShape(Rectangle())
-    }
-
-    private static var unavailable: Color {
-        #if os(macOS)
-        Color(nsColor: .quaternaryLabelColor)
-        #else
-        Color(uiColor: .quaternaryLabel)
-        #endif
     }
 }
 
