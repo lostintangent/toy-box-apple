@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.75
+
+### Bugs/Polish
+
+- When a new message arrives in a card you have open, the card now grows smoothly to make room for it as it appears, instead of jumping.
+
 ## iPhone 0.1.74
 
 ### Bugs/Polish
