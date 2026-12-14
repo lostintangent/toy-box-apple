@@ -18,7 +18,7 @@ struct ChannelSidebar: View {
     /// The list's visible area in global space.
     @ViewState private var listBounds: CGRect = .zero
     /// The open card's row in global space, from its first layout at each width, since a swipe or a
-    /// push only slides it and an open or fold only changes its height.
+    /// push only slides it.
     @ViewState private var cardFrame: CGRect?
     /// The open card's row in the list's own space, kept from its first layout at each width, since a
     /// swipe slides it sideways. A push slides the whole list, so a card that first lays out mid-push
@@ -342,7 +342,7 @@ struct ChannelSidebar: View {
             }
         }
         // The folded rail is the bottom bar stood on end, so a lifted card's keyboard would squeeze it.
-        .toolbarVisibility(isCollapsed && cards.isLifted ? .hidden : .automatic, for: .bottomBar)
+        .toolbarVisibility(isCollapsed && cards.isReplyFocused ? .hidden : .automatic, for: .bottomBar)
     }
 
     private func row(_ item: Listed, now: Date) -> some View {

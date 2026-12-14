@@ -5,9 +5,9 @@ import Testing
 @testable import ToyBoxClient
 import ToyBoxTesting
 
-/// The channel list's inbox cards, opening, lifting, folding and landing, and their answers, from a choice or
-/// the channel's reply to the outbox taking it, with the choice rule as the catalog has it, the
-/// channel's own draft and beats the test ends.
+/// The channel list's inbox cards, opening, focusing their reply, folding and landing, and their
+/// answers, from a choice or the channel's reply to the outbox taking it, with the choice rule as the
+/// catalog has it, the channel's own draft and beats the test ends.
 @Suite(.timeLimit(.minutes(1))) @MainActor
 struct InboxCardsTests {
     let beats: CardBeats
@@ -67,7 +67,7 @@ struct InboxCardsTests {
         let first = try #require(cards.addition)
         #expect(first.target == drawn.target && first.words == "Near the entrance",
                 "A reply answers both open requests, so the choice joins it")
-        #expect(cards.isLifted, "Its card lifts to edit the reply")
+        #expect(cards.isReplyFocused, "Its reply takes the keyboard to edit it")
         await cards.choose("Near the entrance", answering: 11, in: drawn, on: server.catalog)
         #expect(cards.addition != first, "The same choice tapped again still asks")
         #expect(cards.takeAddition(for: server.target("b")) == nil && cards.addition != nil,
@@ -157,24 +157,43 @@ struct InboxCardsTests {
         cards.fold(a)
         #expect(cards.opened == b, "Folding another card leaves it")
 
-        cards.lift(b)
+        cards.focusReply(b)
         cards.open(a)
-        #expect(cards.opened == b && cards.isLifted, "A lifted card holds while its reply is open")
+        #expect(cards.opened == b && cards.isReplyFocused, "A card holds while its reply is focused")
         cards.lower()
-        #expect(cards.opened == b && !cards.isLifted && cards.landing == nil,
+        #expect(cards.opened == b && !cards.isReplyFocused && cards.landing == nil,
                 "Putting the keyboard away leaves the card open over the list")
-        cards.lift(b)
-        cards.fold(b)
-        #expect(cards.opened == nil && !cards.isLifted && cards.folding == b,
-                "Its name or a tap on the dimmed list folds it, keyboard and all")
-        cards.open(b)
-        cards.lift(b)
+        cards.focusReply(b)
         cards.leave()
-        #expect(cards.opened == nil && !cards.isLifted && cards.folding == b, "Going somewhere from the list folds it too")
-        #expect(beats.motions == [.open, .open, .open, .sent, .open, .open, .open, .open, .open])
+        #expect(cards.opened == nil && !cards.isReplyFocused && cards.folding == b,
+                "Going somewhere from the list folds it, keyboard and all")
+        #expect(beats.motions == [.open, .open, .open, .sent, .open, .open])
     }
 
-    @Test func messageOpensAnyRowsCardLiftedAndPuttingTheKeyboardAwayFoldsItWithTheWordsKept() async throws {
+    @Test func steppingBackPutsTheKeyboardAwayBeforeItFoldsAndLandsACardFromMessage() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12)], channels: ["c"])
+        defer { server.end() }
+        let cards = cards()
+        let (a, c) = (server.target("a"), server.target("c"))
+        cards.open(a)
+        cards.focusReply(a)
+        draft.text = "On it"
+
+        cards.back()
+        #expect(cards.opened == a && !cards.isReplyFocused && cards.landing == nil && cards.folding == nil,
+                "Its name, a tap on the dimmed list or Escape puts the keyboard away first")
+        cards.back()
+        #expect(cards.opened == nil && cards.folding == a, "and the next one folds the card")
+        #expect(draft.text == "On it", "Its words stay in the channel's draft through both")
+
+        cards.message(c)
+        cards.back()
+        #expect(cards.opened == nil && !cards.isMessaging && cards.landing == c,
+                "A card from Message lands back in its row in one step, as a send does")
+        #expect(beats.motions == [.open, .open, .sent, .open, .open, .sent])
+    }
+
+    @Test func messageOpensAnyRowsCardForItsReplyAndPuttingTheKeyboardAwayFoldsItWithTheWordsKept() async throws {
         let server = try await CardServer.start(waiting: [("a", 12)], channels: ["c"])
         defer { server.end() }
         let cards = cards()
@@ -182,17 +201,17 @@ struct InboxCardsTests {
         cards.open(a)
 
         cards.message(c)
-        #expect(cards.opened == c && cards.isLifted && cards.isMessaging, "A quiet row's card opens for typing")
+        #expect(cards.opened == c && cards.isReplyFocused && cards.isMessaging, "A quiet row's card opens for typing")
         cards.message(a)
         #expect(cards.opened == c, "Another row's Message waits until this one closes")
         draft.text = "Ship it"
         cards.lower()
-        #expect(cards.opened == nil && !cards.isLifted && !cards.isMessaging,
+        #expect(cards.opened == nil && !cards.isReplyFocused && !cards.isMessaging,
                 "Putting the keyboard away closes it rather than leaving an empty card")
         #expect(draft.text == "Ship it", "Its words stay in the channel's draft")
 
         cards.open(a)
-        cards.lift(a)
+        cards.focusReply(a)
         cards.lower()
         #expect(cards.opened == a && !cards.isMessaging, "A card tapped open stays open as before")
     }
@@ -238,7 +257,7 @@ struct InboxCardsTests {
         cards.open(a)
         #expect(cards.landing == nil && cards.opened == a, "Its copy would otherwise draw over the row that opened")
 
-        cards.lift(a)
+        cards.focusReply(a)
         cards.lower()
         cards.leave()
         #expect(cards.landing == nil && cards.opened == nil && cards.folding == a)
@@ -287,8 +306,8 @@ struct InboxCardsTests {
         draft.text = "On it"
         #expect(!cards.isReadThrough(readC, on: server.catalog), "Words you typed keep it open")
         draft.text = ""
-        cards.lift(c.target)
-        #expect(!cards.isReadThrough(readC, on: server.catalog), "A lifted card waits for its reply")
+        cards.focusReply(c.target)
+        #expect(!cards.isReadThrough(readC, on: server.catalog), "A card with its reply focused waits for it")
         cards.lower()
         #expect(cards.isReadThrough(readC, on: server.catalog))
 
@@ -347,11 +366,11 @@ struct InboxCardsTests {
         let a = server.inbox("a")
         let composer = cards.composer(for: a, on: server.catalog)
         cards.open(a.target)
-        cards.lift(a.target)
+        cards.focusReply(a.target)
         draft.text = "Beside the desks"
 
         await composer.send { cards.takeReply(from: a) }
-        #expect(cards.landing == a.target && cards.opened == nil && !cards.isLifted)
+        #expect(cards.landing == a.target && cards.opened == nil && !cards.isReplyFocused)
         #expect(checks[a.target] == .sent, "Its row wears the check as the card lands")
         #expect(cards.landing == a.target, "The row lands until the card's shrink has played, however long it takes")
         beats.finish(.sent)

@@ -7,7 +7,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// A channel's inbox, lifted over the dimmed channel list from its marked row: its heading, whose name
-/// folds the card and whose › opens the channel, each message for you, oldest first, then the
+/// steps back and whose › opens the channel, each message for you, oldest first, then the
 /// channel's reply. The card is never taller than `maxHeight`, so its messages scroll above the reply,
 /// which stays in thumb reach, showing fewer lines when larger text leaves it short. Tapping the reply
 /// raises the keyboard, and the card rises above it. Once you've read through a card you tapped open,
@@ -23,9 +23,6 @@ struct InboxCard: View {
     /// How a read message fades out of the card, in half the time the rest moves, so the line sliding
     /// up over it shows only a faint ghost of it.
     static let messageLeave = Animation.easeOut(duration: 0.1)
-    /// How the open card grows or shrinks as a message reaches it or a read leaves some, with their
-    /// fade, so Reduce Motion snaps both.
-    static var resize: Animation? { UIAccessibility.isReduceMotionEnabled ? nil : messageFade }
 
     let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
@@ -84,7 +81,7 @@ struct InboxCard: View {
         .transaction { if cards.opened != inbox.target { $0.animation = nil } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(inbox.channel.name) inbox")
-        .accessibilityAction(.escape, stepBack)
+        .accessibilityAction(.escape, cards.back)
         .onChange(of: inbox, initial: true) { _, inbox in
             if !isFolding { held = inbox }
         }
@@ -93,12 +90,12 @@ struct InboxCard: View {
         }
         // A card tapped open starts VoiceOver at its heading. Message's starts at its reply.
         .onChange(of: cards.opened == inbox.target, initial: true) { _, isOpen in
-            if isOpen, !cards.isLifted { headingFocused = true }
+            if isOpen, !cards.isReplyFocused { headingFocused = true }
         }
     }
 
     /// Whether the card is up for its reply, with the keyboard up for it.
-    private var isUp: Bool { cards.isLifted && cards.opened == inbox.target }
+    private var isUp: Bool { cards.isReplyFocused && cards.opened == inbox.target }
 
     /// How a read message leaves, which its own animation would play even under Reduce Motion.
     private var leaving: AnyTransition { reduceMotion ? .opacity : .opacity.animation(Self.messageLeave) }
@@ -108,11 +105,11 @@ struct InboxCard: View {
     /// The space between the heading and the messages.
     private static let gap: CGFloat = 8
 
-    /// The channel's mark and name, where the row had them, which fold the card back into its row, then
-    /// its time and ›, which open the channel.
+    /// The channel's mark and name, where the row had them, which step back, putting the keyboard away
+    /// and then folding the card into its row, then its time and ›, which open the channel.
     private func heading(_ channel: Channel) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Button(action: stepBack) {
+            Button(action: cards.back) {
                 HStack(spacing: 12) {
                     ChannelMark(channel.avatar, api: catalog.api, size: 28)
                     Text(channel.name)
@@ -135,11 +132,6 @@ struct InboxCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Open channel")
         }
-    }
-
-    /// Folds the card back into its row, keeping any words in the channel's draft.
-    private func stepBack() {
-        cards.fold(inbox.target)
     }
 }
 
@@ -396,7 +388,7 @@ struct InboxReplyField: View {
 
     /// The words at rest, in the text view's layout, so lifting moves none of them.
     private var words: some View {
-        Button { cards.lift(inbox.target) } label: {
+        Button { cards.focusReply(inbox.target) } label: {
             ZStack(alignment: .topLeading) {
                 if draft.text.isEmpty {
                     prompt
@@ -441,8 +433,8 @@ struct InboxReplyField: View {
         if isEditing {
             showPhotos = true
         } else {
-            cards.lift(inbox.target)
-            if cards.isLifted { hold.opensPhotos() }
+            cards.focusReply(inbox.target)
+            if cards.isReplyFocused { hold.opensPhotos() }
         }
     }
 
@@ -676,10 +668,10 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                     if cards.opened == nil { bounds = frame }
                 }
                 if cards.opened != nil {
-                    // Folds the card, keeping any words, and opens nothing beneath.
+                    // Steps back, keeping any words, and opens nothing beneath.
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture { cards.fold() }
+                        .onTapGesture(perform: cards.back)
                         .accessibilityHidden(true)
                 }
                 if let target, let frame = hold.frame(of: target) {
@@ -689,8 +681,8 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                         .environment(hold)
                 }
             }
-            .onChange(of: cards.isLifted) { _, isLifted in
-                if !isLifted { hold.resign() }
+            .onChange(of: cards.isReplyFocused) { _, isFocused in
+                if !isFocused { hold.resign() }
             }
             .onChange(of: cards.opened) { _, opened in
                 if opened != nil { hold.returnsFocus = true }
@@ -729,9 +721,11 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
         return CardLayout(placement: .init(row: from, room: room), x: row.minX, isLifted: isGrown) {
             ZStack(alignment: .top) {
                 if !reduceMotion {
+                    // Only a picture of the row, so VoiceOver finds the card alone.
                     self.row(target)
                         .environment(\.cardMarkTaps, false)
                         .opacity(isShown ? 0 : 1)
+                        .accessibilityHidden(true)
                 }
                 if isOpen || cards.folding == target || reduceMotion && cards.landing == target {
                     card(target, room.height)

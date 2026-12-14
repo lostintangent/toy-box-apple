@@ -17,7 +17,7 @@ public final class InboxCards {
     /// The row whose card the person opened, which the card covers over the dimmed list.
     public private(set) var opened: ChannelTarget?
     /// True while the open card's reply is focused, with the keyboard up for it.
-    public private(set) var isLifted = false
+    public private(set) var isReplyFocused = false
     /// True while the open card came from Message, to type to its channel. It never folds on its own,
     /// and lowering it folds it.
     public private(set) var isMessaging = false
@@ -53,7 +53,7 @@ public final class InboxCards {
 
     /// Opens a row's card, folding any other. `order` is the list's channels, top to bottom.
     public func open(_ target: ChannelTarget, order: [ChannelTarget] = []) {
-        guard !isLifted, opened != target else { return }
+        guard !isReplyFocused, opened != target else { return }
         checks.clear(target)
         self.order = order
         checks.animate(.open) {
@@ -65,12 +65,12 @@ public final class InboxCards {
     /// Opens a row's card from Message, with the keyboard up for its reply, folding any other.
     /// `order` is the list's channels, top to bottom.
     public func message(_ target: ChannelTarget, order: [ChannelTarget] = []) {
-        guard !isLifted else { return }
+        guard !isReplyFocused else { return }
         checks.clear(target)
         self.order = order
         checks.animate(.open) {
             opened = target
-            isLifted = true
+            isReplyFocused = true
             isMessaging = true
             currentLanding = nil
         }
@@ -97,7 +97,7 @@ public final class InboxCards {
     /// into its row. A read here folds it as it reads, and the app folds one read anywhere else. A
     /// card with its reply focused, as Message's always is, waits for that reply.
     package func isReadThrough(_ inbox: Inbox, on catalog: ChannelCatalogStore) -> Bool {
-        opened == inbox.target && !isLifted && inbox.messages.isEmpty
+        opened == inbox.target && !isReplyFocused && inbox.messages.isEmpty
             && !composer(for: inbox, on: catalog).draft.hasContent
     }
 
@@ -120,7 +120,7 @@ public final class InboxCards {
         let fold = Beat(target)
         checks.animate(.open) {
             change()
-            isLifted = false
+            isReplyFocused = false
             close()
             currentFold = fold
             currentLanding = nil
@@ -130,10 +130,10 @@ public final class InboxCards {
     }
 
     /// Focuses the open card's reply, raising the keyboard.
-    public func lift(_ target: ChannelTarget) {
-        guard opened == target, !isLifted else { return }
+    public func focusReply(_ target: ChannelTarget) {
+        guard opened == target, !isReplyFocused else { return }
         checks.animate(.open) {
-            isLifted = true
+            isReplyFocused = true
             currentLanding = nil
         }
     }
@@ -141,11 +141,17 @@ public final class InboxCards {
     /// Puts the keyboard away, with the reply's words in the channel's draft, and the card stays open.
     /// Leaving the app does too. A card from Message lands back in its row as a send does.
     public func lower() {
-        guard isLifted, let opened else { return }
+        guard isReplyFocused, let opened else { return }
         land(isMessaging ? opened : nil) {
-            isLifted = false
+            isReplyFocused = false
             if isMessaging { close() }
         }
+    }
+
+    /// Steps back once, as the card's name, a tap on the dimmed list or Escape does: putting the
+    /// keyboard away while the reply is focused, as `lower()` does, and otherwise folding the card.
+    public func back() {
+        if isReplyFocused { lower() } else { fold() }
     }
 
     /// Folds the card when the person goes somewhere from the list, or its row leaves the list, as
@@ -200,12 +206,12 @@ public final class InboxCards {
     }
 
     /// A choice tapped in its open card, decided when it's tapped. It sends as written while its
-    /// request is the one open, and otherwise joins the reply, lifting its card.
+    /// request is the one open, and otherwise joins the reply, focusing it.
     public func choose(_ choice: String, answering request: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) async {
         guard opened == inbox.target else { return }
         guard Self.choiceSends(answering: request, channelID: inbox.channel.id, on: catalog) else {
             addition = Addition(target: inbox.target, words: choice)
-            lift(inbox.target)
+            focusReply(inbox.target)
             return
         }
         guard let outbox = catalog.outbox, takeReply(from: inbox) else { return }
@@ -227,7 +233,7 @@ public final class InboxCards {
         // The card shrinks straight back into its row, which wears the check, and nothing else opens.
         // Each row's check settles on its own, so answering another card leaves this one's in place.
         land(inbox.target) {
-            isLifted = false
+            isReplyFocused = false
             close()
             checks.sent(inbox.target)
             answered = inbox.target
