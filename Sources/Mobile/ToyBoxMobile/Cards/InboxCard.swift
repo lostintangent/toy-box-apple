@@ -30,12 +30,15 @@ struct InboxCard: View {
     let maxHeight: CGFloat
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The messages the card shows, until it folds.
+    @ViewState private var shown: [ChannelMessage] = []
 
     var body: some View {
-        let messages = inbox.messages
-        let composer = cards.composer(for: inbox, on: catalog)
         // A read here folds the card as it reads, so this folds one read anywhere else.
         let isReadThrough = !isLifted && cards.isReadThrough(inbox, on: catalog)
+        let isFolding = !isLifted && cards.isFolding(inbox, on: catalog)
+        let messages = isFolding ? shown : inbox.messages
+        let composer = cards.composer(for: inbox, on: catalog)
         InboxCardColumn(maxHeight: maxHeight - Self.margin * 2, least: Self.fade * 2 + Self.gap) {
             heading(inbox.channel)
             Group {
@@ -77,6 +80,9 @@ struct InboxCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(inbox.channel.name) inbox")
         .accessibilityAction(.escape, stepBack)
+        .onChange(of: inbox.messages, initial: true) { _, messages in
+            if !isFolding { shown = messages }
+        }
         .onChange(of: isReadThrough, initial: true) { _, isReadThrough in
             if isReadThrough { cards.fold(inbox.target) }
         }

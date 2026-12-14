@@ -102,6 +102,13 @@ public final class InboxCards {
             && !composer(for: inbox, on: catalog).draft.hasContent
     }
 
+    /// Whether `inbox`'s card is on its way back into its row: from the moment it's read through until
+    /// its fold has played, unless it opens again. A read anywhere else empties it before it folds, so
+    /// it keeps what it last showed through this, as a tap folds it.
+    package func isFolding(_ inbox: Inbox, on catalog: ChannelCatalogStore) -> Bool {
+        isReadThrough(inbox, on: catalog) || folding == inbox.target && opened != inbox.target
+    }
+
     /// Folds the open card back into its row, or only `target`'s, unless its reply is lifted.
     public func fold(_ target: ChannelTarget? = nil) {
         guard let opened, target == nil || target == opened, !isLifted else { return }
