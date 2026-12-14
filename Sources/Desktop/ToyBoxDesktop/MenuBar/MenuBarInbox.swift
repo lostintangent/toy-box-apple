@@ -11,10 +11,9 @@ import ToyBoxUI
 struct MenuBarInbox: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
-    /// Keeps the channel shown in place listed once its inbox empties, until the person goes back.
+    /// Its selection is the channel whose inbox shows in place of the list, kept listed once its
+    /// inbox empties, until the person goes back.
     @ViewState private var inbox = Inbox()
-    /// The channel whose inbox shows in place of the list.
-    @ViewState private var shown: ChannelTarget?
     @ViewState private var highlighted: ChannelTarget?
     @ViewState private var isPresented = false
     @FocusState private var isFocused: Bool
@@ -28,9 +27,9 @@ struct MenuBarInbox: View {
     var body: some View {
         let status = model.menuBarStatus
         let groups = inbox.groups(in: model.servers.shown, open: model.openChannels)
-        let channel = shown.flatMap { target in groups?.first { $0.target == target } }
-        let servers = groups.map(servers(listing:)) ?? []
-        let rows = groups.map { rows($0, servers: servers) } ?? []
+        let channel = inbox.selection.flatMap { target in groups?.first { $0.target == target } }
+        let sections = groups.map(sections) ?? []
+        let rows = sections.flatMap(\.rows)
         VStack(spacing: 0) {
             if let channel {
                 let next = groups.flatMap(inbox.next(in:))
@@ -39,7 +38,7 @@ struct MenuBarInbox: View {
                                     back: back, open: { closeThen { model.activate(channel.target) } })
                     .id(channel.target)
             } else {
-                list(status, groups: groups, rows: rows, servers: servers)
+                list(status, groups: groups, sections: sections)
             }
             Divider()
             footer
@@ -49,7 +48,7 @@ struct MenuBarInbox: View {
         .focusEffectDisabled()
         .focused($isFocused)
         .onMoveCommand { direction in
-            guard shown == nil else { return }
+            guard inbox.selection == nil else { return }
             switch direction {
             case .down: highlighted = Self.moving(highlighted, by: 1, in: rows.map(\.target))
             case .up: highlighted = Self.moving(highlighted, by: -1, in: rows.map(\.target))
@@ -57,7 +56,7 @@ struct MenuBarInbox: View {
             }
         }
         .onKeyPress(.return) {
-            guard shown == nil, let highlighted, rows.contains(where: { $0.target == highlighted }) else { return .ignored }
+            guard inbox.selection == nil, let highlighted, rows.contains(where: { $0.target == highlighted }) else { return .ignored }
             show(highlighted)
             return .handled
         }
@@ -73,17 +72,16 @@ struct MenuBarInbox: View {
         .onAppear { presentationChanged(true) }
         .onDisappear { presentationChanged(false) }
         .onExitCommand {
-            if shown != nil { back() }
+            if inbox.selection != nil { back() }
             else { close() }
         }
         .accessibilityLabel("Toy Box inbox")
     }
 
-    private func list(_ status: MenuBarStatus, groups: [Inbox.Group]?, rows: [Inbox.Group],
-                      servers: [ChannelCatalogStore]) -> some View {
+    private func list(_ status: MenuBarStatus, groups: [Inbox.Group]?, sections: [Section]) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                contents(status, groups: groups, rows: rows, servers: servers)
+                contents(status, groups: groups, sections: sections)
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
@@ -96,8 +94,7 @@ struct MenuBarInbox: View {
     }
 
     @ViewBuilder
-    private func contents(_ status: MenuBarStatus, groups: [Inbox.Group]?, rows: [Inbox.Group],
-                          servers: [ChannelCatalogStore]) -> some View {
+    private func contents(_ status: MenuBarStatus, groups: [Inbox.Group]?, sections: [Section]) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             if model.configurationError != nil || model.catalogs.isEmpty {
                 empty(title: "Connect to Toy Box", detail: "Set a server in Settings to send a message.")
@@ -112,16 +109,16 @@ struct MenuBarInbox: View {
                             .controlSize(.small)
                     }
                 }
-                if !rows.isEmpty {
-                    inboxSection(rows, servers: servers)
+                if !sections.isEmpty {
+                    inboxSection(sections)
                 } else if groups == nil {
                     Text("Connecting…").font(.system(size: 13)).foregroundStyle(.secondary)
                 }
                 if !status.working.isEmpty {
-                    if !rows.isEmpty { Divider() }
+                    if !sections.isEmpty { Divider() }
                     working(status.workingSection)
                 }
-                if groups != nil && rows.isEmpty && status.working.isEmpty {
+                if groups != nil && sections.isEmpty && status.working.isEmpty {
                     if model.catalogs.allSatisfy(\.channels.isEmpty) && status.unreachableHost == nil {
                         empty(title: "No channels yet", detail: "Open Toy Box to create one.")
                     } else if status.unreachableHost == nil {
@@ -138,35 +135,31 @@ struct MenuBarInbox: View {
         return messages.count == 1 ? messages[0] : nil
     }
 
-    /// The servers whose channels have something for you, in Settings' order.
-    private func servers(listing groups: [Inbox.Group]) -> [ChannelCatalogStore] {
-        model.servers.shown.filter { catalog in groups.contains { $0.catalog === catalog && !$0.channel.inbox.isEmpty } }
+    /// One server's channels with something for you, in the Inbox page's order.
+    private typealias Section = (catalog: ChannelCatalogStore, rows: [Inbox.Group])
+
+    /// The list's channels under their servers, in Settings' order.
+    private func sections(_ groups: [Inbox.Group]) -> [Section] {
+        model.servers.shown.compactMap { catalog in
+            let rows = groups.filter { $0.catalog === catalog }
+            return rows.isEmpty ? nil : (catalog, rows)
+        }
     }
 
-    /// The channels with something for you, as the list shows them: in the Inbox page's order, under
-    /// their servers when there are several.
-    private func rows(_ groups: [Inbox.Group], servers: [ChannelCatalogStore]) -> [Inbox.Group] {
-        let waiting = groups.filter { !$0.channel.inbox.isEmpty }
-        guard servers.count > 1 else { return waiting }
-        return servers.flatMap { catalog in waiting.filter { $0.catalog === catalog } }
-    }
-
-    private func inboxSection(_ rows: [Inbox.Group], servers: [ChannelCatalogStore]) -> some View {
+    private func inboxSection(_ sections: [Section]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Inbox").font(.system(size: 15, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 6)
-            if servers.count > 1 {
-                ForEach(servers, id: \.api.baseURL) { catalog in
-                    Text(catalog.name)
+            ForEach(sections, id: \.catalog.api.baseURL) { section in
+                if sections.count > 1 {
+                    Text(section.catalog.name)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .accessibilityAddTraits(.isHeader)
-                        .padding(.top, catalog === servers.first ? 0 : 8)
-                    ForEach(rows.filter { $0.catalog === catalog }) { row($0) }
+                        .padding(.top, section.catalog === sections.first?.catalog ? 0 : 8)
                 }
-            } else {
-                ForEach(rows) { row($0) }
+                ForEach(section.rows) { row($0) }
             }
         }
         // Like a menu, leaving the rows lets go of the highlight.
@@ -270,12 +263,10 @@ struct MenuBarInbox: View {
 
     private func show(_ target: ChannelTarget) {
         inbox.selection = target
-        shown = target
     }
 
     private func back() {
-        highlighted = shown
-        shown = nil
+        highlighted = inbox.selection
         inbox.selection = nil
         isFocused = true
     }
@@ -286,7 +277,6 @@ struct MenuBarInbox: View {
         model.menuBar.popoverVisibilityChanged(visible)
         if visible {
             inbox = Inbox()
-            shown = nil
             highlighted = nil
             isFocused = true
         }
