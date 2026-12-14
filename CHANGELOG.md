@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.73
+
+### Bugs/Polish
+
+- Collapsing a server in your channel list now puts away a card you left open there, so its channels are back in their usual order when you expand it again.
+
 ## iPhone 0.1.72
 
 ### Bugs/Polish

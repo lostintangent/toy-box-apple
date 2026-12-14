@@ -513,8 +513,8 @@ extension View {
     /// and rises above the keyboard. One tap on the dimmed list lowers it. Lowered, a card tapped open
     /// lands back on itself in the list, and once its reply sends, or lowered from Message, the card
     /// shrinks back into its row, drawn by `row`. Holds the list while lifted, and lowers and folds
-    /// the open card when anything in `context` changes. Reports the list's visible area in global
-    /// space to `bounds` while the card isn't lifted.
+    /// the open card when anything in `context` changes or its row leaves `targets`. Reports the list's
+    /// visible area in global space to `bounds` while the card isn't lifted.
     func inboxCardList<Card: View, Row: View>(
         _ cards: InboxCards, targets: [ChannelTarget], bounds: Binding<CGRect>,
         endsWhenChanging context: [AnyHashable?],
@@ -640,9 +640,10 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
         let target = cards.isLifted ? cards.opened : cards.landing
         content
             .environment(hold)
-            // Leaving the app or the channel leaving the list only lowers the card.
-            .cardList(isLifted: cards.isLifted, target: cards.opened, targets: targets, endsWhenChanging: [],
-                      end: cards.lower) { list in
+            // Leaving the app only lowers the card. Its channel leaving the list, as when its server
+            // collapses, ends it, so it holds no order while it's out of sight.
+            .cardList(isLifted: cards.isLifted, target: cards.opened, targets: targets, endsWhenChanging: context,
+                      end: cards.leave, lower: cards.lower) { list in
                 Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                     if !cards.isLifted { bounds = frame }
                 }
@@ -667,7 +668,6 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                     .environment(hold)
                 }
             }
-            .onChange(of: context) { cards.leave() }
             .onChange(of: cards.isLifted) { _, isLifted in
                 if !isLifted { hold.resign() }
             }
