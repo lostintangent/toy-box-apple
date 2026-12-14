@@ -22,8 +22,10 @@ struct ChannelInbox: View {
     var next: Next? = nil
     /// Any click inside, which keeps the popover open once the pointer leaves it.
     var engaged: () -> Void = {}
-    /// A reply or choice sent, which the popover closes on.
-    var sent: () -> Void = {}
+    /// Takes a reply or choice as the outbox takes it, before it's saved, which the popover closes on
+    /// in the update that shows it. False sends nothing, as once the popover has closed, so a click or
+    /// Return already on its way can't send again. The page and menu bar stay open and take every one.
+    var sent: () -> Bool = { true }
     /// The inbox emptied with nothing typed, which the popover closes on instead of saying you're caught up.
     var emptied: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
@@ -103,8 +105,8 @@ struct ChannelInbox: View {
     }
 
     /// A choice answers the channel's one open request at once, decided from the channel as the catalog
-    /// has it when it's clicked. Otherwise it joins the reply once, which takes the focus so Return
-    /// sends it.
+    /// has it when it's clicked, and only once, so a click already on its way while the outbox answers
+    /// it sends nothing more. Otherwise it joins the reply once, which takes the focus so Return sends it.
     private func choose(_ label: String, answering request: Int, session: ChannelComposerSession) {
         engaged()
         guard InboxCards.choiceSends(answering: request, channelID: inbox.channel.id, on: catalog) else {
@@ -115,8 +117,9 @@ struct ChannelInbox: View {
         guard let outbox = catalog.outbox else { return }
         let channelID = inbox.channel.id, server = catalog.api.baseURL
         Task {
+            // In the job that queues the reply, so a second click can't pass before the first queues.
+            guard !outbox.answers(request, in: channelID, on: server), sent() else { return }
             await outbox.send(label, to: channelID, on: server, answering: request)
-            sent()
         }
     }
 }
@@ -210,7 +213,7 @@ struct ChannelInboxReply: View {
     let prompt: String
     var isFocused: FocusState<Bool>.Binding
     let engaged: () -> Void
-    let sent: () -> Void
+    let sent: () -> Bool
     @Environment(\.channelTextScale) private var scale
 
     private var canSend: Bool { session.canSend() }
@@ -249,6 +252,6 @@ struct ChannelInboxReply: View {
     private func send() {
         guard canSend else { return }
         engaged()
-        Task { if await session.send() != nil { sent() } }
+        Task { await session.send(if: sent) }
     }
 }

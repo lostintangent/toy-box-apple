@@ -886,7 +886,8 @@ struct ComposerTests {
     }
 
     /// An emptied inbox's Next sits above the channel's reply, so Return goes on to the next channel
-    /// only while the reply isn't focused, and sends what you're writing while it is.
+    /// only while the reply isn't focused, and sends what you're writing while it is. Its host takes
+    /// the reply as the outbox does, before the save, so a row's popover closes as it lands.
     @Test func inboxNextTakesReturnOnlyWhileTheReplyUnderItIsntFocused() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appending(path: "tbm-inbox-next-\(UUID())", directoryHint: .isDirectory)
@@ -899,7 +900,10 @@ struct ComposerTests {
         let draft = ComposerDraft()
         let presses = InboxPresses()
         let host = NSHostingView(rootView: InboxCaughtUpTestHost(
-            session: ChannelComposerSession(store: store, draft: draft) { true }, presses: presses))
+            session: ChannelComposerSession(store: store, draft: draft) { true }, presses: presses) {
+                presses.taken.append("\(draft.text), \(store.sending.count) queued")
+                return true
+            })
         host.sizingOptions = []
         host.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
         let window = KeyWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -932,6 +936,7 @@ struct ComposerTests {
         try pressReturn()
         try await waitUntil("Return sends the reply or takes Next", in: host) { draft.text.isEmpty || presses.next > 1 }
         #expect(presses.next == 1, "Return with the reply focused only sends it")
+        #expect(presses.taken == ["On it, 0 queued"], "The host takes the words before the outbox queues them")
         #expect(store.sending.map(\.text) == ["On it"])
     }
 
@@ -976,13 +981,14 @@ struct ComposerTests {
     private struct InboxCaughtUpTestHost: View {
         let session: ChannelComposerSession
         let presses: InboxPresses
+        let sent: () -> Bool
         @FocusState private var replying: Bool
 
         var body: some View {
             VStack(spacing: 12) {
                 ChannelInboxCaughtUp(next: .init(channel: "Launch notes") { presses.next += 1 }, replying: $replying)
                 ChannelInboxReply(session: session, prompt: "Message the team", isFocused: $replying,
-                                  engaged: { presses.engaged += 1 }, sent: {})
+                                  engaged: { presses.engaged += 1 }, sent: sent)
             }
             .padding()
         }
@@ -1168,4 +1174,6 @@ private extension DictationSystem {
 @MainActor @Observable private final class InboxPresses {
     var next = 0
     var engaged = 0
+    /// What the reply's host saw as it took the words.
+    var taken: [String] = []
 }

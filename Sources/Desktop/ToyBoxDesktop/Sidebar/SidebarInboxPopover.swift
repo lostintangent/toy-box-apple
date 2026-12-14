@@ -14,8 +14,9 @@ struct SidebarInbox {
     @Binding var isPinned: Bool
     /// Selects the row's channel in this window, so an image opens over its conversation.
     let select: () -> Void
-    /// A reply or choice sent, which puts the done check on the row and closes the popover.
-    let sent: () -> Void
+    /// Takes a reply or choice as the outbox takes it, putting the done check on the row and closing
+    /// the popover. False once it has closed, so it takes one.
+    let sent: () -> Bool
 }
 
 /// The channel's inbox alone, since the row beside it names the channel, and a quiet channel's is just
