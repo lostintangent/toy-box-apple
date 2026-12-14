@@ -748,6 +748,37 @@ private struct InboxCheckMark<Avatar: View>: View {
     }
 }
 
+/// A list row and the card it opens into, which resizes with the messages' fade as a message reaches
+/// the open card or a read here or elsewhere leaves some, since those come with no animation. A read
+/// through all of them folds it on the spring.
+struct InboxCardResizingRow<Content: View>: View {
+    let isCardOut: Bool
+    /// The inbox's tally, from `InboxCardRowStack.tally(of:)`.
+    let tally: Int?
+    @ViewBuilder let content: Content
+    /// The tally the row last resized to, which catches up with `tally` once its change has come.
+    @ViewState private var resized: Int?
+
+    init(isCardOut: Bool, tally: Int?, @ViewBuilder content: () -> Content) {
+        self.isCardOut = isCardOut
+        self.tally = tally
+        self.content = content()
+        _resized = ViewState(initialValue: tally)
+    }
+
+    var body: some View {
+        InboxCardRowStack(isCardOut: isCardOut, tally: tally) { content }
+            // `.transaction(value: tally)` misses about 1 in 4 changes once the list sizes the row, and
+            // the row's own `withAnimation` never reaches it, so this compares the tally instead.
+            .transaction {
+                if isCardOut, tally != nil, tally != resized, let resize = InboxCard.resize {
+                    $0.animation = resize
+                }
+            }
+            .onChange(of: tally) { _, tally in resized = tally }
+    }
+}
+
 /// A list row and the card it opens into, at its top, as tall as the one leaving at first and as the
 /// one arriving once the card has opened or folded. The list sizes its cell to it on every frame, so
 /// the rows below move with the card and the row's clip, which the card fills, opens and closes from

@@ -243,16 +243,9 @@ struct ChannelSidebar: View {
         // reaches past the row's sides, and the row grows and shrinks with it, moving the rows below.
         // A card's row ends at the card's own edge, so its corners stay round as it shrinks.
         let isCardOut = isOpen && !cards.isMessaging
-        let tally = InboxCardRowStack.tally(of: channel)
-        return InboxCardRowStack(isCardOut: isCardOut, tally: tally) {
+        return InboxCardResizingRow(isCardOut: isCardOut, tally: InboxCardRowStack.tally(of: channel)) {
             rowContent(item, marked: marked, isButton: isButton, isOpen: isOpen, now: rows.now)
         }
-            // A message reaching the open card, or a read here or elsewhere that leaves some, comes with no
-            // animation, so it resizes the card with the messages' fade. A read through all of them folds
-            // it on the spring.
-            .transaction(value: tally) {
-                if isCardOut, tally != nil, let resize = InboxCard.resize { $0.animation = resize }
-            }
             // The open row, with its card in place or lifted from it by Message.
             .background {
                 if isOpen { Color.clear.onResize { if $0.width != cardFrame?.width { cardFrame = $0 } } }
