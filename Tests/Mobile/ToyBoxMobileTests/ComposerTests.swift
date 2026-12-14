@@ -750,7 +750,7 @@ struct ComposerTests {
 
     /// Larger text over the keyboard can leave a lifted card less room than its reply and two lines of
     /// messages need. The card at rest lays out by the same rule, so it stands in for the lifted one.
-    @Test func aCardShortOfRoomDropsWholeLinesOfItsReplyBeforeItsMessagesGoUnderTwoLines() async throws {
+    @Test func aCardShortOfRoomDropsReplyLinesThenItsMessagesBeforeItsPhotosAndNoticeScroll() async throws {
         let suite = "inbox-card-room-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -781,9 +781,8 @@ struct ComposerTests {
         let (messages, photos) = (scrolls[0], scrolls[1])
         func frame(_ view: UIView) -> CGRect { view.convert(view.bounds, to: nil) }
         func shown() -> Comment {
-            "card \(measured.frame.height), messages \(frame(messages)), reply \(copy.bounds.height), photos \(frame(photos))"
+            "card \(measured.frame), messages \(frame(messages)), reply \(frame(copy)), photos \(frame(photos))"
         }
-        // Only the reply's lines give way, never its photos, which stay whole below the messages.
         let photoHeight = photos.bounds.height
         func showsPhotos() -> Bool {
             abs(photos.bounds.height - photoHeight) < 0.5 && frame(photos).minY >= frame(messages).maxY - 0.5
@@ -795,22 +794,35 @@ struct ComposerTests {
         try #require(messages.bounds.height > messageLines + lines.pitch, shown())
         // The card with its messages at two lines and its reply at three.
         let least = measured.frame.height - messages.bounds.height + messageLines
+        func fits(_ room: CGFloat, lines count: CGFloat) -> Bool {
+            measured.frame.height <= room + 0.5 && frame(copy).maxY <= measured.frame.maxY + 0.5
+                && abs(copy.bounds.height - lines.height(count)) < 0.5
+        }
 
         // Half a line short, the reply drops one, and the messages keep what it leaves.
+        var room = least - lines.pitch / 2
         var height = measured.frame.height
-        card.show(.init(model: model, maxHeight: least - lines.pitch / 2, measured: measured))
+        card.show(.init(model: model, maxHeight: room, measured: measured))
         try await waitUntil("the card fits its room", in: card.host.view) { measured.frame.height != height }
-        #expect(measured.frame.height <= least - lines.pitch / 2 + 0.5, shown())
-        #expect(abs(copy.bounds.height - lines.height(2)) < 0.5 && showsPhotos(), shown())
-        #expect(messages.bounds.height >= messageLines - 0.5, shown())
+        #expect(fits(room, lines: 2) && showsPhotos() && messages.bounds.height >= messageLines - 0.5, shown())
 
-        // Out of lines to drop, the messages go under two.
+        // Out of lines to drop, the messages go under two, and the photos stay whole.
+        room = least - lines.pitch * 2 - fade
         height = measured.frame.height
-        card.show(.init(model: model, maxHeight: least - lines.pitch * 2 - fade, measured: measured))
+        card.show(.init(model: model, maxHeight: room, measured: measured))
         try await waitUntil("the card fits less room", in: card.host.view) { measured.frame.height != height }
-        #expect(measured.frame.height <= least - lines.pitch * 2 - fade + 0.5, shown())
-        #expect(abs(copy.bounds.height - lines.height(1)) < 0.5 && showsPhotos(), shown())
-        #expect(messages.bounds.height < messageLines, shown())
+        #expect(fits(room, lines: 1) && showsPhotos() && messages.bounds.height < messageLines, shown())
+
+        // Out of messages too, a notice above the photos scrolls with them.
+        card.draft.error = "Photo 2: No readable image data was provided."
+        room -= messages.bounds.height + fade
+        height = measured.frame.height
+        card.show(.init(model: model, maxHeight: room, measured: measured))
+        try await waitUntil("the card fits its notice", in: card.host.view) { measured.frame.height != height }
+        let scrolling = descendants(of: card.host.view).compactMap { $0 as? UIScrollView }.filter {
+            !($0 is UITextView) && $0.bounds.height > fade && $0.contentSize.height > $0.bounds.height + 0.5
+        }
+        #expect(fits(room, lines: 1) && messages.bounds.height < 0.5 && scrolling.count == 1, shown())
     }
 
     @Test func tentativeDictationStaysOutOfTheBindingAndFinalWordsFormOneUndoStep() throws {
