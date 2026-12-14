@@ -26,9 +26,10 @@ public final class ChannelComposerSession {
     }
 
     /// Hands the draft to the outbox and clears it once the message is saved, unless it changed
-    /// meanwhile. Returns the message's ID.
+    /// meanwhile. `taken` runs as the outbox takes the message, before the save, so a card can land
+    /// in the same update that shows it. Returns the message's ID.
     @discardableResult
-    public func send() async -> UUID? {
+    public func send(taken: () -> Void = {}) async -> UUID? {
         guard canSend(), let outbox = store.outbox else { return nil }
         let revision = draft.revision
         isSubmitting = true
@@ -40,6 +41,8 @@ public final class ChannelComposerSession {
                 ChannelThumbnails.remember(poster, for: attachment, api: store.api)
             }
         }
+        // Before the append, in its job, since after it SwiftUI flushes the append as an update of its own.
+        taken()
         let id = await outbox.send(draft.text, attachments: attachments, to: store.id, on: store.api.baseURL)
         draft.clear(ifUnchanged: revision)
         return id

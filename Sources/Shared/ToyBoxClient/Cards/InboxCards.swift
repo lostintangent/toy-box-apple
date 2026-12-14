@@ -24,9 +24,6 @@ public final class InboxCards {
     /// The row a lifted card shrinks back into from above the list, once it sends or lowers.
     package var landing: ChannelTarget? { currentLanding?.target }
     private var currentLanding: Landing?
-    /// The inbox whose answer the outbox is saving, as it was when it went, which holds its choices
-    /// for that moment.
-    public private(set) var sending: Inbox?
     /// The latest choice to join a reply, which the card's field puts in through its own editor, so
     /// Undo takes it back out.
     public private(set) var addition: Addition?
@@ -52,7 +49,7 @@ public final class InboxCards {
 
     /// Opens a row's card, folding any other. `order` is the list's channels, top to bottom.
     public func open(_ target: ChannelTarget, order: [ChannelTarget] = []) {
-        guard !isLifted, sending == nil, opened != target else { return }
+        guard !isLifted, opened != target else { return }
         checks.clear(target)
         self.order = order
         checks.animate(.open) {
@@ -64,7 +61,7 @@ public final class InboxCards {
     /// Opens a row's card from Message, lifted for its reply, folding any other. `order` is the list's
     /// channels, top to bottom.
     public func message(_ target: ChannelTarget, order: [ChannelTarget] = []) {
-        guard !isLifted, sending == nil else { return }
+        guard !isLifted else { return }
         checks.clear(target)
         self.order = order
         checks.animate(.open) {
@@ -84,15 +81,15 @@ public final class InboxCards {
         }
     }
 
-    /// Folds the open card back into its row, or only `target`'s, unless its reply is lifted or saving.
+    /// Folds the open card back into its row, or only `target`'s, unless its reply is lifted.
     public func fold(_ target: ChannelTarget? = nil) {
-        guard let opened, target == nil || target == opened, !isLifted, sending == nil else { return }
+        guard let opened, target == nil || target == opened, !isLifted else { return }
         checks.animate(.open) { close() }
     }
 
     /// Lifts the open card above the list for its reply.
     public func lift(_ target: ChannelTarget) {
-        guard opened == target, !isLifted, sending == nil else { return }
+        guard opened == target, !isLifted else { return }
         checks.animate(.open) {
             isLifted = true
             currentLanding = nil
@@ -103,7 +100,7 @@ public final class InboxCards {
     /// channel's draft. Leaving the app lowers it too, and the card stays open, unless it came from
     /// Message, which folds.
     public func lower() {
-        guard isLifted, sending == nil, let opened else { return }
+        guard isLifted, let opened else { return }
         land(opened) {
             isLifted = false
             if isMessaging { close() }
@@ -112,7 +109,7 @@ public final class InboxCards {
 
     /// Lowers and folds the card when the person goes somewhere from the list.
     public func leave() {
-        guard opened != nil || currentLanding != nil, sending == nil else { return }
+        guard opened != nil || currentLanding != nil else { return }
         checks.animate(.open) {
             isLifted = false
             close()
@@ -168,10 +165,9 @@ public final class InboxCards {
             lift(inbox.target)
             return
         }
-        guard sending == nil, let outbox = catalog.outbox else { return }
-        sending = inbox
-        await outbox.send(choice, to: inbox.channel.id, on: catalog.api.baseURL, answering: request)
+        guard let outbox = catalog.outbox else { return }
         sent(inbox)
+        await outbox.send(choice, to: inbox.channel.id, on: catalog.api.baseURL, answering: request)
     }
 
     /// Takes the choice waiting to join `target`'s reply, once, for the field to put in.
@@ -181,23 +177,13 @@ public final class InboxCards {
         return addition.words
     }
 
-    /// Sends the channel's reply through `send`, which the field's own send makes, true once the outbox
-    /// has it. The reply settles every open request and reads the channel.
-    public func send(_ inbox: Inbox, using send: () async -> Bool) async {
-        guard sending == nil else { return }
-        sending = inbox
-        guard await send() else {
-            sending = nil
-            return
-        }
-        sent(inbox)
-    }
-
-    private func sent(_ inbox: Inbox) {
+    /// Lands `inbox`'s card as the outbox takes its reply, before the save, so the card starts
+    /// shrinking in the update that shows the reply. The reply settles every open request and reads
+    /// the channel.
+    public func sent(_ inbox: Inbox) {
         // The card shrinks straight back into its row, which wears the check, and nothing else opens.
         // Each row's check settles on its own, so answering another card leaves this one's in place.
         land(isLifted && opened == inbox.target ? inbox.target : nil) {
-            sending = nil
             if opened == inbox.target {
                 isLifted = false
                 close()

@@ -31,7 +31,7 @@ struct InboxCardsTests {
         await cards.choose("Near the entrance", answering: 7, in: a, on: work.catalog)
         #expect(work.outbox.messages(in: "a", on: work.catalog.api.baseURL).map(\.request) == [7],
                 "A choice answers its request")
-        #expect(cards.sending == nil && cards.addition == nil, "The card lets the reply go while it's still sending")
+        #expect(cards.addition == nil, "The card lets the reply go while it's still sending")
         #expect(announcements == ["Reply sent in a"] && beats.motions == [.sent])
         #expect(work.catalog.unanswered(a.channel).isEmpty, "The request leaves once the outbox has its reply")
 
@@ -64,7 +64,7 @@ struct InboxCardsTests {
                 "Another card's field leaves it")
         #expect(cards.takeAddition(for: drawn.target) == "Near the entrance" && cards.addition == nil,
                 "Its own field takes it once")
-        #expect(cards.sending == nil && beats.motions == [.open, .open])
+        #expect(beats.motions == [.open, .open])
         #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).isEmpty && server.posts.isEmpty)
     }
 
@@ -82,7 +82,7 @@ struct InboxCardsTests {
                 "Until the server has the reply, both are open, so its choice joins the reply")
     }
 
-    @Test func theReplyEditsTheChannelsDraftAndHoldsItsInboxUntilTheOutboxHasIt() async throws {
+    @Test func theReplyEditsTheChannelsDraftAndItsCardLandsOnceTheOutboxHasItWithTheWordsKeptUntilSaved() async throws {
         let older = CardServer.message(11, in: "a", request: true)
         let server = try await CardServer.start(waiting: [("a", 12)], inbox: ["a": [older]])
         defer { server.end() }
@@ -94,21 +94,24 @@ struct InboxCardsTests {
                 "The field edits the channel's own draft, through one session")
 
         draft.text = "  "
-        await cards.send(a) { await composer.send() != nil }
-        #expect(cards.sending == nil && announcements.isEmpty && beats.motions.isEmpty, "Nothing to send lets go quietly")
+        #expect(await composer.send { cards.sent(a) } == nil)
+        #expect(announcements.isEmpty && beats.motions.isEmpty, "Nothing to send lets go quietly")
 
         draft.text = "Beside the desks"
-        await cards.send(a) {
-            #expect(cards.sending == a, "The inbox holds as it was while it's saved")
-            return await composer.send() != nil
+        var takes = 0
+        await composer.send {
+            takes += 1
+            #expect(draft.text == "Beside the desks" && server.savedCount == 0,
+                    "The card lands as the outbox takes the reply, before it's saved, with the words still in the draft")
+            cards.sent(a)
         }
-        #expect(cards.sending == nil && beats.motions == [.sent] && announcements == ["Reply sent in a"])
+        #expect(takes == 1 && beats.motions == [.sent] && announcements == ["Reply sent in a"])
+        #expect(draft.text.isEmpty, "The draft clears once the reply is saved")
         #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).map(\.request) == [12],
                 "The reply answers through the newest open request")
         #expect(server.catalog.unanswered(a.channel).isEmpty, "So both requests leave")
         try await eventually(observing: server.mock) { server.posts.count == 1 }
         #expect(server.posts.map(\.content) == ["Beside the desks"] && server.posts.map(\.channel) == ["a"])
-        #expect(draft.text.isEmpty)
     }
 
     @Test func aReplyThatEndsNotSentWaitsInItsChannelWithoutAnotherWord() async throws {
@@ -123,7 +126,7 @@ struct InboxCardsTests {
         await cards.choose("Near the entrance", answering: 7, in: b, on: server.catalog)
 
         try await eventually { store.sending.map(\.state) == [.notSent] }
-        #expect(cards.sending == nil && announcements == ["Reply sent in b"],
+        #expect(announcements == ["Reply sent in b"],
                 "The card says nothing more, since the reply waits in its channel with Retry")
         #expect(server.catalog.unanswered(b.channel).map(\.sequence) == [7], "Its request waits where it was")
     }
@@ -244,29 +247,19 @@ struct InboxCardsTests {
     }
 
     @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
-        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)])
+        let server = try await CardServer.start(waiting: [("a", 12)])
         defer { server.end() }
         let checks = CardChecks(animate: beats.animate, pause: beats.pause)
         let cards = cards(checks: checks)
-        let (a, b) = (server.inbox("a"), server.target("b"))
+        let a = server.inbox("a")
         let composer = cards.composer(for: a, on: server.catalog)
         cards.open(a.target)
         cards.lift(a.target)
         draft.text = "Beside the desks"
 
-        let sending = Task {
-            await cards.send(a) {
-                cards.open(b)
-                cards.lower()
-                cards.fold()
-                #expect(cards.opened == a.target && cards.isLifted, "A card holds while its reply is saved")
-                return await composer.send() != nil
-            }
-        }
-        try await eventually { cards.landing == a.target }
-        #expect(cards.opened == nil && !cards.isLifted && cards.sending == nil)
+        await composer.send { cards.sent(a) }
+        #expect(cards.landing == a.target && cards.opened == nil && !cards.isLifted)
         #expect(checks[a.target] == .sent, "Its row wears the check as the card lands")
-        await sending.value
         #expect(cards.landing == a.target, "The row lands until the card's shrink has played, however long it takes")
         beats.finish(.sent)
         #expect(cards.landing == nil, "The row draws itself once the card has landed")
@@ -294,11 +287,9 @@ struct InboxCardsTests {
         cards.message(c.target, order: order)
         let composer = cards.composer(for: c, on: server.catalog)
         draft.text = "Ship it"
-        let sending = Task { await cards.send(c) { await composer.send() != nil } }
-        try await eventually { cards.landing == c.target }
-        #expect(listed() == ["a", "b", "c"], "The row stays put while its card lands")
+        await composer.send { cards.sent(c) }
+        #expect(cards.landing == c.target && listed() == ["a", "b", "c"], "The row stays put while its card lands")
         beats.finish(.sent)
-        await sending.value
         #expect(listed() == ["a", "b", "c"] && checks[c.target] == .sent, "and while it wears the check")
         try await beats.end(.seconds(2.35))
         try await beats.end(.seconds(0.45))
@@ -332,6 +323,11 @@ struct InboxCardsTests {
     private let folder: URL
 
     var posts: [Post] { log.posts.withLock { $0 } }
+
+    /// How many messages the outbox has saved to its folder.
+    var savedCount: Int {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).count { $0.hasSuffix(".json") }
+    }
 
     /// A channel on this server.
     func target(_ channelID: String) -> ChannelTarget {
