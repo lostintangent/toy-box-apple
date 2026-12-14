@@ -30,23 +30,24 @@ struct InboxCard: View {
     let maxHeight: CGFloat
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The messages the card shows, until it folds.
-    @ViewState private var shown: [ChannelMessage] = []
+    /// The inbox the card last showed before it began to fold.
+    @ViewState private var held: InboxCards.Inbox?
 
     var body: some View {
         // A read here folds the card as it reads, so this folds one read anywhere else.
         let isReadThrough = !isLifted && cards.isReadThrough(inbox, on: catalog)
         let isFolding = !isLifted && cards.isFolding(inbox, on: catalog)
-        let messages = isFolding ? shown : inbox.messages
+        let shown = isFolding ? held ?? inbox : inbox
+        let messages = shown.messages
         let composer = cards.composer(for: inbox, on: catalog)
         InboxCardColumn(maxHeight: maxHeight - Self.margin * 2, least: Self.fade * 2 + Self.gap) {
-            heading(inbox.channel)
+            heading(shown.channel)
             Group {
                 if !messages.isEmpty {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             ForEach(messages) { message in
-                                InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards, now: now)
+                                InboxCardMessage(message: message, inbox: shown, catalog: catalog, cards: cards, now: now)
                                     .transition(.opacity)
                             }
                         }
@@ -62,7 +63,7 @@ struct InboxCard: View {
             }
             // Messages fade as they leave, so you see what a tap read.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
-            InboxReplyField(inbox: inbox, composer: composer, cards: cards, isEditing: isUp)
+            InboxReplyField(inbox: shown, composer: composer, cards: cards, isEditing: isUp)
                 .padding(.leading, Self.column)
                 .padding(.top, 12)
                 .layoutValue(key: InboxCardColumn.Shrinks.self, value: true)
@@ -71,7 +72,7 @@ struct InboxCard: View {
         .padding(Self.margin)
         // A lifted card's surface comes from the list, so it rides the card's shrink into its row.
         .background {
-            if !isLifted { CardSurface(waiting: inbox.isWaiting) }
+            if !isLifted { CardSurface(waiting: shown.isWaiting) }
         }
         .preference(key: InboxCardWaits.self, value: isLifted ? inbox.isWaiting : nil)
         // The lifted copy leaves as its card lands in a row. Anything in it that animated on the way out,
@@ -80,8 +81,8 @@ struct InboxCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(inbox.channel.name) inbox")
         .accessibilityAction(.escape, stepBack)
-        .onChange(of: inbox.messages, initial: true) { _, messages in
-            if !isFolding { shown = messages }
+        .onChange(of: inbox, initial: true) { _, inbox in
+            if !isFolding { held = inbox }
         }
         .onChange(of: isReadThrough, initial: true) { _, isReadThrough in
             if isReadThrough { cards.fold(inbox.target) }
