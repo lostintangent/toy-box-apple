@@ -38,7 +38,12 @@ import TranscriptKit
     /// Each microphone counts until its audio has stopped, so one closing never lets Read Aloud take
     /// the audio session from one opening.
     private var openMicrophones = 0
-    @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
+    /// Made on the first reading, so showing a request's Read Aloud button never builds one.
+    @ObservationIgnored private lazy var synthesizer: AVSpeechSynthesizer = {
+        let synthesizer = AVSpeechSynthesizer()
+        synthesizer.delegate = delegate
+        return synthesizer
+    }()
     @ObservationIgnored private let delegate = Delegate()
     @ObservationIgnored private var utterance: AVSpeechUtterance?
     /// Whether the audio session goes back to other apps once a stopped reading ends. Dictation stops
@@ -46,7 +51,6 @@ import TranscriptKit
     @ObservationIgnored private var releasesAudio = true
 
     private init() {
-        synthesizer.delegate = delegate
         delegate.ended = { [weak self] in self?.ended($0) }
     }
 
