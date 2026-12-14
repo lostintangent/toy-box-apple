@@ -83,6 +83,10 @@ public final class ChannelStore {
     }
     /// The newest request a reply on its way answers, Sending or confirmed before the stream has it, or 0.
     public var repliedThrough: Int { outbox?.answeredThrough(in: id, on: api.baseURL) ?? 0 }
+
+    /// Whether the user answered the request at `sequence`, with a message the stream has or a reply on
+    /// its way, as the transcript's rows read it.
+    public func answers(_ sequence: Int) -> Bool { sequence <= repliedThrough || messages.answers(sequence) }
     public private(set) var requestSequence: Int?
     public private(set) var tasks: [ChannelTask] = []
     public private(set) var artifacts: [ChannelArtifact] = []

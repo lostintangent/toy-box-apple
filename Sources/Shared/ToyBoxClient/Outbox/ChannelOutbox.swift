@@ -361,11 +361,13 @@ public final class ChannelOutbox {
         delete(id)
     }
 
-    /// The newest request open in a channel: the open channel's, otherwise its catalog's.
+    /// The newest request open in a channel, as its catalog or its loaded stream last had it. A
+    /// channel's stream stops while it's closed, so either can be the one that's behind.
     private func waitingRequest(at destination: Destination) -> Int? {
         guard let catalog = catalog(on: destination.server) else { return nil }
-        if let store = catalog.existingChannel(id: destination.channelID), store.isLoaded { return store.requestSequence }
-        return catalog.channels.first { $0.id == destination.channelID }?.requestSequence
+        let listed = catalog.channels.first { $0.id == destination.channelID }?.requestSequence
+        let streamed = catalog.existingChannel(id: destination.channelID).flatMap { $0.isLoaded ? $0.requestSequence : nil }
+        return [listed, streamed].compactMap(\.self).max()
     }
 
     private func catalog(on server: String) -> ChannelCatalogStore? { catalogs[server]?.catalog }

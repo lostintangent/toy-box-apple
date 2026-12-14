@@ -396,6 +396,31 @@ struct ChannelOutboxTests {
         #expect(store.requests.map(\.sequence) == [4, 5] && store.repliedThrough == 0)
     }
 
+    /// A channel's stream stops while it's closed, so a request that reaches the list afterward is the
+    /// one a reply from its card answers.
+    @Test func aReplyAnswersTheNewestRequestTheListOrItsClosedChannelHas() async throws {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let served = Served(Self.catalog())
+        let mock = Self.transport(served) { _, _ in
+            var held = MockResponse(status: 201)
+            held.keepOpen = true
+            return held
+        }
+        let outbox = outbox(folder, clock: TestClock())
+        let catalog = try await catalog(mock, outbox: outbox)
+        let store = catalog.channel(id: "test")
+        store.connect()
+        try await eventually { store.isLoaded }
+        store.disconnect()
+
+        served.catalog.withLock { $0 = Self.catalog([Self.channel(request: 5)]) }
+        await catalog.refresh()
+        let id = await outbox.send("Yes", to: "test", on: catalog.api.baseURL)
+        #expect(store.isLoaded && store.requestSequence == nil)
+        #expect(outbox.message(id)?.request == 5)
+    }
+
     @Test func aReplyAnswersEveryRequestThroughTheNewestItSawUntilItIsNotSentOrTheCatalogMovesOn() async throws {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
