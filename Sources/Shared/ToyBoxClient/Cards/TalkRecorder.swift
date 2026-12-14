@@ -40,6 +40,8 @@ package final class TalkRecorder: DictationTextTarget {
     /// activity can't move its row mid-beat.
     package private(set) var order: [ChannelTarget]?
     @ObservationIgnored private var listened: TimeInterval = 0
+    /// Counts the notes begun, so a Send still waiting as its note ends never sends the next one.
+    @ObservationIgnored private var notes = 0
     @ObservationIgnored private var store: ChannelStore?
     @ObservationIgnored private weak var catalog: ChannelCatalogStore?
     @ObservationIgnored private let checks: CardChecks
@@ -151,6 +153,7 @@ package final class TalkRecorder: DictationTextTarget {
                        catalog: ChannelCatalogStore? = nil, order: [ChannelTarget] = []) {
         guard isAvailable, !isLifted, let target = store.target else { return }
         if phase != nil { close() }
+        notes += 1
         self.store = store
         self.catalog = catalog
         self.order = order
@@ -179,9 +182,10 @@ package final class TalkRecorder: DictationTextTarget {
     /// them, before they're saved.
     package func send() async {
         guard canSend, let store, let outbox = store.outbox, let target else { return }
+        let note = notes
         phase = .sending
         let finalized = await dictation.stop(.send)
-        guard phase == .sending, self.store === store else { return }
+        guard phase == .sending, notes == note else { return }
         let words = finalizedWords.trimmingCharacters(in: .whitespacesAndNewlines)
         guard finalized, !words.isEmpty else {
             phase = .recording
@@ -229,11 +233,12 @@ package final class TalkRecorder: DictationTextTarget {
         }
     }
 
-    /// Ends the note when something takes the person away from the list. Words still being
-    /// recorded become the channel's draft, after any draft already there.
+    /// Ends the note when something takes the person away from the list. Words not yet sent become
+    /// the channel's draft, after any draft already there, even while Send waits for the last of
+    /// them, since leaving cuts those off before they're confirmed.
     package func leave() {
         guard phase != nil else { return }
-        if phase == .recording {
+        if phase == .recording || phase == .sending {
             dictation.commitNow()
             if let store { draft(store).append(finalizedWords) }
         }
