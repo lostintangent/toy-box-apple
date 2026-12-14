@@ -87,7 +87,11 @@ public final class ChannelStore {
     /// Whether the user answered the request at `sequence`, with a message the stream has or a reply on
     /// its way, as the transcript's rows read it.
     public func answers(_ sequence: Int) -> Bool { sequence <= repliedThrough || messages.answers(sequence) }
-    public private(set) var requestSequence: Int?
+    /// The newest request the server has open, including one a reply on its way answers. A reply's
+    /// own request and Quick Send's check that its request still waits read this.
+    public private(set) var openRequestSequence: Int?
+    /// The newest open request, unless a reply on its way answers it.
+    public var requestSequence: Int? { openRequestSequence.flatMap { $0 > repliedThrough ? $0 : nil } }
     public private(set) var tasks: [ChannelTask] = []
     public private(set) var artifacts: [ChannelArtifact] = []
     /// Who shared each artifact and when, by file ID, from the loaded messages.
@@ -512,7 +516,7 @@ public final class ChannelStore {
             artifactShares = ChannelArtifact.Share.shares(in: state.messages)
         }
         syncRequests()
-        requestSequence = state.channel.requestSequence
+        openRequestSequence = state.channel.requestSequence
         tasks = state.channel.tasks
         artifacts = state.artifacts
         routines = state.routines

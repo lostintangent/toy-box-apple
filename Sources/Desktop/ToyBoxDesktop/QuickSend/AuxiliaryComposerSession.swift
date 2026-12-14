@@ -40,7 +40,7 @@ final class AuxiliaryComposerSession {
     }
 
     var requestChanged: Bool {
-        requestSequence.map { requestInvalidated || (store.isLoaded && store.requestSequence != $0) } ?? false
+        requestSequence.map { requestInvalidated || (store.isLoaded && store.openRequestSequence != $0) } ?? false
     }
 
     func seedRequesterIfNew(_ requester: ChannelAgent) {
@@ -55,7 +55,7 @@ final class AuxiliaryComposerSession {
 
     var requestChangeNotice: String {
         if replacementRequestSequence != nil
-            || (store.requestSequence != nil && store.requestSequence != requestSequence) {
+            || (store.openRequestSequence != nil && store.openRequestSequence != requestSequence) {
             return "A newer request is waiting."
         }
         return "This request was answered elsewhere."

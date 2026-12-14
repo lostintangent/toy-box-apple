@@ -366,7 +366,7 @@ public final class ChannelOutbox {
     private func waitingRequest(at destination: Destination) -> Int? {
         guard let catalog = catalog(on: destination.server) else { return nil }
         let listed = catalog.channels.first { $0.id == destination.channelID }?.requestSequence
-        let streamed = catalog.existingChannel(id: destination.channelID).flatMap { $0.isLoaded ? $0.requestSequence : nil }
+        let streamed = catalog.existingChannel(id: destination.channelID).flatMap { $0.isLoaded ? $0.openRequestSequence : nil }
         return [listed, streamed].compactMap(\.self).max()
     }
 

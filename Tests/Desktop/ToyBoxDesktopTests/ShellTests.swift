@@ -351,6 +351,46 @@ struct QuickSendComposerTests {
         }
     }
 
+    /// Quick Send's reply answers its request the moment it's sent, which takes the request out of the
+    /// channel's open ones, so it mustn't read as answered elsewhere while it's on its way.
+    @Test func aQuickSendReplyOnItsWayDoesNotReadAsAnsweredElsewhere() async throws {
+        try await withDraft { draft, url in
+            let channel = Channel(id: "test", name: "Test", model: .init(provider: "test", name: "test"),
+                                  latestSequence: 8, requestSequence: 8, updatedAt: "2026-10-24T00:00:00Z")
+            let request = ChannelMessage(id: "m8", sequence: 8, timestamp: "2026-10-24T00:00:00Z", sender: .agent("test"),
+                                         content: .text("Ship it?"), request: true)
+            let state = ChannelState(revision: 1, channel: channel, lead: .lead(id: "test"), messages: [request])
+            let catalogState = ChannelCatalog(lead: testLeadProfile, channels: [channel])
+            let mock = MockTransport { request, _ in
+                let path = request.url?.path ?? ""
+                if request.httpMethod == "POST", path.hasSuffix("/messages") {
+                    var held = MockResponse(status: 201)
+                    held.keepOpen = true
+                    return held
+                }
+                if path == "/api/v1/channels" { return try .json(catalogState) }
+                if path == "/api/v1/channels/test" { return try .stream([.snapshot(state)]) }
+                throw URLError(.unsupportedURL)
+            }
+            let outbox = ChannelOutbox(folder: url.deletingLastPathComponent().appending(path: "Sending"))
+            let catalog = ChannelCatalogStore(api: try mock.api())
+            await catalog.refresh()
+            catalog.outbox = outbox
+            await outbox.settled()
+            let store = catalog.channel(id: "test")
+            store.connect()
+            defer { store.disconnect() }
+            try await eventually { store.requestSequence == 8 }
+
+            let session = AuxiliaryComposerSession(store: store, scope: .inboxReply(sequence: 8), draft: draft)
+            draft.text = "Yes"
+            await session.send()
+            #expect(session.confirmation != nil && store.requestSequence == nil && store.openRequestSequence == 8,
+                    "The reply on its way answers the request")
+            #expect(!session.requestChanged)
+        }
+    }
+
     @Test func quickSendPrefillPreservesDraftsAndIsAppliedOnlyOnce() async throws {
         try await withDraft { draft, url in
             let server = try #require(URL(string: "http://localhost:3210"))
