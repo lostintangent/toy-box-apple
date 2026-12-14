@@ -823,6 +823,13 @@ struct ComposerTests {
             !($0 is UITextView) && $0.bounds.height > fade && $0.contentSize.height > $0.bounds.height + 0.5
         }
         #expect(fits(room, lines: 1) && messages.bounds.height < 0.5 && scrolling.count == 1, shown())
+
+        // With no room at all, as before the list's first layout, the card still holds one line of reply.
+        height = measured.frame.height
+        card.show(.init(model: model, maxHeight: -16, measured: measured))
+        try await waitUntil("the card has no room", in: card.host.view) { measured.frame.height != height }
+        #expect(measured.frame.height > 0 && frame(copy).maxY <= measured.frame.maxY + 0.5
+                    && abs(copy.bounds.height - lines.height(1)) < 0.5, shown())
     }
 
     @Test func tentativeDictationStaysOutOfTheBindingAndFinalWordsFormOneUndoStep() throws {

@@ -212,7 +212,9 @@ private struct InboxCardColumn: Layout {
         }
         let room = maxHeight - zip(subviews, heights).reduce(0) { $0 + ($1.0[GivesWay.self] ? 0 : $1.1) }
         return zip(subviews, heights).map { subview, height in
-            subview[GivesWay.self] ? min(height, max(0, room)) : subview[Shrinks.self] ? height + min(0, room) : height
+            if subview[GivesWay.self] { return min(height, max(0, room)) }
+            guard subview[Shrinks.self], room < 0 else { return height }
+            return subview.sizeThatFits(.init(width: width, height: max(0, height + room))).height
         }
     }
 }
@@ -305,7 +307,9 @@ struct InboxReplyField: View {
             if !draft.attachments.isEmpty || hasNotice {
                 ViewThatFits(in: .vertical) {
                     accessories
-                    ScrollView { accessories }.scrollBounceBehavior(.basedOnSize)
+                    ScrollView { accessories }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .scrollIndicatorsFlash(onAppear: true)
                 }
             }
             HStack(alignment: .bottom, spacing: 0) {
