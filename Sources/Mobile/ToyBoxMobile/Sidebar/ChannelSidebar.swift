@@ -21,9 +21,9 @@ struct ChannelSidebar: View {
     @ViewState private var listBounds: CGRect = .zero
     /// The list's visible area with its bars showing, which the open card fits inside.
     @ViewState private var viewport = ChannelListViewport()
-    /// The open card's row in global space, from its latest layout at a new size, since a swipe or a
-    /// push only slides it.
-    @ViewState private var cardFrame: CardFrame?
+    /// The open card's row in global space, from its first layout at each width, since a swipe or a
+    /// push only slides it and an open or fold only changes its height.
+    @ViewState private var cardFrame: CGRect?
     /// The open card's row in the list's own space, kept from its first layout at each width, since a
     /// swipe slides it sideways. A push slides the whole list, so a card that first lays out mid-push
     /// still finds the list's edge.
@@ -138,16 +138,10 @@ struct ChannelSidebar: View {
                 }
             }
             .accessibilityIdentifier("channel-list")
-            .onChange(of: cards.opened) { _, card in
-                // A card reopened where it last laid out still reports its frame.
-                if card == nil { cardFrame = nil }
-            }
             // Runs once the list has reported its own frame from the same layout, so the two agree
             // even while a push slides them.
-            .onChange(of: cardFrame) { _, card in
-                guard let card else { return }
-                let row = card.frame.offsetBy(dx: -listBounds.minX, dy: -listBounds.minY)
-                if cardRow?.width != row.width { cardRow = row }
+            .onChange(of: cardFrame) { _, frame in
+                if let frame { cardRow = frame.offsetBy(dx: -listBounds.minX, dy: -listBounds.minY) }
             }
             // A card the person opens comes fully into view once, as its open ends, since the list
             // grows its row with the card. Scrolling it again as it grows would chase the list's bars,
@@ -190,12 +184,6 @@ struct ChannelSidebar: View {
     private func reveal(_ card: ChannelTarget, in proxy: ScrollViewProxy) {
         guard cards.opened == card, !cards.isLifted, !isScrolling else { return }
         withAnimation { proxy.scrollTo(card) }
-    }
-
-    /// The open card's row in global space, from its latest layout at a new size.
-    private struct CardFrame: Equatable {
-        var target: ChannelTarget
-        var frame: CGRect
     }
 
     private func card(_ item: Listed, now: Date, isLifted: Bool = false, maxHeight: CGFloat) -> InboxCard {
@@ -257,7 +245,9 @@ struct ChannelSidebar: View {
             rowContent(item, marked: marked, isButton: isButton, isOpen: isOpen, now: rows.now)
         }
             // The open row, with its card in place or lifted from it by Message.
-            .background { if isOpen { Color.clear.onResize { cardFrame = CardFrame(target: target, frame: $0) } } }
+            .background {
+                if isOpen { Color.clear.onResize { if $0.width != cardFrame?.width { cardFrame = $0 } } }
+            }
             .inboxCardRow(target, cards: cards, leading: InboxCard.margin, trailing: reach)
             .clipShape(CardShape(overflow: InboxCard.margin + (isCard ? reach : InboxCard.margin),
                                  animatesOverflow: false)
