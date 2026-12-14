@@ -825,7 +825,9 @@ struct ShellTests {
         #expect(first != second)
     }
 
-    @MainActor @Test func dockCountsChannelsAndKeepsOpenRequestsVisible() {
+    /// The Dock counts what the sidebar marks, so a request leaves its count, and the count's observer
+    /// recounts, the moment the outbox takes the reply rather than when the server next answers.
+    @MainActor @Test func dockCountsChannelsAndKeepsOpenRequestsVisibleUntilAnswered() async throws {
         var request = testChannel(id: "request")
         request.requestSequence = 20
         request.latestSequence = 20
@@ -838,11 +840,38 @@ struct ShellTests {
         unread.latestSequence = 100
         unread.inbox = [.init(id: "m100", sequence: 100, timestamp: "2026-10-01T00:00:00Z", sender: .agent("unread"),
                               content: .text("For you"))]
-        let channels = [request, finished, unread, testChannel(id: "quiet")]
-        #expect(AppModel.attentionCount(channels: channels, openChannelIDs: []) == 3)
-        #expect(AppModel.attentionCount(channels: channels, openChannelIDs: ["request", "finished", "unread"]) == 1)
-        #expect(AppModel.attentionCount(channels: [finished, unread], openChannelIDs: ["finished", "unread"]) == 0)
-        #expect(AppModel.attentionCount(channels: [], openChannelIDs: []) == 0)
+        let catalogState = ChannelCatalog(lead: testLeadProfile, channels: [request, finished, unread, testChannel(id: "quiet")])
+        let mock = MockTransport { request, _ in
+            if request.httpMethod == "POST" {
+                var held = MockResponse(status: 201)
+                held.keepOpen = true
+                return held
+            }
+            if request.url?.path == "/api/v1/channels" { return try .json(catalogState) }
+            throw URLError(.unsupportedURL)
+        }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "tbm-dock-\(UUID())", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let catalog = ChannelCatalogStore(api: try mock.api())
+        await catalog.refresh()
+        let outbox = ChannelOutbox(folder: folder)
+        catalog.outbox = outbox
+        defer { catalog.outbox = nil }
+        await outbox.settled()
+        let open: Set = ["request", "finished", "unread"]
+        #expect(AppModel.attentionCount(on: catalog, openChannelIDs: []) == 3)
+        #expect(AppModel.attentionCount(on: catalog, openChannelIDs: open) == 1, "An open request still counts")
+
+        let recounted = Mutex(false)
+        withObservationTracking {
+            _ = AppModel.attentionCount(on: catalog, openChannelIDs: [])
+        } onChange: {
+            recounted.withLock { $0 = true }
+        }
+        await outbox.send("Ship it", to: "request", on: catalog.api.baseURL, answering: 20)
+        #expect(recounted.withLock { $0 }, "Taking the reply recounts")
+        #expect(AppModel.attentionCount(on: catalog, openChannelIDs: []) == 2)
+        #expect(AppModel.attentionCount(on: catalog, openChannelIDs: open) == 0)
     }
 
     @MainActor @Test func windowsOnTheSameChannelIDOnTwoServersKeepTheirOwnComposers() throws {
