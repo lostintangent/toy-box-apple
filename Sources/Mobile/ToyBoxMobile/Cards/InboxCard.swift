@@ -736,3 +736,56 @@ private struct InboxCheckMark<Avatar: View>: View {
             }
     }
 }
+
+/// A list row and the card it opens into, at its top, as tall as the one leaving at first and as the
+/// one arriving once the card has opened or folded. The list sizes its cell to it on every frame, so
+/// the rows below move with the card and the row's clip, which the card fills, opens and closes from
+/// its top.
+struct InboxCardRowStack: Layout {
+    struct IsCard: LayoutValueKey {
+        static let defaultValue = false
+    }
+
+    /// The row's last heights as a row and as its card. A view on its way out leaves the layout at
+    /// once, though it still draws, so its height stays here.
+    struct Heights {
+        var row: CGFloat?
+        var card: CGFloat?
+    }
+
+    /// How far the row is from its row, at 0, to its card, at 1.
+    var progress: CGFloat
+
+    init(isCardOut: Bool) {
+        progress = isCardOut ? 1 : 0
+    }
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func makeCache(subviews: Subviews) -> Heights { Heights() }
+
+    // Rebuilding the cache as the card leaves would lose the height it folds from.
+    func updateCache(_ cache: inout Heights, subviews: Subviews) {}
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Heights) -> CGSize {
+        var width: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(proposal)
+            width = max(width, size.width)
+            if subview[IsCard.self] { cache.card = size.height } else { cache.row = size.height }
+        }
+        let row = cache.row ?? cache.card ?? 0
+        let card = cache.card ?? row
+        return CGSize(width: proposal.width ?? width, height: row + (card - row) * progress)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Heights) {
+        for subview in subviews {
+            subview.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top,
+                          proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
+    }
+}

@@ -317,6 +317,20 @@ struct InboxCardsTests {
         #expect(!cards.isFolding(readC, on: server.catalog), "Once it has folded, it's a row again")
     }
 
+    @Test func aCardTappedOpenIsOpeningUntilItsOpenHasPlayed() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)])
+        defer { server.end() }
+        let cards = cards()
+        let a = server.target("a"), b = server.target("b")
+        cards.open(a)
+        #expect(cards.opening == a, "The list scrolls it into view once it has its height")
+        cards.open(b)
+        beats.finish(.open)
+        #expect(cards.opening == b, "The first open ending leaves the newer one opening")
+        beats.finish(.open)
+        #expect(cards.opening == nil)
+    }
+
     @Test func aFoldedCardHoldsItsRowUntilTheFoldHasPlayed() async throws {
         let server = try await CardServer.start(waiting: [("a", 12)])
         defer { server.end() }
@@ -372,7 +386,10 @@ struct InboxCardsTests {
         cards.open(order[0], order: order)
         #expect(listed() == ["a", "b", "c"])
         cards.fold()
-        #expect(listed() == ["c", "a", "b"], "A card folded with nothing sent lets the list go")
+        #expect(listed() == ["a", "b", "c"], "and while it folds, since a row moving then leaves a gap")
+        beats.finish(.open)
+        beats.finish(.open)
+        #expect(listed() == ["c", "a", "b"], "A card folded with nothing sent lets the list go once it has")
 
         cards.message(c.target, order: order)
         let composer = cards.composer(for: c, on: server.catalog)

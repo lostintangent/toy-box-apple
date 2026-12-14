@@ -23,10 +23,14 @@ public final class InboxCards {
     public private(set) var isMessaging = false
     /// The row a lifted card shrinks back into from above the list, once it sends or lowers.
     package var landing: ChannelTarget? { currentLanding?.target }
-    private var currentLanding: Landing?
+    private var currentLanding: Beat?
+    /// The row whose card the person tapped open, until the open has played, so the list scrolls the
+    /// whole card into view once it has its height.
+    package var opening: ChannelTarget? { currentOpen?.target }
+    private var currentOpen: Beat?
     /// The row a card tapped open folds back into, until the fold has played.
     package var folding: ChannelTarget? { currentFold?.target }
-    private var currentFold: Landing?
+    private var currentFold: Beat?
     /// The latest choice to join a reply, which the card's field puts in through its own editor, so
     /// Undo takes it back out.
     public private(set) var addition: Addition?
@@ -55,9 +59,13 @@ public final class InboxCards {
         guard !isLifted, opened != target else { return }
         checks.clear(target)
         self.order = order
+        let open = Beat(target)
         checks.animate(.open) {
             opened = target
+            currentOpen = open
             currentLanding = nil
+        } completion: { [weak self] in
+            if self?.currentOpen == open { self?.currentOpen = nil }
         }
     }
 
@@ -78,7 +86,7 @@ public final class InboxCards {
     /// Reads `inbox`'s channel through `sequence`, so its messages through it leave as its card shrinks
     /// around the rest, or as it folds, once nothing is left for you, just as a tap folds it.
     public func read(through sequence: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) {
-        let fold = Landing(inbox.target)
+        let fold = Beat(inbox.target)
         // The catalog shows a read the moment it starts, so starting it here puts that in the motion.
         checks.animate(.open) {
             Task.immediate { await catalog.markRead(inbox.channel.id, through: sequence) }
@@ -112,7 +120,7 @@ public final class InboxCards {
     /// Folds the open card back into its row, or only `target`'s, unless its reply is lifted.
     public func fold(_ target: ChannelTarget? = nil) {
         guard let opened, target == nil || target == opened, !isLifted else { return }
-        let fold = Landing(opened)
+        let fold = Beat(opened)
         checks.animate(.open) {
             close()
             currentFold = fold
@@ -158,10 +166,11 @@ public final class InboxCards {
     }
 
     /// A server's channels in the order they had as the card opened, with any new ones after them,
-    /// while a card is open or landing and until the row its reply went to settles its check, so the
-    /// reply's own activity never moves a row out from under the card or its check.
+    /// while a card is open, landing or folding and until the row its reply went to settles its check,
+    /// so no activity moves a row out from under the card or its check. A row the list moves as the
+    /// card folds jumps to its new size, leaving a gap where the card was.
     package func ordered(_ channels: [Channel], on server: URL) -> [Channel] {
-        let holds = opened != nil || landing != nil || answered.map { checks[$0] != nil } == true
+        let holds = opened != nil || landing != nil || folding != nil || answered.map { checks[$0] != nil } == true
         return ChannelListing.ordered(channels, holding: holds ? order : nil, on: server)
     }
 
@@ -232,7 +241,7 @@ public final class InboxCards {
     /// Plays `change` in the shrink a sent card makes, with `target`'s card, if any, landing in its row
     /// until the shrink has played.
     private func land(_ target: ChannelTarget?, _ change: () -> Void) {
-        let landing = target.map(Landing.init)
+        let landing = target.map(Beat.init)
         checks.animate(.sent) {
             change()
             if let landing { currentLanding = landing }
@@ -243,9 +252,10 @@ public final class InboxCards {
 }
 
 extension InboxCards {
-    /// A card's shrink back into `target`'s row, each one its own, so one that ends never ends a newer
-    /// one, as when the card lifts and lowers again before it lands, or opens and folds again.
-    private struct Landing: Equatable {
+    /// A card opening from `target`'s row, folding or shrinking back into it, each one its own, so one
+    /// that ends never ends a newer one, as when the card lifts and lowers again before it lands, or
+    /// opens and folds again.
+    private struct Beat: Equatable {
         let target: ChannelTarget
         private let id = UUID()
 
