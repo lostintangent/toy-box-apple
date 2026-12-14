@@ -167,8 +167,8 @@ public final class InboxCards {
 
     /// A server's channels in the order they had as the card opened, with any new ones after them,
     /// while a card is open, landing or folding and until the row its reply went to settles its check,
-    /// so no activity moves a row out from under the card or its check. A row the list moves as the
-    /// card folds jumps to its new size, leaving a gap where the card was.
+    /// so no activity moves a row out from under the card or its check, where a row moved mid-fold
+    /// would jump to its new size and leave a gap.
     package func ordered(_ channels: [Channel], on server: URL) -> [Channel] {
         let holds = opened != nil || landing != nil || folding != nil || answered.map { checks[$0] != nil } == true
         return ChannelListing.ordered(channels, holding: holds ? order : nil, on: server)

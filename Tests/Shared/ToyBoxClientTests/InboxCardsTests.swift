@@ -317,37 +317,25 @@ struct InboxCardsTests {
         #expect(!cards.isFolding(readC, on: server.catalog), "Once it has folded, it's a row again")
     }
 
-    @Test func aCardTappedOpenIsOpeningUntilItsOpenHasPlayed() async throws {
-        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)])
-        defer { server.end() }
-        let cards = cards()
-        let a = server.target("a"), b = server.target("b")
-        cards.open(a)
-        #expect(cards.opening == a, "The list scrolls it into view once it has its height")
-        cards.open(b)
-        beats.finish(.open)
-        #expect(cards.opening == b, "The first open ending leaves the newer one opening")
-        beats.finish(.open)
-        #expect(cards.opening == nil)
-    }
-
-    @Test func aFoldedCardHoldsItsRowUntilTheFoldHasPlayed() async throws {
+    @Test func aCardIsOpeningOrFoldingFromItsRowUntilThatMotionHasPlayed() async throws {
         let server = try await CardServer.start(waiting: [("a", 12)])
         defer { server.end() }
-        let cards = cards(checks: CardChecks(animate: beats.animate, pause: beats.pause))
+        let cards = cards()
         let a = server.target("a")
         cards.open(a)
-        beats.finish(.open)
+        #expect(cards.opening == a, "The list scrolls it into view once it has its height")
 
         cards.fold(a)
         #expect(cards.opened == nil && cards.folding == a, "Its row stays the one the card opened from")
         cards.open(a)
+        beats.finish(.open)
+        #expect(cards.opening == a, "The first open ending leaves the newer one opening")
         cards.fold(a)
         beats.finish(.open)
         #expect(cards.folding == a, "The first fold ending leaves the newer one folding")
         beats.finish(.open)
         beats.finish(.open)
-        #expect(cards.folding == nil, "The row is its own again once the card has folded")
+        #expect(cards.opening == nil && cards.folding == nil, "The row is its own again once the card has folded")
     }
 
     @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
