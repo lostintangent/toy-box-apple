@@ -856,6 +856,7 @@ struct ShellTests {
         await catalog.refresh()
         let outbox = ChannelOutbox(folder: folder)
         catalog.outbox = outbox
+        defer { catalog.outbox = nil }
         await outbox.settled()
         let open: Set = ["request", "finished", "unread"]
         #expect(AppModel.attentionCount(on: catalog, openChannelIDs: []) == 3)
