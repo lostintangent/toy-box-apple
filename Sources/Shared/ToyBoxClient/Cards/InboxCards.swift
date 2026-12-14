@@ -107,7 +107,8 @@ public final class InboxCards {
         }
     }
 
-    /// Lowers and folds the card when the person goes somewhere from the list.
+    /// Lowers and folds the card when the person goes somewhere from the list, or its row leaves the
+    /// list, as when its server collapses.
     public func leave() {
         guard opened != nil || currentLanding != nil else { return }
         checks.animate(.open) {

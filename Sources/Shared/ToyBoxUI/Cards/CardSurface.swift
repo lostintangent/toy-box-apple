@@ -249,14 +249,16 @@ package struct CardLayout: Layout {
 extension View {
     /// Holds the list under its card. While the card is lifted, the list stops scrolling, leaves
     /// VoiceOver to the card and lets its dimmed rows ignore taps. `card` draws over the list from the
-    /// list's frame in global space. The card ends through `end` when anything in `context` changes,
-    /// the app leaves the foreground or the card's channel leaves `targets`. On the Mac, the window
-    /// resigning key or a click on the dimmed list ends it too.
+    /// list's frame in global space. The card ends through `end` when anything in `context` changes
+    /// or the card's channel leaves `targets`, and on the Mac on a click on the dimmed list. It comes
+    /// down through `lower`, which defaults to `end`, when the app leaves the foreground, or on the
+    /// Mac when the window resigns key.
     package func cardList<Card: View>(isLifted: Bool, target: ChannelTarget?, targets: [ChannelTarget],
                               endsWhenChanging context: [AnyHashable?], end: @escaping @MainActor () -> Void,
+                              lower: (@MainActor () -> Void)? = nil,
                               @ViewBuilder card: @escaping (_ list: CGRect) -> Card) -> some View {
         modifier(CardList(isLifted: isLifted, target: target, targets: targets, context: context,
-                          end: end, card: card))
+                          end: end, lower: lower ?? end, card: card))
     }
 }
 
@@ -266,6 +268,7 @@ private struct CardList<Card: View>: ViewModifier {
     let targets: [ChannelTarget]
     let context: [AnyHashable?]
     let end: @MainActor () -> Void
+    let lower: @MainActor () -> Void
     let card: (CGRect) -> Card
     @Environment(\.scenePhase) private var scenePhase
     #if os(macOS)
@@ -295,11 +298,11 @@ private struct CardList<Card: View>: ViewModifier {
                 if isGone { end() }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase != .active { end() }
+                if phase != .active { lower() }
             }
             #if os(macOS)
             .onChange(of: appearsActive) { _, active in
-                if !active { end() }
+                if !active { lower() }
             }
             #endif
     }
