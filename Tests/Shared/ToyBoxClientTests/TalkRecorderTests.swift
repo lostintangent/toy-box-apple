@@ -169,6 +169,38 @@ struct TalkRecorderTests {
         #expect(server.posts.isEmpty && server.outbox.messages(in: "test", on: server.catalog.api.baseURL).isEmpty)
     }
 
+    @Test func leavingWhileSendWaitsKeepsTheNoteInTheDraftAndTheNextNoteSendsOnlyItself() async throws {
+        let server = try await CardServer.start(channels: ["test"]) { post, _ in try CardServer.accepted(post) }
+        defer { server.end() }
+        let store = server.catalog.channel(id: "test")
+        draft.text = "An earlier draft"
+        let (left, next) = (LingeringRecognizer(), LingeringRecognizer())
+        let recorder = try await start(on: store, recognizers: [left, next])
+        defer { recorder.deactivate() }
+        left.send("Put the library", isFinal: true)
+        left.send("by the desks", isFinal: false)
+        let leftSend = Task { await recorder.send() }
+        try await eventually { recorder.phase == .sending }
+        recorder.leave()
+        let kept = "An earlier draft\n\nPut the library by the desks"
+        #expect(!recorder.isLifted && draft.text == kept, "Leaving keeps every shown word in the draft, unsent")
+
+        recorder.start(store, name: "Studio")
+        try await eventually { recorder.isListening }
+        next.send("And a lamp", isFinal: true)
+        next.finalWords = [("by the window", true)]
+        let nextSend = Task { await recorder.send() }
+        try await eventually { recorder.phase == .sending }
+        left.end()
+        await leftSend.value
+        #expect(recorder.phase == .sending, "The left note's Send leaves the next note's alone")
+        next.end()
+        await nextSend.value
+        try await eventually { server.outbox.messages(in: "test", on: server.catalog.api.baseURL).isEmpty }
+        #expect(server.posts.map(\.content) == ["And a lamp by the window"])
+        #expect(draft.text == kept)
+    }
+
     @Test func theCardStaysOnItsRowAndGrowsUpOnlyOnceItsBottomMeetsTheRooms() {
         let room = CGRect(x: 0, y: 8, width: 390, height: 600)
         let middle = CardPlacement(row: CGRect(x: 0, y: 200, width: 390, height: 72), room: room)
@@ -185,10 +217,14 @@ struct TalkRecorderTests {
     }
 
     /// Opens the recorder on the store's row, as the swipe does, once it's listening.
-    private func start(on store: ChannelStore, order: [ChannelTarget] = [],
+    /// Each note listens through the next of `recognizers`, or the shared one once they run out.
+    private func start(on store: ChannelStore, order: [ChannelTarget] = [], recognizers: [LingeringRecognizer] = [],
                        announce: @escaping @MainActor (String) -> Void = { _ in }) async throws -> TalkRecorder {
         var system = DictationSystem.scripted()
-        system.makeRecognizer = { [recognizer] _, _, _ in recognizer }
+        var recognizers = recognizers
+        system.makeRecognizer = { [recognizer] _, _, _ in recognizers.isEmpty ? recognizer as any DictationRecognizing : recognizers.removeFirst() }
+        // A last pass ends when the test ends it, never on the clock.
+        system.finalizeTimeout = .seconds(50)
         system.refreshNotifications = []
         let draft = draft
         let recorder = TalkRecorder(system: system, checks: checks, draft: { _ in draft }, announce: announce)
@@ -196,6 +232,39 @@ struct TalkRecorderTests {
         recorder.start(store, name: "Studio", order: order)
         try await eventually { recorder.isListening }
         return recorder
+    }
+}
+
+/// A transcriber whose last pass ends only when the test ends it, even after Cancel, as a slow one's can.
+@MainActor private final class LingeringRecognizer: DictationRecognizing {
+    var finalWords: [(String, Bool)] = []
+    private var onResult: (@MainActor (String, Bool) -> Void)?
+    private var finishing: CheckedContinuation<Void, Never>?
+    private var isEnded = false
+
+    func start(onListening: @escaping @MainActor () -> Void,
+               onResult: @escaping @MainActor (String, Bool) -> Void,
+               onLevel: @escaping @MainActor @Sendable (Double) -> Void,
+               onInterruption: @escaping @MainActor @Sendable () -> Void,
+               onFailure: @escaping @MainActor (any Error) -> Void) async throws {
+        self.onResult = onResult
+        onListening()
+    }
+
+    func send(_ text: String, isFinal: Bool) { onResult?(text, isFinal) }
+
+    func finish() async throws {
+        if !isEnded { await withCheckedContinuation { finishing = $0 } }
+        for (text, isFinal) in finalWords { onResult?(text, isFinal) }
+    }
+
+    func cancel() {}
+
+    /// Ends the last pass, now or as soon as it starts, delivering `finalWords`.
+    func end() {
+        isEnded = true
+        finishing?.resume()
+        finishing = nil
     }
 }
 

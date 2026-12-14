@@ -4,6 +4,7 @@
 
 ### Bugs/Polish
 
+- If you move away while a Talk note is still sending, what you said now waits in that channel's draft instead of being lost.
 - Tapping a channel now lifts its card straight up from the channel, like Talk and Message, and closing it sets it back down, so the list stays exactly where you left it instead of scrolling.
 
 ## iPhone 0.1.77
@@ -114,6 +115,7 @@
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.
 - Once you answer a question, the conversation and the Dock badge stop asking for your reply right away, even while a weak connection is still sending it, and ask again only if your reply couldn't be sent.
 - Right-clicking a channel in the sidebar now puts Pin, Archive and Edit at the top of its menu, so they're the first things you reach.
+- If you move away while a Talk note is still sending, what you said now waits in that channel's draft instead of being lost.
 
 ## iPhone 0.1.67
 
