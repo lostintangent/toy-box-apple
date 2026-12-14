@@ -89,6 +89,25 @@ struct InboxTests {
         #expect(Inbox().groups(in: [catalog])?.map(\.channel.id) == ["later"])
     }
 
+    @Test func aListThatShowsNoChannelKeepsOnlyTheOneYouPickOnceItEmpties() async throws {
+        let (catalog, list) = try await server([
+            listed("asked", at: "09:00", inbox: [message(6, at: "09:00", request: true)]),
+            listed("told", at: "10:00", inbox: [message(4, at: "10:00")]),
+        ])
+        let menu = Inbox()
+        #expect(menu.groups(in: [catalog])?.map(\.channel.id) == ["asked", "told"])
+
+        list.channels.withLock { $0[0] = listed("asked", at: "11:00") }
+        await catalog.refresh()
+        #expect(menu.groups(in: [catalog])?.map(\.channel.id) == ["told"],
+                "Like the menu bar's list, it keeps no channel it hasn't shown.")
+
+        menu.selection = try #require(menu.groups(in: [catalog])?.first).target
+        list.channels.withLock { $0[1] = listed("told", at: "12:00") }
+        await catalog.refresh()
+        #expect(menu.groups(in: [catalog])?.map(\.channel.id) == ["told"], "The one you pick stays once it empties.")
+    }
+
     @Test func thePageNeverSaysYouAreCaughtUpBeforeEveryServerAnswersButShowsWhatOneHas() async throws {
         let (quiet, _) = try await server([listed("quiet")])
         let silent = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in

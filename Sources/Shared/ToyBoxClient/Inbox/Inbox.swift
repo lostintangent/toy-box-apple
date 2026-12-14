@@ -24,39 +24,32 @@ public final class Inbox {
         }
     }
 
-    /// The channel you picked.
-    private var picked: ChannelTarget?
-    /// The first channel listed, which is yours until you pick another. Listing doesn't redraw the
-    /// page, so it's safe to do from the page's body.
+    /// The channel you picked, nil until you pick one.
+    public var selection: ChannelTarget?
+    /// The page's channel until you pick one: the first it showed. Keeping it doesn't redraw the page,
+    /// so it's safe to do from the page's body.
     @ObservationIgnored private var first: ChannelTarget?
 
     public init() {}
-
-    /// The channel you picked, or else the first one listed.
-    public var selection: ChannelTarget? {
-        get { picked ?? first }
-        set { picked = newValue }
-    }
 
     /// The channels with something for you, and the one you're in even once it empties. Nil while
     /// none is listed and a server hasn't answered or given up, so the page never says you're caught
     /// up before it knows. `open` is the channels open in a window, whose own stores are newer than
     /// the list.
     public func groups(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> [Group]? {
-        let listed = Self.listed(in: catalogs, open: open)
-        let kept = selection.flatMap { selected in listed.contains { $0.target == selected } ? selected : nil }
-        let groups = listed.filter { !$0.channel.inbox.isEmpty || $0.target == kept }
+        let kept = selection ?? first
+        let groups = Self.listed(in: catalogs, open: open).filter { !$0.channel.inbox.isEmpty || $0.target == kept }
         guard !groups.isEmpty || catalogs.allSatisfy({ $0.isLoaded || $0.connection == .cannotConnect })
         else { return nil }
-        let ordered = Self.ordered(groups)
-        // Until something lists, or after yours is archived or deleted, the first one is yours.
-        if kept == nil { first = ordered.first?.target }
-        return ordered
+        return Self.ordered(groups)
     }
 
-    /// The group the page shows: yours, or the first after yours is archived or deleted.
+    /// The group the page shows: the one you picked, or else the first listed, which stays as it
+    /// empties until you pick another. After either is archived or deleted, it's the first.
     public func selected(in groups: [Group]) -> Group? {
-        groups.first { $0.target == selection } ?? groups.first
+        let shown = groups.first { $0.target == selection ?? first } ?? groups.first
+        if selection == nil { first = shown?.target }
+        return shown
     }
 
     /// Where Next goes once yours empties: the first other channel with something for you.
