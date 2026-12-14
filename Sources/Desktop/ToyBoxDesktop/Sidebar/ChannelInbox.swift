@@ -56,7 +56,8 @@ struct ChannelInbox: View {
                 ChannelInboxCaughtUp(next: next, replying: $isReplying).frame(height: heldHeight)
             }
             ChannelInboxReply(session: session,
-                              prompt: inbox.isWaiting ? "Reply to \(ChannelAgent(id: inbox.channel.id, in: inbox.agents).name)"
+                              prompt: inbox.channel.attention == .waiting
+                                  ? "Reply to \(ChannelAgent(id: inbox.channel.id, in: inbox.agents).name)"
                                   : "Message the team",
                               isFocused: $isReplying, engaged: engaged, sent: sent)
         }
@@ -110,22 +111,14 @@ struct ChannelInbox: View {
         Task { await catalog.markRead(channelID, through: sequence) }
     }
 
-    /// A choice answers the channel's one open request at once, decided from the channel as the catalog
-    /// has it when it's clicked, and only once, so a click already on its way while the outbox answers
-    /// it sends nothing more. Otherwise it joins the reply once, which takes the focus so Return sends it.
+    /// A choice sends as the catalog decides when it's clicked, and otherwise joins the reply once,
+    /// which takes the focus so Return sends it.
     private func choose(_ label: String, answering request: Int, session: ChannelComposerSession) {
         engaged()
-        guard InboxCards.choiceSends(answering: request, channelID: inbox.channel.id, on: catalog) else {
+        Task {
+            guard await !catalog.choose(label, answering: request, in: inbox.channel.id, if: sent) else { return }
             session.addToReply(label)
             isReplying = true
-            return
-        }
-        guard let outbox = catalog.outbox else { return }
-        let channelID = inbox.channel.id, server = catalog.api.baseURL
-        Task {
-            // In the job that queues the reply, so a second click can't pass before the first queues.
-            guard !outbox.answers(request, in: channelID, on: server), sent() else { return }
-            await outbox.send(label, to: channelID, on: server, answering: request)
         }
     }
 }

@@ -198,24 +198,14 @@ public final class InboxCards {
         return composer
     }
 
-    /// Whether a choice sends as written: its request is the one open as the catalog has it now,
-    /// counting any the outbox is still answering, though the list no longer shows them. Otherwise it
-    /// joins the reply. What a choice shows and what its tap does both ask this.
-    public static func choiceSends(answering request: Int, channelID: String, on catalog: ChannelCatalogStore) -> Bool {
-        catalog.channels.first { $0.id == channelID }?.choiceSends(answering: request) == true
-    }
-
-    /// A choice tapped in its open card, decided when it's tapped. It sends as written while its
-    /// request is the one open, and otherwise joins the reply, focusing it.
+    /// A choice tapped in its open card, which sends as the catalog decides, landing the card, and
+    /// otherwise joins the reply, focusing it.
     public func choose(_ choice: String, answering request: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) async {
-        guard opened == inbox.target else { return }
-        guard Self.choiceSends(answering: request, channelID: inbox.channel.id, on: catalog) else {
-            addition = Addition(target: inbox.target, words: choice)
-            focusReply(inbox.target)
-            return
-        }
-        guard let outbox = catalog.outbox, takeReply(from: inbox) else { return }
-        await outbox.send(choice, to: inbox.channel.id, on: catalog.api.baseURL, answering: request)
+        guard opened == inbox.target,
+              await !catalog.choose(choice, answering: request, in: inbox.channel.id, if: { takeReply(from: inbox) })
+        else { return }
+        addition = Addition(target: inbox.target, words: choice)
+        focusReply(inbox.target)
     }
 
     /// Takes the choice waiting to join `target`'s reply, once, for the field to put in.
@@ -291,7 +281,6 @@ extension InboxCards {
         public var id: ChannelTarget { target }
         /// Its open requests and its unread messages for the user, oldest first.
         public var messages: [ChannelMessage] { channel.inbox }
-        public var isWaiting: Bool { messages.contains { $0.request == true } }
 
         /// The member who sent a message, or nil for the lead, the channel's usual voice, which the
         /// card doesn't name.
@@ -309,5 +298,23 @@ extension ChannelCatalogStore {
         channel.inbox.filter { message in
             message.request != true || outbox?.answers(message.sequence, in: channel.id, on: api.baseURL) != true
         }
+    }
+
+    /// Whether a choice sends as written: its request is the one open as the catalog has it now,
+    /// counting any the outbox is still answering, though the inbox no longer shows them. Otherwise it
+    /// joins the reply. What a choice shows and what its tap does both ask this.
+    public func choiceSends(answering request: Int, in channelID: String) -> Bool {
+        channels.first { $0.id == channelID }?.choiceSends(answering: request) == true
+    }
+
+    /// A choice tapped in a channel's inbox, decided as it's tapped: false when it joins the reply, for the
+    /// field beside it to put in so Undo takes it out, and otherwise sent as written once `takes` claims it,
+    /// unless the outbox is already answering its request, as when a tap was already on its way.
+    public func choose(_ choice: String, answering request: Int, in channelID: String,
+                       if takes: () -> Bool) async -> Bool {
+        guard choiceSends(answering: request, in: channelID) else { return false }
+        guard let outbox, !outbox.answers(request, in: channelID, on: api.baseURL), takes() else { return true }
+        await outbox.send(choice, to: channelID, on: api.baseURL, answering: request)
+        return true
     }
 }

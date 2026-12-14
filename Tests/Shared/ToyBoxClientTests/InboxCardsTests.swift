@@ -41,6 +41,8 @@ struct InboxCardsTests {
         // Taps already on their way as the card closed, while the server still lists the request.
         await cards.choose("Near the entrance", answering: 7, in: a, on: work.catalog)
         #expect(await composer.send { cards.takeReply(from: a) } == nil)
+        #expect(await work.catalog.choose("Near the entrance", answering: 7, in: "a", if: { true }),
+                "A host that takes every tap, like the Mac's Inbox page, finds the outbox answering it")
         #expect(work.outbox.messages(in: "a", on: work.catalog.api.baseURL).count == 1
                     && announcements == ["Reply sent in a"] && draft.text == "Beside the desks",
                 "Once its card has sent, a choice or Send sends nothing more and leaves the draft as it was")
@@ -88,7 +90,7 @@ struct InboxCardsTests {
         await server.outbox.send("Near the entrance", to: "a", on: server.catalog.api.baseURL, answering: 7)
 
         #expect(server.catalog.unanswered(a.channel).map(\.sequence) == [8], "The card shows only the newer request")
-        #expect(!InboxCards.choiceSends(answering: 8, channelID: a.channel.id, on: server.catalog),
+        #expect(!server.catalog.choiceSends(answering: 8, in: a.channel.id),
                 "Until the server has the reply, both are open, so its choice joins the reply")
     }
 
