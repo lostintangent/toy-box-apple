@@ -122,7 +122,7 @@ struct InboxCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel(channel.name)
             .accessibilityValue(channel.inboxSpoken ?? "")
-            .accessibilityHint("Collapses the inbox")
+            .accessibilityHint(isUp && !cards.isMessaging ? "Dismisses the keyboard" : "Collapses the inbox")
             .accessibilityFocused($headingFocused)
             Button { model.selection = inbox.target } label: {
                 // The card is the only way to its channel, so its › shows even where rows draw none.
