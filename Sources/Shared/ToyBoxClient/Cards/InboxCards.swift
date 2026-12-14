@@ -84,17 +84,22 @@ public final class InboxCards {
     }
 
     /// Reads `inbox`'s channel through `sequence`, so its messages through it leave as its card shrinks
-    /// around the rest, or as it folds, once nothing is left for you, just as a tap folds it.
+    /// around the rest, as a read on another device does, or as it folds, once nothing is left for you,
+    /// just as a tap folds it.
     public func read(through sequence: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) {
+        func markRead() { Task.immediate { await catalog.markRead(inbox.channel.id, through: sequence) } }
+        var read = inbox
+        if var channel = catalog.channels.first(where: { $0.id == inbox.channel.id }) {
+            channel.read(through: sequence)
+            read.channel.inbox = catalog.unanswered(channel)
+        }
+        // One that leaves you some starts outside any beat, as a read from elsewhere arrives, so the
+        // card resizes in its row's own motion.
+        guard isReadThrough(read, on: catalog) else { return markRead() }
         let fold = Beat(inbox.target)
-        // The catalog shows a read the moment it starts, so starting it here puts that in the motion.
+        // The catalog shows a read the moment it starts, so starting it here puts that in the fold.
         checks.animate(.open) {
-            Task.immediate { await catalog.markRead(inbox.channel.id, through: sequence) }
-            var read = inbox
-            if let channel = catalog.channels.first(where: { $0.id == inbox.channel.id }) {
-                read.channel.inbox = catalog.unanswered(channel)
-            }
-            guard isReadThrough(read, on: catalog) else { return }
+            markRead()
             close()
             currentFold = fold
         } completion: { [weak self] in

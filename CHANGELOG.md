@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.76
+
+### Bugs/Polish
+
+- When you read part of a card you have open, here or on another device, the card now shrinks smoothly around what's left instead of jumping.
+
 ## iPhone 0.1.75
 
 ### Bugs/Polish
