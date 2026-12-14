@@ -17,7 +17,7 @@ struct InboxCardsTests {
         beats = CardBeats()
     }
 
-    @Test func aChoiceSendsAsWrittenWhileItsRequestIsTheOneOpenOnItsOwnServer() async throws {
+    @Test func aChoiceSendsAsWrittenOnceWhileItsRequestIsTheOneOpenOnItsOwnServer() async throws {
         let home = try await CardServer.start(waiting: [("a", 12)])
         defer { home.end() }
         let work = try await CardServer.start(waiting: [("a", 7)]) { post, _ in
@@ -27,13 +27,23 @@ struct InboxCardsTests {
         var announcements: [String] = []
         let cards = cards { announcements.append($0) }
         let a = work.inbox("a")
+        let composer = cards.composer(for: a, on: work.catalog)
+        cards.open(a.target)
+        draft.text = "Beside the desks"
 
         await cards.choose("Near the entrance", answering: 7, in: a, on: work.catalog)
         #expect(work.outbox.messages(in: "a", on: work.catalog.api.baseURL).map(\.request) == [7],
                 "A choice answers its request")
         #expect(cards.addition == nil, "The card lets the reply go while it's still sending")
-        #expect(announcements == ["Reply sent in a"] && beats.motions == [.sent])
+        #expect(announcements == ["Reply sent in a"] && beats.motions == [.open, .sent])
         #expect(work.catalog.unanswered(a.channel).isEmpty, "The request leaves once the outbox has its reply")
+
+        // Taps already on their way as the card closed, while the server still lists the request.
+        await cards.choose("Near the entrance", answering: 7, in: a, on: work.catalog)
+        #expect(await composer.send { cards.takeReply(from: a) } == nil)
+        #expect(work.outbox.messages(in: "a", on: work.catalog.api.baseURL).count == 1
+                    && announcements == ["Reply sent in a"] && draft.text == "Beside the desks",
+                "Once its card has sent, a choice or Send sends nothing more and leaves the draft as it was")
 
         try await eventually(observing: work.mock) { work.mock.pendingResponseCount == 1 }
         #expect(work.posts.map(\.content) == ["Near the entrance"], "A choice goes as written")
@@ -92,10 +102,11 @@ struct InboxCardsTests {
         let composer = cards.composer(for: a, on: server.catalog)
         #expect(composer.draft === draft && cards.composer(for: a, on: server.catalog) === composer,
                 "The field edits the channel's own draft, through one session")
+        cards.open(a.target)
 
         draft.text = "  "
-        #expect(await composer.send { cards.sent(a) } == nil)
-        #expect(announcements.isEmpty && beats.motions.isEmpty, "Nothing to send lets go quietly")
+        #expect(await composer.send { cards.takeReply(from: a) } == nil)
+        #expect(announcements.isEmpty && beats.motions == [.open], "Nothing to send lets go quietly")
 
         draft.text = "Beside the desks"
         var takes = 0
@@ -103,9 +114,9 @@ struct InboxCardsTests {
             takes += 1
             #expect(draft.text == "Beside the desks" && server.savedCount == 0,
                     "The card lands as the outbox takes the reply, before it's saved, with the words still in the draft")
-            cards.sent(a)
+            return cards.takeReply(from: a)
         }
-        #expect(takes == 1 && beats.motions == [.sent] && announcements == ["Reply sent in a"])
+        #expect(takes == 1 && beats.motions == [.open, .sent] && announcements == ["Reply sent in a"])
         #expect(draft.text.isEmpty, "The draft clears once the reply is saved")
         #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).map(\.request) == [12],
                 "The reply answers through the newest open request")
@@ -123,6 +134,7 @@ struct InboxCardsTests {
         let cards = cards { announcements.append($0) }
         let b = server.inbox("b")
         let store = server.catalog.channel(id: "b")
+        cards.open(b.target)
         await cards.choose("Near the entrance", answering: 7, in: b, on: server.catalog)
 
         try await eventually { store.sending.map(\.state) == [.notSent] }
@@ -257,7 +269,7 @@ struct InboxCardsTests {
         cards.lift(a.target)
         draft.text = "Beside the desks"
 
-        await composer.send { cards.sent(a) }
+        await composer.send { cards.takeReply(from: a) }
         #expect(cards.landing == a.target && cards.opened == nil && !cards.isLifted)
         #expect(checks[a.target] == .sent, "Its row wears the check as the card lands")
         #expect(cards.landing == a.target, "The row lands until the card's shrink has played, however long it takes")
@@ -287,7 +299,7 @@ struct InboxCardsTests {
         cards.message(c.target, order: order)
         let composer = cards.composer(for: c, on: server.catalog)
         draft.text = "Ship it"
-        await composer.send { cards.sent(c) }
+        await composer.send { cards.takeReply(from: c) }
         #expect(cards.landing == c.target && listed() == ["a", "b", "c"], "The row stays put while its card lands")
         beats.finish(.sent)
         #expect(listed() == ["a", "b", "c"] && checks[c.target] == .sent, "and while it wears the check")

@@ -45,7 +45,7 @@ struct ChannelComposerSessionTests {
         #expect(draft.text == "Inter")
     }
 
-    @Test func aSendHandsTheDraftToTheOutboxAndFreesSendBeforeItsRequestEnds() async throws {
+    @Test func aSendHandsTheDraftToTheOutboxAndHoldsEverySessionOnItUntilSavedNotUntilItsRequestEnds() async throws {
         let folder = ChannelOutboxTests.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let served = ChannelOutboxTests.Served(ChannelOutboxTests.catalog())
@@ -68,13 +68,20 @@ struct ChannelComposerSessionTests {
 
         let draft = ComposerDraft(imageIsReadable: { _ in false })
         let session = ChannelComposerSession(store: store, draft: draft)
+        // Like the channel's own composer while its inbox card sends.
+        let other = ChannelComposerSession(store: store, draft: draft)
         draft.text = " First "
-        #expect(await session.send() != nil)
+        var otherCouldSend = true
+        #expect(await session.send {
+            otherCouldSend = other.canSend()
+            return true
+        } != nil)
+        #expect(!otherCouldSend, "Another session on the draft can't send the words being saved")
         #expect(draft.text.isEmpty)
         try await eventually(observing: mock) { mock.pendingCount(for: posts) == 1 }
         draft.text = "Second"
-        #expect(session.canSend())
-        #expect(await session.send() != nil)
+        #expect(session.canSend() && other.canSend())
+        #expect(await other.send() != nil)
         #expect(store.sending.map(\.text) == ["First", "Second"])
         #expect(served.posted.map(\.content) == ["First"])
 

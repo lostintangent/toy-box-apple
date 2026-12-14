@@ -157,16 +157,16 @@ public final class InboxCards {
         catalog.channels.first { $0.id == channelID }?.choiceSends(answering: request) == true
     }
 
-    /// A tapped choice, decided when it's tapped. It sends as written while its request is the one
-    /// open, and otherwise joins the reply, lifting its card.
+    /// A choice tapped in its open card, decided when it's tapped. It sends as written while its
+    /// request is the one open, and otherwise joins the reply, lifting its card.
     public func choose(_ choice: String, answering request: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) async {
+        guard opened == inbox.target else { return }
         guard Self.choiceSends(answering: request, channelID: inbox.channel.id, on: catalog) else {
             addition = Addition(target: inbox.target, words: choice)
             lift(inbox.target)
             return
         }
-        guard let outbox = catalog.outbox else { return }
-        sent(inbox)
+        guard let outbox = catalog.outbox, takeReply(from: inbox) else { return }
         await outbox.send(choice, to: inbox.channel.id, on: catalog.api.baseURL, answering: request)
     }
 
@@ -177,21 +177,21 @@ public final class InboxCards {
         return addition.words
     }
 
-    /// Lands `inbox`'s card as the outbox takes its reply, before the save, so the card starts
-    /// shrinking in the update that shows the reply. The reply settles every open request and reads
-    /// the channel.
-    public func sent(_ inbox: Inbox) {
+    /// Takes `inbox`'s reply as the outbox takes it, before the save, landing the card in the update
+    /// that shows the reply. False once the card has closed, so a tap already on its way, like a
+    /// second choice, doesn't send again. The reply settles every open request and reads the channel.
+    public func takeReply(from inbox: Inbox) -> Bool {
+        guard opened == inbox.target else { return false }
         // The card shrinks straight back into its row, which wears the check, and nothing else opens.
         // Each row's check settles on its own, so answering another card leaves this one's in place.
-        land(isLifted && opened == inbox.target ? inbox.target : nil) {
-            if opened == inbox.target {
-                isLifted = false
-                close()
-            }
+        land(isLifted ? inbox.target : nil) {
+            isLifted = false
+            close()
             checks.sent(inbox.target)
             answered = inbox.target
         }
         announce("Reply sent in \(inbox.channel.name)")
+        return true
     }
 
     /// Plays `change` in the shrink a sent card makes, with `target`'s card, if any, landing in its row

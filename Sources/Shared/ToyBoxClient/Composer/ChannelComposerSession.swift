@@ -6,7 +6,7 @@ import Observation
 public final class ChannelComposerSession {
     public let store: ChannelStore
     public let draft: ComposerDraft
-    public private(set) var isSubmitting = false
+    public var isSubmitting: Bool { draft.isSubmitting }
     private let isConnected: @MainActor () -> Bool
 
     /// `isConnected` is the channel's own connection by default. QuickSend and the menu bar pass the
@@ -26,14 +26,17 @@ public final class ChannelComposerSession {
     }
 
     /// Hands the draft to the outbox and clears it once the message is saved, unless it changed
-    /// meanwhile. `taken` runs as the outbox takes the message, before the save, so a card can land
-    /// in the same update that shows it. Returns the message's ID.
+    /// meanwhile. `takes` runs as the outbox takes the message, before the save, so a card can land
+    /// in the same update that shows it, or keep the draft when its reply has already gone. Returns
+    /// the message's ID.
     @discardableResult
-    public func send(taken: () -> Void = {}) async -> UUID? {
+    public func send(if takes: () -> Bool = { true }) async -> UUID? {
         guard canSend(), let outbox = store.outbox else { return nil }
         let revision = draft.revision
-        isSubmitting = true
-        defer { isSubmitting = false }
+        draft.isSubmitting = true
+        defer { draft.isSubmitting = false }
+        // Before the outbox's append and in its job, since after it SwiftUI shows the append on its own.
+        guard takes() else { return nil }
         let attachments = draft.attachments.map(\.attachment)
         // A sending video has no address to read a poster from, so it starts with the tray's.
         for (image, attachment) in zip(draft.attachments, attachments) where image.isVideo {
@@ -41,8 +44,6 @@ public final class ChannelComposerSession {
                 ChannelThumbnails.remember(poster, for: attachment, api: store.api)
             }
         }
-        // Before the append, in its job, since after it SwiftUI flushes the append as an update of its own.
-        taken()
         let id = await outbox.send(draft.text, attachments: attachments, to: store.id, on: store.api.baseURL)
         draft.clear(ifUnchanged: revision)
         return id

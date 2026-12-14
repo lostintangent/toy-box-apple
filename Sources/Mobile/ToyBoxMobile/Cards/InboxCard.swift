@@ -432,7 +432,7 @@ struct InboxReplyField: View {
     private func send() {
         guard canSend else { return }
         let session = session
-        Task { await session.send { cards.sent(inbox) } }
+        Task { await session.send { cards.takeReply(from: inbox) } }
     }
 }
 
