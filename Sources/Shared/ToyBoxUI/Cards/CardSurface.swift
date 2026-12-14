@@ -31,12 +31,12 @@ package enum CardMetrics {
 /// animation, so the surface's size always moves with its card's own transaction.
 package struct CardSurface: View {
     package struct Animations {
-        var base: Animation?
-        var wash: Animation?
-        var edge: Animation?
-        var shadow: Animation?
+        let base: Animation?
+        let wash: Animation?
+        let edge: Animation?
+        let shadow: Animation?
 
-        package init(base: Animation? = nil, wash: Animation? = nil, edge: Animation? = nil, shadow: Animation? = nil) {
+        package init(base: Animation?, wash: Animation?, edge: Animation?, shadow: Animation?) {
             self.base = base
             self.wash = wash
             self.edge = edge
@@ -48,14 +48,14 @@ package struct CardSurface: View {
     /// The edge's color, drawn at 30 percent.
     let tint: Color
     /// The list's own background, so the dimmed rows never show through.
-    var base = false
-    var wash = true
-    var edge = true
-    var shadow = false
-    var animations = Animations()
+    let base: Bool
+    let wash: Bool
+    let edge: Bool
+    let shadow: Bool
+    let animations: Animations
 
-    package init(surface: TranscriptSurface, tint: Color, base: Bool = false, wash: Bool = true, edge: Bool = true,
-                 shadow: Bool = false, animations: Animations = Animations()) {
+    package init(surface: TranscriptSurface, tint: Color, base: Bool, wash: Bool, edge: Bool, shadow: Bool,
+                 animations: Animations) {
         self.surface = surface
         self.tint = tint
         self.base = base
@@ -310,25 +310,15 @@ private struct CardList<Card: View>: ViewModifier {
     }
 }
 
-/// A lifted card's Cancel and Send, which the Mac sends with Return.
-package struct CardControls: View {
+/// The talk card's Cancel and Send, which the Mac sends with Return.
+struct CardControls: View {
     let canSend: Bool
     /// Keeps Send lit while the note's last words finish, so the circle never flickers gray.
     let isSending: Bool
-    let sendLabel: String
     let cancel: () -> Void
     let send: () -> Void
 
-    package init(canSend: Bool, isSending: Bool, sendLabel: String,
-                 cancel: @escaping () -> Void, send: @escaping () -> Void) {
-        self.canSend = canSend
-        self.isSending = isSending
-        self.sendLabel = sendLabel
-        self.cancel = cancel
-        self.send = send
-    }
-
-    package var body: some View {
+    var body: some View {
         // The circles keep their gap however far their hit targets reach past them.
         HStack(spacing: CardMetrics.controlGap - (CardMetrics.hitTarget - CardMetrics.control)) {
             Button(action: cancel) {
@@ -348,7 +338,7 @@ package struct CardControls: View {
                 .buttonStyle(.plain)
                 .disabled(!canSend)
                 .keyboardShortcut(Self.sendShortcut)
-                .accessibilityLabel(sendLabel)
+                .accessibilityLabel("Send to Lead")
         }
     }
 
