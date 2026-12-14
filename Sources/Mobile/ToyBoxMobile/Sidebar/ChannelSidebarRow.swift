@@ -31,7 +31,7 @@ struct ChannelSidebarRow: View {
             // The avatar keeps its own colors on the accent selection, as on the Mac.
             ChannelMark(channel.avatar, api: api, size: 28)
                 .inboxCheck(check)
-                .talkMark(talk)
+                .talkSlot(.mark, talk)
             VStack(alignment: .leading, spacing: 8) {
                 heading
                 Group {
@@ -41,7 +41,7 @@ struct ChannelSidebarRow: View {
                             if !working.isEmpty {
                                 AgentAvatarStack(agents: working, size: Self.faceSize, limit: 3)
                             }
-                            attentionMark.talkFades(talk)
+                            attentionMark.talkSlot(.trailing, talk)
                         }
                     } else {
                         // Line 2 keeps the faces' height whatever it shows, so the name and time
@@ -49,7 +49,7 @@ struct ChannelSidebarRow: View {
                         secondLine.frame(minHeight: hasSecondLine ? Self.faceSize : nil)
                     }
                 }
-                .talkLine(talk)
+                .talkSlot(.line, talk)
             }
         }
         .padding(.vertical, 12)
@@ -111,7 +111,7 @@ struct ChannelSidebarRow: View {
                 AgentAvatarStack(agents: working, size: Self.faceSize, limit: faceLimit)
                     .fixedSize()
             }
-            attentionMark.talkFades(talk).fixedSize()
+            attentionMark.talkSlot(.trailing, talk).fixedSize()
         }
     }
 
@@ -183,12 +183,12 @@ extension ChannelSidebarRow {
                             .foregroundStyle(ChannelInk.secondary(for: prominence))
                     }
                 }
-                .talkTime(talk)
+                .talkSlot(.time, talk)
                 if isCollapsed {
                     Image(systemName: "chevron.forward")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color(uiColor: prominence == .increased ? .white : .tertiaryLabel))
-                        .talkFades(talk)
+                        .talkSlot(.trailing, talk)
                         .opacity(opensChannel ? 1 : 0)
                         .accessibilityHidden(true)
                 }

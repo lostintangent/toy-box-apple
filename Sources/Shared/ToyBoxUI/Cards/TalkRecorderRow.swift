@@ -9,26 +9,11 @@ import SwiftUI
 // Both apps share it, the Mac at its own sizes.
 
 extension View {
-    /// The row's mark, which becomes the recorder's mic and then the done check.
-    package func talkMark(_ recorder: TalkRecorder?) -> some View {
-        modifier(TalkSlot(kind: .mark, recorder: recorder))
-    }
-
-    /// The row's last-activity time, which becomes the counter on the same baseline and trailing
-    /// edge, and marks where the row's text ends.
-    package func talkTime(_ recorder: TalkRecorder?) -> some View {
-        modifier(TalkSlot(kind: .time, recorder: recorder))
-    }
-
-    /// The row's trailing column, the chevron and attention mark, which leaves its space empty
-    /// until the card lands.
-    package func talkFades(_ recorder: TalkRecorder?) -> some View {
-        modifier(TalkSlot(kind: .trailing, recorder: recorder))
-    }
-
-    /// The row's second line, which gives way to the waveform while the card is lifted.
-    package func talkLine(_ recorder: TalkRecorder?) -> some View {
-        modifier(TalkSlot(kind: .line, recorder: recorder))
+    /// Lets the card swap the row's `kind` of slot once it grows from the row. The mark becomes the
+    /// mic and then the check, the last-activity time the counter on its baseline and trailing edge,
+    /// the second line the waveform, and the trailing column leaves its space empty until it lands.
+    package func talkSlot(_ kind: TalkSlot.Kind, _ recorder: TalkRecorder?) -> some View {
+        modifier(TalkSlot(kind: kind, recorder: recorder))
     }
 
     /// The row's accessibility value, its `details`, which the note's state replaces while the
@@ -56,43 +41,31 @@ extension View {
     }
 }
 
-private struct TalkGrownKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-private struct TalkTrailingInsetKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 0
+/// Whether the card has grown from the row, so the card's first frame draws the ordinary row, and
+/// how far before line 2's trailing edge the card's content ends. The list's own row follows from
+/// Send, so it already wears the card's check when the card hands it back.
+private struct TalkSlotsKey: EnvironmentKey {
+    static let defaultValue = (grown: false, trailingInset: CGFloat(0))
 }
 
 extension EnvironmentValues {
-    /// True once the card has grown from the row, so the card's first frame draws the ordinary row.
-    /// The list's own row follows from Send, so it already wears the card's check when the card
-    /// hands it back.
-    fileprivate var talkGrown: Bool {
-        get { self[TalkGrownKey.self] }
-        set { self[TalkGrownKey.self] = newValue }
-    }
-
-    /// How far before line 2's trailing edge the card's content ends.
-    fileprivate var talkTrailingInset: CGFloat {
-        get { self[TalkTrailingInsetKey.self] }
-        set { self[TalkTrailingInsetKey.self] = newValue }
+    fileprivate var talkSlots: (grown: Bool, trailingInset: CGFloat) {
+        get { self[TalkSlotsKey.self] }
+        set { self[TalkSlotsKey.self] = newValue }
     }
 }
 
 /// Where the row's mark ends, where its text ends, the time's trailing edge or nil when the time
 /// leads its own line, and where its second line ends.
-private struct TalkEndsKey: PreferenceKey {
-    struct Ends {
-        var mark: Anchor<CGPoint>?
-        var text: Anchor<CGPoint>?
-        var line: Anchor<CGPoint>?
-    }
+private struct TalkEnds: PreferenceKey {
+    var mark: Anchor<CGPoint>?
+    var text: Anchor<CGPoint>?
+    var line: Anchor<CGPoint>?
 
-    static let defaultValue = Ends()
-    static func reduce(value: inout Ends, nextValue: () -> Ends) {
+    static let defaultValue = TalkEnds()
+    static func reduce(value: inout TalkEnds, nextValue: () -> TalkEnds) {
         let next = nextValue()
-        value = Ends(mark: value.mark ?? next.mark, text: value.text ?? next.text, line: value.line ?? next.line)
+        value = TalkEnds(mark: value.mark ?? next.mark, text: value.text ?? next.text, line: value.line ?? next.line)
     }
 }
 
@@ -143,16 +116,9 @@ private struct TalkEndsKey: PreferenceKey {
 private struct TalkCard<Row: View>: View {
     let recorder: TalkRecorder
     let hold: TalkHold
-    /// The held row's content, in the card's space.
-    let cell: CGRect
-    /// How far past the cell's leading edge the row's mark ends.
-    let markEnd: CGFloat
-    /// How far before the cell's trailing edge the row's text ends.
-    let textInset: CGFloat
-    /// How far before the cell's trailing edge the row's second line ends.
-    let lineInset: CGFloat
-    /// The list's visible area, inside the safe area and any bottom bar.
-    let bounds: CGRect
+    let held: TalkHold.Cell
+    /// The list's visible area in the window, inside the safe area and any bottom bar.
+    let list: CGRect
     let onGlass: Bool
     /// The list's key focus, which the card takes while it's lifted.
     let focus: FocusState<TalkFocus?>.Binding
@@ -183,13 +149,16 @@ private struct TalkCard<Row: View>: View {
     #endif
 
     var body: some View {
+        // The held row's content and the list's visible area, in the card's space.
+        let cell = held.frame.offsetBy(dx: -list.minX, dy: -list.minY)
+        let bounds = CGRect(origin: .zero, size: list.size)
         let grown = hold.isGrown(recorder.target)
         let lifted = grown && recorder.isLifted
         let landed = recorder.phase == .landed
         let margin = TalkHold.Cell.cardMargin
         let room = bounds.insetBy(dx: 0, dy: Self.inset)
         let left = max(bounds.minX, cell.minX - TalkHold.Cell.cardLeading)
-        let right = min(bounds.maxX, cell.maxX - textInset + margin)
+        let right = min(bounds.maxX, cell.maxX - held.textInset + margin)
         // The counter, waveform, words and Send all end on the time's trailing edge.
         let contentEnd = right - margin
         // Cancel's trailing column returns as the card lands, past the card's edge, where the card
@@ -210,7 +179,7 @@ private struct TalkCard<Row: View>: View {
                 // with the row's own.
                 .mask(alignment: .leading) {
                     HStack(spacing: 0) {
-                        Rectangle().frame(width: markEnd + Self.reach)
+                        Rectangle().frame(width: held.markEnd + Self.reach)
                         Rectangle().animation(recorder.isLifted ? nil : .easeOut(duration: 0.15).delay(0.3)) {
                             $0.opacity(recorder.isLifted ? 1 : 0)
                         }
@@ -248,8 +217,7 @@ private struct TalkCard<Row: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fiveLines = $0 }
         }
         .background { surface(grown: grown, lifted: lifted) }
-        .environment(\.talkGrown, grown)
-        .environment(\.talkTrailingInset, cell.maxX - lineInset - contentEnd)
+        .environment(\.talkSlots, (grown, cell.maxX - held.lineInset - contentEnd))
         .allowsHitTesting(recorder.isLifted)
         // Leaves once its fill and row have faded over the list's own row.
         .animation(nil) { $0.opacity(landed ? 0 : 1) }
@@ -303,8 +271,7 @@ private struct TalkCard<Row: View>: View {
                     .foregroundStyle(ChannelInk.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            CardControls(canSend: recorder.canSend, isSending: recorder.phase == .sending,
-                         cancel: recorder.cancel, send: send)
+            controls
                 // Send's circle, not its hit target, ends on the card's content.
                 .padding([.trailing, .bottom], -(CardMetrics.hitTarget - CardMetrics.control) / 2)
                 .opacity(grown ? 1 : 0)
@@ -375,6 +342,52 @@ private struct TalkCard<Row: View>: View {
         .accessibilityFocused($wordsFocused)
     }
 
+    /// Cancel and Send, which the Mac sends with Return. Send stays lit while the note's last words
+    /// finish, so the circle never flickers gray.
+    private var controls: some View {
+        let isSending = recorder.phase == .sending
+        let active = recorder.canSend || isSending
+        // The circles keep their gap however far their hit targets reach past them.
+        return HStack(spacing: CardMetrics.controlGap - (CardMetrics.hitTarget - CardMetrics.control)) {
+            Button(action: recorder.cancel) {
+                Image(systemName: "xmark")
+                    .font(.system(size: CardMetrics.control * 14 / 32, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: CardMetrics.control, height: CardMetrics.control)
+                    .background(Color.primary.opacity(0.12), in: Circle())
+                    .frame(width: CardMetrics.hitTarget, height: CardMetrics.hitTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isSending)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("Cancel")
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: CardMetrics.control * 17 / 32, weight: .medium))
+                    .frame(width: CardMetrics.control, height: CardMetrics.control)
+                    .background(active ? Color.accentColor : Self.unavailable, in: Circle())
+                    .foregroundStyle(active ? .white : .secondary)
+                    .frame(width: CardMetrics.hitTarget, height: CardMetrics.hitTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!recorder.canSend)
+            #if os(macOS)
+            .keyboardShortcut(.defaultAction)
+            #else
+            .keyboardShortcut(.return, modifiers: .command)
+            #endif
+            .accessibilityLabel("Send to Lead")
+        }
+    }
+
+    #if os(macOS)
+    private static var unavailable: Color { Color(nsColor: .quaternaryLabelColor) }
+    #else
+    private static var unavailable: Color { Color(uiColor: .quaternaryLabel) }
+    #endif
+
     private func send() {
         Task { await recorder.send() }
     }
@@ -395,22 +408,20 @@ private struct TalkCard<Row: View>: View {
         let lift: Animation = lifted ? .easeInOut(duration: 0.2) : lands
         // Folded, the base matches the list's own background, so it's solid from the first frame
         // and the dimmed rows never show through. Only the wash fades in.
-        return CardSurface(surface: .user, tint: .accentColor, base: based, wash: filled, edge: edged, shadow: lifted,
-                           animations: .init(base: based ? nil : lands,
-                                             wash: filled ? (onGlass ? nil : .easeInOut(duration: 0.2)) : lands,
-                                             edge: onGlass && edged ? nil : lift, shadow: lift))
+        return CardSurface(surface: .user, tint: .accentColor, base: (based, based ? nil : lands),
+                           wash: (filled, filled ? (onGlass ? nil : .easeInOut(duration: 0.2)) : lands),
+                           edge: (edged, onGlass && edged ? nil : lift), shadow: (lifted, lift))
     }
 }
 
 /// One of the row's own slots, which the card swaps once it grows from the row: the mark, the time,
 /// the second line or the trailing column.
-private struct TalkSlot: ViewModifier {
-    enum Kind { case mark, time, line, trailing }
+package struct TalkSlot: ViewModifier {
+    package enum Kind { case mark, time, line, trailing }
 
     let kind: Kind
     let recorder: TalkRecorder?
-    @Environment(\.talkGrown) private var grown
-    @Environment(\.talkTrailingInset) private var trailingInset
+    @Environment(\.talkSlots) private var slots
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.backgroundProminence) private var prominence
@@ -429,7 +440,7 @@ private struct TalkSlot: ViewModifier {
         (0..<TalkRecorder.sampleCount).map { level * (0.45 + 0.55 * abs(sin(Double($0) * 0.9))) }
     }
 
-    @ViewBuilder func body(content: Content) -> some View {
+    @ViewBuilder package func body(content: Content) -> some View {
         switch kind {
         case .mark: mark(content)
         case .time: time(content)
@@ -472,13 +483,13 @@ private struct TalkSlot: ViewModifier {
                 avatar.transition(.identity)
             }
         }
-        .transformAnchorPreference(key: TalkEndsKey.self, value: .trailing) { ends, anchor in
+        .transformAnchorPreference(key: TalkEnds.self, value: .trailing) { ends, anchor in
             if recorder != nil { ends.mark = anchor }
         }
     }
 
     private func glyph(_ recorder: TalkRecorder) -> CardMark.Glyph {
-        guard grown else { return .channel }
+        guard slots.grown else { return .channel }
         return switch recorder.phase {
         case .recording, .sending: .mic
         case .sent, .landed, .cancelled, nil: recorder.isChecked ? .check : .channel
@@ -488,7 +499,7 @@ private struct TalkSlot: ViewModifier {
     /// The counter or Offline in place of the row's time. Each face leaves with a blur and fade,
     /// then the next fades in, so two never show together.
     private func time(_ content: Content) -> some View {
-        let face = grown ? recorder?.timeSlot : nil
+        let face = slots.grown ? recorder?.timeSlot : nil
         let replaced = face != nil
         // The time trails the title, or leads its own line below it at accessibility sizes.
         let edge: HorizontalAlignment = dynamicTypeSize.isAccessibilitySize ? .leading : .trailing
@@ -522,7 +533,7 @@ private struct TalkSlot: ViewModifier {
                         .animation(Self.exit)))
             }
         }
-        .transformAnchorPreference(key: TalkEndsKey.self, value: .trailing) { ends, anchor in
+        .transformAnchorPreference(key: TalkEnds.self, value: .trailing) { ends, anchor in
             if recorder != nil, !dynamicTypeSize.isAccessibilitySize { ends.text = anchor }
         }
     }
@@ -530,13 +541,13 @@ private struct TalkSlot: ViewModifier {
     /// The waveform in place of the row's second line, as bars that flow out of the mic down the
     /// row, newest at the leading edge.
     private func line(_ content: Content) -> some View {
-        let shows = grown && recorder?.isLifted == true
+        let shows = slots.grown && recorder?.isLifted == true
         return content
             .modifier(TalkFaceExit(gone: shows))
             // Line 2 leaves quickly, and returns over the second half of the card's shrink.
             .animation(shows ? .easeOut(duration: 0.15) : .easeIn(duration: 0.175).delay(0.175), value: shows)
             .frame(minHeight: shows ? 18 : nil)
-            .transformAnchorPreference(key: TalkEndsKey.self, value: .trailing) { ends, anchor in
+            .transformAnchorPreference(key: TalkEnds.self, value: .trailing) { ends, anchor in
                 if recorder != nil { ends.line = anchor }
             }
             // The waveform overflows line 2's slot instead of resizing it, so the mark stays put. It
@@ -553,7 +564,7 @@ private struct TalkSlot: ViewModifier {
                                              startPoint: .leading, endPoint: .trailing))
                         .animation(.easeOut(duration: 0.2), value: listening)
                         .frame(height: Self.waveformHeight)
-                        .padding(.trailing, trailingInset)
+                        .padding(.trailing, slots.trailingInset)
                         .transition(.asymmetric(
                             insertion: .modifier(active: TalkRise(scale: 0.2), identity: TalkRise(scale: 1))
                                 .combined(with: .opacity),
@@ -565,7 +576,7 @@ private struct TalkSlot: ViewModifier {
     /// The chevron and attention mark, which fade out with the time, and back as Send's card lands
     /// or as Cancel's starts to shrink.
     private func trailing(_ content: Content) -> some View {
-        let fades = grown && recorder?.hidesTrailingColumn == true
+        let fades = slots.grown && recorder?.hidesTrailingColumn == true
         return content
             .opacity(fades ? 0 : 1)
             .animation(fades ? .easeIn(duration: 0.15) : .easeOut(duration: 0.4), value: fades)
@@ -672,7 +683,7 @@ private struct TalkRow: ViewModifier {
         content
             // From Send, the row wears the card's check beneath it, so it carries it on as the
             // card lands.
-            .environment(\.talkGrown, isGrown && !recorder.isLifted)
+            .transformEnvironment(\.talkSlots) { $0.grown = isGrown && !recorder.isLifted }
             .animation(nil) { $0.opacity(isCovered ? 0 : 1) }
             .opacity(isDimmed ? 0.4 : 1)
             .animation(.easeInOut(duration: 0.25), value: isDimmed)
@@ -683,7 +694,7 @@ private struct TalkRow: ViewModifier {
             .selectionDisabled(isHeld && recorder.isLifted)
             .accessibilityHidden(isDrawn)
             .accessibilityFocused($focused)
-            .backgroundPreferenceValue(TalkEndsKey.self) { ends in
+            .backgroundPreferenceValue(TalkEnds.self) { ends in
                 // Only the held row reports its frame, which it does as soon as the recorder holds it.
                 if isHeld {
                     Color.clear.onGeometryChange(for: TalkHold.Cell.self) { proxy in
@@ -747,11 +758,8 @@ private struct TalkList<Row: View>: ViewModifier {
             .environment(hold)
             .cardList(isLifted: recorder.isLifted, target: recorder.target, targets: targets,
                       endsWhenChanging: context, end: recorder.leave) { list in
-                if let target = recorder.target, let cell = hold.cell, cell.target == target {
-                    TalkCard(recorder: recorder, hold: hold, cell: cell.frame.offsetBy(dx: -list.minX, dy: -list.minY),
-                             markEnd: cell.markEnd, textInset: cell.textInset, lineInset: cell.lineInset,
-                             bounds: CGRect(origin: .zero, size: list.size),
-                             onGlass: onGlass, focus: $focus) {
+                if let target = recorder.target, let held = hold.cell, held.target == target {
+                    TalkCard(recorder: recorder, hold: hold, held: held, list: list, onGlass: onGlass, focus: $focus) {
                         row(target)
                     }
                 }
