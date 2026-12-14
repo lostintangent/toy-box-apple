@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.77
+
+### Bugs/Polish
+
+- A card you have open now resizes smoothly every time a new message arrives or you read part of it, instead of sometimes jumping.
+
 ## iPhone 0.1.76
 
 ### Bugs/Polish
