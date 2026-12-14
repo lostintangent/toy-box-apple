@@ -188,7 +188,7 @@ struct InboxCardsTests {
         #expect(cards.opened == nil && cards.folding == a, "and the next one folds the card")
         #expect(draft.text == "On it", "Its words stay in the channel's draft through both")
 
-        cards.message(c)
+        cards.open(c, messaging: true)
         cards.back()
         #expect(cards.opened == nil && !cards.isMessaging && cards.landing == c,
                 "A card from Message lands back in its row in one step, as a send does")
@@ -202,9 +202,9 @@ struct InboxCardsTests {
         let (a, c) = (server.target("a"), server.target("c"))
         cards.open(a)
 
-        cards.message(c)
+        cards.open(c, messaging: true)
         #expect(cards.opened == c && cards.isReplyFocused && cards.isMessaging, "A quiet row's card opens for typing")
-        cards.message(a)
+        cards.open(a, messaging: true)
         #expect(cards.opened == c, "Another row's Message waits until this one closes")
         draft.text = "Ship it"
         cards.lower()
@@ -225,16 +225,16 @@ struct InboxCardsTests {
         let cards = cards(checks: checks)
         let (b, c) = (server.target("b"), server.target("c"))
 
-        cards.message(c)
+        cards.open(c, messaging: true)
         cards.lower()
         #expect(cards.landing == c && cards.opened == nil, "A card from Message lands as its plain row")
         #expect(checks[c] == nil, "Nothing sent, so the row wears no check")
         beats.finish(.sent)
         #expect(cards.landing == nil)
 
-        cards.message(c)
+        cards.open(c, messaging: true)
         cards.lower()
-        cards.message(c)
+        cards.open(c, messaging: true)
         #expect(cards.landing == nil, "Opening it again before it lands ends that landing")
         cards.lower()
         beats.finish(.sent)
@@ -242,9 +242,9 @@ struct InboxCardsTests {
         beats.finish(.sent)
         #expect(cards.landing == nil)
 
-        cards.message(c)
+        cards.open(c, messaging: true)
         cards.lower()
-        cards.message(b)
+        cards.open(b, messaging: true)
         #expect(cards.landing == nil, "Another card opening ends the last one's landing, so only it holds the row")
     }
 
@@ -254,7 +254,7 @@ struct InboxCardsTests {
         let cards = cards(checks: CardChecks(animate: beats.animate, pause: beats.pause))
         let (a, c) = (server.target("a"), server.target("c"))
 
-        cards.message(c)
+        cards.open(c, messaging: true)
         cards.lower()
         cards.open(a)
         #expect(cards.landing == nil && cards.opened == a, "Its copy would otherwise draw over the row that opened")
@@ -264,7 +264,7 @@ struct InboxCardsTests {
         cards.leave()
         #expect(cards.landing == nil && cards.opened == nil && cards.folding == a)
 
-        cards.message(c)
+        cards.open(c, messaging: true)
         cards.lower()
         cards.leave()
         #expect(cards.landing == nil, "A card from Message has already folded, and its landing still ends")
@@ -406,7 +406,7 @@ struct InboxCardsTests {
         beats.finish(.open)
         #expect(listed() == ["c", "a", "b"], "A card folded with nothing sent lets the list go once it has")
 
-        cards.message(c.target, order: order)
+        cards.open(c.target, order: order, messaging: true)
         let composer = cards.composer(for: c, on: server.catalog)
         draft.text = "Ship it"
         await composer.send { cards.takeReply(from: c) }

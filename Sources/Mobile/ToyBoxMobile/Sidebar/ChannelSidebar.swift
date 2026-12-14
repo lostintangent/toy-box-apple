@@ -255,7 +255,7 @@ struct ChannelSidebar: View {
             // lingers after Back on the folded phone.
             .talkRow(target, recorder: talk, offered: !searchFocused.wrappedValue && !isCardOut,
                      line: rows.hiddenLines.contains(target) ? .hidden : isCollapsed ? .visible : .automatic,
-                     message: { cards.message(target, order: listed.map(\.target)) }) {
+                     message: { cards.open(target, order: listed.map(\.target), messaging: true) }) {
                 talk(to: item)
             }
             .background { TalkRowLine(isHidden: talk.hiddenLines.contains(target) || rows.hiddenLines.contains(target)) }

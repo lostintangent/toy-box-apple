@@ -37,8 +37,6 @@ struct InboxCard: View {
     @ViewState private var held: InboxCards.Inbox?
 
     var body: some View {
-        // A read here folds the card as it reads, so this folds one read anywhere else.
-        let isReadThrough = cards.isReadThrough(inbox, on: catalog)
         let isFolding = cards.isFolding(inbox, on: catalog)
         let shown = isFolding ? held ?? inbox : inbox
         let messages = shown.messages
@@ -84,8 +82,10 @@ struct InboxCard: View {
         .onChange(of: inbox, initial: true) { _, inbox in
             if !isFolding { held = inbox }
         }
-        .onChange(of: isReadThrough, initial: true) { _, isReadThrough in
-            if isReadThrough { cards.fold(inbox.target) }
+        // A read here folds the card as it reads, so this folds one read anywhere else. One already
+        // folding isn't open, so folding it again does nothing.
+        .onChange(of: isFolding, initial: true) { _, isFolding in
+            if isFolding { cards.fold(inbox.target) }
         }
         // A card tapped open starts VoiceOver at its heading. Message's starts at its reply.
         .onChange(of: cards.opened == inbox.target, initial: true) { _, isOpen in
