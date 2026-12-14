@@ -311,7 +311,7 @@ private struct CardList<Card: View>: ViewModifier {
 /// A lifted card's Cancel and Send, which the Mac sends with Return.
 package struct CardControls: View {
     let canSend: Bool
-    /// Keeps Send lit for the moment its message is saved, so the circle never flickers gray.
+    /// Keeps Send lit while the note's last words finish, so the circle never flickers gray.
     let isSending: Bool
     let sendLabel: String
     let cancel: () -> Void
