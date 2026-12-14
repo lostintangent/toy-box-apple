@@ -303,8 +303,7 @@ private struct TalkCard<Row: View>: View {
                     .foregroundStyle(ChannelInk.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            CardControls(canSend: recorder.canSend,
-                         isSending: recorder.phase == .sending, sendLabel: "Send to Lead",
+            CardControls(canSend: recorder.canSend, isSending: recorder.phase == .sending,
                          cancel: recorder.cancel, send: send)
                 // Send's circle, not its hit target, ends on the card's content.
                 .padding([.trailing, .bottom], -(CardMetrics.hitTarget - CardMetrics.control) / 2)

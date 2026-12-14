@@ -495,15 +495,6 @@ private extension VerticalAlignment {
     static let inboxReplyWhole = VerticalAlignment(InboxReplyWhole.self)
 }
 
-private extension CardSurface {
-    /// A card that waits for you wears the request's wash, and one with only messages the agent bubble's.
-    init(waiting: Bool, base: Bool = false, wash: Bool = true, edge: Bool = true, shadow: Bool = false,
-         animations: Animations = Animations()) {
-        self.init(surface: waiting ? .pendingAgent : .agent, tint: waiting ? .orange : .secondary, base: base,
-                  wash: wash, edge: edge, shadow: shadow, animations: animations)
-    }
-}
-
 extension View {
     /// The row's avatar, which wears the done check once the row's reply sends from its card, then
     /// settles back to the channel's own avatar.
@@ -742,7 +733,10 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
             .fixedSize(horizontal: false, vertical: true)
             .clipShape(CardShape())
             .backgroundPreferenceValue(InboxCardWaits.self) { waits in
-                CardSurface(waiting: waits ?? waited, base: isOpen, wash: isOpen, edge: isOpen, shadow: isOpen,
+                // A card that waits for you wears the request's wash, and one with only messages the agent bubble's.
+                let waits = waits ?? waited
+                CardSurface(surface: waits ? .pendingAgent : .agent, tint: waits ? .orange : .secondary,
+                            base: isOpen, wash: isOpen, edge: isOpen, shadow: isOpen,
                             animations: .init(base: isOpen ? nil : lands, wash: shows, edge: shows, shadow: shows))
             }
             .onPreferenceChange(InboxCardWaits.self) { waits in
