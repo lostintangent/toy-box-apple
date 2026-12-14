@@ -1,5 +1,7 @@
 import ToyBoxKit
 import Foundation
+import Observation
+import Synchronization
 import Testing
 @testable import ToyBoxClient
 import ToyBoxTesting
@@ -71,12 +73,18 @@ struct ChannelComposerSessionTests {
         // Like the channel's own composer while its inbox card sends.
         let other = ChannelComposerSession(store: store, draft: draft)
         draft.text = " First "
-        var otherCouldSend = true
-        #expect(await session.send {
-            otherCouldSend = other.canSend()
-            return true
-        } != nil)
-        #expect(!otherCouldSend, "Another session on the draft can't send the words being saved")
+        let changed = Mutex(false)
+        withObservationTracking { _ = other.canSend() } onChange: { changed.withLock { $0 = true } }
+        var changedBeforeTaking = true
+        let sending = Task.immediate {
+            await session.send {
+                changedBeforeTaking = changed.withLock { $0 }
+                return true
+            }
+        }
+        #expect(!changedBeforeTaking, "Nothing a view reads changes before `takes`, so a card lands in one update")
+        #expect(!other.canSend(), "Another session on the draft can't send the words being saved")
+        #expect(await sending.value != nil)
         #expect(draft.text.isEmpty)
         try await eventually(observing: mock) { mock.pendingCount(for: posts) == 1 }
         draft.text = "Second"

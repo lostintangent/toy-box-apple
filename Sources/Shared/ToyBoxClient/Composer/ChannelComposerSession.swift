@@ -33,10 +33,11 @@ public final class ChannelComposerSession {
     public func send(if takes: () -> Bool = { true }) async -> UUID? {
         guard canSend(), let outbox = store.outbox else { return nil }
         let revision = draft.revision
+        // Before anything a view reads changes, the outbox's append included, since SwiftUI draws a
+        // change already waiting in an update of its own before the card's landing animates.
+        guard takes() else { return nil }
         draft.isSubmitting = true
         defer { draft.isSubmitting = false }
-        // Before the outbox's append and in its job, since after it SwiftUI shows the append on its own.
-        guard takes() else { return nil }
         let attachments = draft.attachments.map(\.attachment)
         // A sending video has no address to read a poster from, so it starts with the tray's.
         for (image, attachment) in zip(draft.attachments, attachments) where image.isVideo {

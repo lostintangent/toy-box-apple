@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import Synchronization
 import Testing
 @testable import ToyBoxClient
 import ToyBoxTesting
@@ -29,7 +30,7 @@ struct DictationTests {
         #expect(DictationTranscript.join("Hello\n", "world") == "Hello\nworld")
     }
 
-    @Test func sendingWaitsForFinalWordsAndKeepsUnconfirmedWordsUnsent() async throws {
+    @Test func sendingWaitsOnlyForFinalWordsAndKeepsUnconfirmedWordsUnsent() async throws {
         var revision = UUID()
         let recognizer = ManualDictationRecognizer()
         var system = DictationSystem.manual(recognizer)
@@ -40,6 +41,11 @@ struct DictationTests {
         dictation.draftRevision = { revision }
         await dictation.refresh()
         defer { dictation.deactivate() }
+
+        let held = Mutex(false)
+        withObservationTracking { _ = dictation.holdsSend } onChange: { held.withLock { $0 = true } }
+        #expect(await dictation.stop(.send))
+        #expect(!held.withLock { $0 }, "With nothing to wait for, a send holds nothing, so it redraws nothing")
 
         dictation.toggle()
         try await eventually { dictation.phase == .listening }

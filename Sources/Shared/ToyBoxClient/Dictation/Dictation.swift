@@ -399,8 +399,10 @@ package final class Dictation {
     /// send holds Send while it waits, and clears the unsent notice once it can go ahead.
     @discardableResult
     package func stop(_ reason: StopReason = .button) async -> Bool {
-        if reason == .send { holdsSend = true }
-        defer { if reason == .send { holdsSend = false } }
+        // Only a wait holds Send, since a hold set and cleared at once still redraws what reads it.
+        let holds = reason == .send && (phase == .listening || phase == .finishing)
+        if holds { holdsSend = true }
+        defer { if holds { holdsSend = false } }
         let finalized: Bool
         switch phase {
         case .downloading where reason == .send:
