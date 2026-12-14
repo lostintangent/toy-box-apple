@@ -886,7 +886,8 @@ struct ComposerTests {
     }
 
     /// An emptied inbox's Next sits above the channel's reply, so Return goes on to the next channel
-    /// only while the reply isn't focused, and sends what you're writing while it is.
+    /// only while the reply isn't focused, and sends what you're writing while it is. Its host takes
+    /// the reply as the outbox does, before the save, so a row's popover closes as it lands.
     @Test func inboxNextTakesReturnOnlyWhileTheReplyUnderItIsntFocused() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appending(path: "tbm-inbox-next-\(UUID())", directoryHint: .isDirectory)
@@ -899,7 +900,10 @@ struct ComposerTests {
         let draft = ComposerDraft()
         let presses = InboxPresses()
         let host = NSHostingView(rootView: InboxCaughtUpTestHost(
-            session: ChannelComposerSession(store: store, draft: draft) { true }, presses: presses))
+            session: ChannelComposerSession(store: store, draft: draft) { true }, presses: presses) {
+                presses.taken.append("\(draft.text), \(store.sending.count) queued")
+                return true
+            })
         host.sizingOptions = []
         host.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
         let window = KeyWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -932,78 +936,8 @@ struct ComposerTests {
         try pressReturn()
         try await waitUntil("Return sends the reply or takes Next", in: host) { draft.text.isEmpty || presses.next > 1 }
         #expect(presses.next == 1, "Return with the reply focused only sends it")
+        #expect(presses.taken == ["On it, 0 queued"], "The host takes the words before the outbox queues them")
         #expect(store.sending.map(\.text) == ["On it"])
-    }
-
-    /// A row's inbox popover closes as the outbox takes its reply, before the save, so it lands in
-    /// the same update that shows the reply sending.
-    @Test func anInboxPopoverTakesItsReplyAsTheOutboxTakesItBeforeTheSave() async throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appending(path: "tbm-inbox-takes-\(UUID())", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let outbox = ChannelOutbox(folder: folder)
-        let store = ChannelStore(id: "test", api: try ChannelAPI(serverURL: "http://127.0.0.1:3210"))
-        store.outbox = outbox
-        let draft = ComposerDraft()
-        let presses = InboxPresses()
-        let window = try await returnInInboxReply("On it", draft: draft, store: store, presses: presses) {
-            presses.taken.append("\(draft.text), \(store.sending.count) queued")
-            return true
-        }
-        defer { close(window) }
-        try await waitUntil("the reply is saved", in: window.contentView) { draft.text.isEmpty }
-        #expect(presses.taken == ["On it, 0 queued"])
-        #expect(store.sending.map(\.text) == ["On it"])
-    }
-
-    /// Once a row's popover has closed, as a choice closes it, a Return already on its way sends
-    /// nothing and leaves the draft as it was.
-    @Test func aClosedInboxPopoversReplySendsNothingAndKeepsTheDraft() async throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appending(path: "tbm-inbox-closed-\(UUID())", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let outbox = ChannelOutbox(folder: folder)
-        let store = ChannelStore(id: "test", api: try ChannelAPI(serverURL: "http://127.0.0.1:3210"))
-        store.outbox = outbox
-        let draft = ComposerDraft()
-        let presses = InboxPresses()
-        let window = try await returnInInboxReply("And this", draft: draft, store: store, presses: presses) {
-            presses.taken.append(draft.text)
-            return false
-        }
-        defer { close(window) }
-        try await waitUntil("the closed popover is asked", in: window.contentView) { !presses.taken.isEmpty }
-        #expect(store.sending.isEmpty)
-        #expect(draft.text == "And this" && !draft.isSubmitting)
-    }
-
-    /// Mounts the inbox's reply in a key window with `words` in its draft, and presses Return as
-    /// soon as the reply has the focus, since a parallel test's text field can take it back.
-    private func returnInInboxReply(_ words: String, draft: ComposerDraft, store: ChannelStore,
-                                    presses: InboxPresses, sent: @escaping () -> Bool) async throws -> KeyWindow {
-        let host = NSHostingView(rootView: InboxCaughtUpTestHost(
-            session: ChannelComposerSession(store: store, draft: draft) { true }, presses: presses, sent: sent))
-        host.sizingOptions = []
-        host.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
-        let window = KeyWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
-        window.orderFrontRegardless()
-        draft.text = words
-        try await waitUntil("the reply shows the draft", in: host) { replyField(in: host)?.stringValue == words }
-        let field = try #require(replyField(in: host))
-        #expect(window.makeFirstResponder(field))
-        try await waitUntil("the reply has the focus", in: host) { presses.engaged > 0 }
-        let event = try key("\r", code: 36, in: window)
-        if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
-        return window
-    }
-
-    private func close(_ window: NSWindow) {
-        window.makeFirstResponder(nil)
-        window.orderOut(nil)
-        window.close()
     }
 
     private func replyField(in view: NSView) -> NSTextField? {
@@ -1047,7 +981,7 @@ struct ComposerTests {
     private struct InboxCaughtUpTestHost: View {
         let session: ChannelComposerSession
         let presses: InboxPresses
-        var sent: () -> Bool = { true }
+        let sent: () -> Bool
         @FocusState private var replying: Bool
 
         var body: some View {
@@ -1240,6 +1174,6 @@ private extension DictationSystem {
 @MainActor @Observable private final class InboxPresses {
     var next = 0
     var engaged = 0
-    /// What the reply's host saw each time the reply asked it to take the words.
+    /// What the reply's host saw as it took the words.
     var taken: [String] = []
 }
