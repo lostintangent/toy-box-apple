@@ -349,7 +349,7 @@ struct ChannelSidebar: View {
         return ChannelSidebarRow(
             channel: channel, agents: agents,
             working: listing.working(channel, agents: agents),
-            attention: channel.sidebarAttention(isOpen: model.openChannels.contains(item.target)), now: now,
+            attention: listing.attention(channel), now: now,
             api: item.catalog.api, isCollapsed: isCollapsed,
             talk: talk.target == item.target ? talk : nil,
             check: checks[item.target], cardInset: InboxCard.margin - reach,
