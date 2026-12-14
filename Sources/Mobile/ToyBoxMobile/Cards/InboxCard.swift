@@ -61,7 +61,6 @@ struct InboxCard: View {
                     .defaultScrollAnchor(isUp ? .bottom : .top)
                     .accessibilityIdentifier("inbox-card-messages")
                     .padding(.top, Self.gap)
-                    .layoutValue(key: InboxCardColumn.GivesWay.self, value: true)
                 }
             }
             // Messages fade as they leave, so you see what a tap read.
@@ -69,7 +68,6 @@ struct InboxCard: View {
             InboxReplyField(inbox: shown, composer: composer, cards: cards, isEditing: isUp)
                 .padding(.leading, Self.column)
                 .padding(.top, 12)
-                .layoutValue(key: InboxCardColumn.Shrinks.self, value: true)
         }
         // The card reaches `margin` past its row on each side, so its content keeps the row's edges.
         .padding(Self.margin)
@@ -176,20 +174,11 @@ private struct InboxCardMessage: View {
         bubble: (spacing: 10, inset: 12), choices: (spacing: 8, font: .footnote))
 }
 
-/// Stacks the card's heading, messages and reply within `maxHeight`. The reply, marked `Shrinks`, fits
-/// what's left after `least` of messages, and the messages, marked `GivesWay`, take whatever the rest
-/// leaves, going under `least` only when the reply at one line with its photos and notice whole can't
-/// fit, and leaving before those scroll. It sizes them all in one pass, so messages that fit never start
-/// collapsed.
+/// Stacks the card's heading, any messages and the reply within `maxHeight`. The reply fits what's left
+/// after `least` of messages, and the messages take whatever the rest leaves, going under `least` only
+/// when the reply at one line with its photos and notice whole can't fit, and leaving before those
+/// scroll. It sizes them all in one pass, so messages that fit never start collapsed.
 private struct InboxCardColumn: Layout {
-    struct GivesWay: LayoutValueKey {
-        static let defaultValue = false
-    }
-
-    struct Shrinks: LayoutValueKey {
-        static let defaultValue = false
-    }
-
     let maxHeight: CGFloat
     let least: CGFloat
 
@@ -206,22 +195,16 @@ private struct InboxCardColumn: Layout {
         }
     }
 
+    /// The heading's height, the messages' if there are any, then the reply's.
     private func heights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
-        let natural = zip(subviews, subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height })
-        let fixed = natural.reduce(0) { $0 + ($1.0[GivesWay.self] || $1.0[Shrinks.self] ? 0 : $1.1) }
-        let messages = natural.reduce(0) { $0 + ($1.0[GivesWay.self] ? min($1.1, least) : 0) }
-        let reply = ProposedViewSize(width: width, height: max(0, maxHeight - fixed - messages))
-        let heights = natural.map { subview, height in
-            guard subview[Shrinks.self] else { return height }
-            let fit = subview.dimensions(in: reply)
-            return min(height, max(fit.height, fit[.inboxReplyWhole]))
-        }
-        let room = maxHeight - zip(subviews, heights).reduce(0) { $0 + ($1.0[GivesWay.self] ? 0 : $1.1) }
-        return zip(subviews, heights).map { subview, height in
-            if subview[GivesWay.self] { return min(height, max(0, room)) }
-            guard subview[Shrinks.self], room < 0 else { return height }
-            return subview.sizeThatFits(.init(width: width, height: max(0, height + room))).height
-        }
+        let natural = subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }
+        let (heading, messages, reply) = (natural[0], natural.dropFirst().dropLast(), subviews[subviews.count - 1])
+        let left = max(0, maxHeight - heading - min(messages.first ?? 0, least))
+        let fit = reply.dimensions(in: .init(width: width, height: left))
+        let wanted = min(natural[natural.count - 1], max(fit.height, fit[.inboxReplyWhole]))
+        let room = maxHeight - heading - wanted
+        let shown = room < 0 ? reply.sizeThatFits(.init(width: width, height: max(0, wanted + room))).height : wanted
+        return [heading] + messages.map { min($0, max(0, room)) } + [shown]
     }
 }
 
@@ -361,10 +344,8 @@ struct InboxReplyField: View {
             Task { await session.importPhotos(items) }
         }
         .onChange(of: isEditing, initial: true) { _, isEditing in
-            guard isEditing else { return }
-            if hold.takeOpensPhotos() {
-                showPhotos = true
-            } else if let words = cards.takeAddition(for: inbox.target) {
+            guard isEditing, !showPhotos else { return }
+            if let words = cards.takeAddition(for: inbox.target) {
                 session.addToReply(words)
             } else {
                 session.editor.focus()
@@ -429,14 +410,10 @@ struct InboxReplyField: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Lifted, Photos opens over the field. At rest, the field lifts and opens it once it has.
+    /// Photos opens over the field, lifting it first at rest, and the keyboard comes up once it closes.
     private func attach() {
-        if isEditing {
-            showPhotos = true
-        } else {
-            cards.focusReply(inbox.target)
-            if cards.isReplyFocused { hold.opensPhotos() }
-        }
+        if !isEditing { cards.focusReply(inbox.target) }
+        showPhotos = cards.isReplyFocused
     }
 
     private func send() {
@@ -554,7 +531,6 @@ extension View {
     /// False once the card closes because the person went somewhere else, so VoiceOver stays there.
     var returnsFocus = true
     @ObservationIgnored private var session: ComposerSession?
-    @ObservationIgnored private var photosRequested = false
 
     func frame(of target: ChannelTarget?) -> CGRect? {
         row.flatMap { $0.target == target ? $0.frame : nil }
@@ -569,24 +545,13 @@ extension View {
         return session
     }
 
-    /// Asks the field to open Photos as it lifts.
-    func opensPhotos() { photosRequested = true }
-
-    func takeOpensPhotos() -> Bool {
-        defer { photosRequested = false }
-        return photosRequested
-    }
-
-    /// Puts the keyboard away, and drops a Photos request that the card closed before it could open.
     func resign() {
-        photosRequested = false
         session?.editor.resign()
     }
 
     func end() {
         session = nil
         grown = nil
-        photosRequested = false
     }
 }
 
