@@ -190,6 +190,8 @@ struct ChannelSidebar: View {
     }
 
     private func reveal(_ card: InboxCardReveal, in proxy: ScrollViewProxy) {
+        // A card opened while another was still opening replaces that one's reveal.
+        isRevealing = false
         guard cards.opened == card.target, !cards.isLifted, !isScrolling else { return }
         if card.frame.minY < listBounds.minY {
             withAnimation(CardMotion.open.animation) { proxy.scrollTo(card.target, anchor: .top) }
