@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.78
+
+### Bugs/Polish
+
+- Tapping a channel now lifts its card straight up from the channel, like Talk and Message, and closing it sets it back down, so the list stays exactly where you left it instead of scrolling.
+
 ## iPhone 0.1.77
 
 ### Bugs/Polish

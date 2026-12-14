@@ -727,29 +727,8 @@ struct ComposerTests {
         #expect(copy.contentOffset.y > 0, "The card rests on the caret's line, the last, not the first")
     }
 
-    /// At rest the card is a list row, where a button with the default style answers a tap anywhere in
-    /// the row, like one on the card's padding or its time.
-    @Test func aTapOnTheRestingCardsRowOutsideItsButtonsLiftsNothing() async throws {
-        let card = try InboxReplyHarness.Hosted()
-        defer { card.window.isHidden = true }
-        card.cards.open(card.inbox.target)
-        try await waitUntil("the card opens at rest", in: card.host.view) { card.resting != nil }
-
-        let list = try #require(descendants(of: card.host.view).lazy.compactMap { $0 as? UICollectionView }.first)
-        let delegate = try #require(list.delegate)
-        let row = IndexPath(item: 0, section: 0)
-        // What UIKit asks of a list cell as a finger lands on it and lifts.
-        let highlights = delegate.collectionView?(list, shouldHighlightItemAt: row) ?? true
-        if highlights, delegate.collectionView?(list, shouldSelectItemAt: row) ?? true {
-            delegate.collectionView?(list, didSelectItemAt: row)
-        }
-        delegate.collectionView?(list, performPrimaryActionForItemAt: row)
-        card.host.view.layoutIfNeeded()
-        #expect(!card.cards.isLifted, "Attach lifts the card for Photos only from its own tap (highlights: \(highlights))")
-    }
-
     /// Larger text over the keyboard can leave a lifted card less room than its reply and two lines of
-    /// messages need. The card at rest lays out by the same rule, so it stands in for the lifted one.
+    /// messages need. The card without the keyboard lays out by the same rule, so it stands in.
     @Test func aCardShortOfRoomDropsReplyLinesThenItsMessagesBeforeItsPhotosAndNoticeScroll() async throws {
         let suite = "inbox-card-room-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -1371,8 +1350,8 @@ struct ComposerTests {
     var keyboardIsVisible = false
 }
 
-/// The channel list's shape around one card: its row shows the card at rest while it's open, and the
-/// list holds the reply both copies share.
+/// The channel list's shape around one card: a row the list draws its card over while it's open, with
+/// the reply the list holds.
 private struct InboxReplyHarness: View {
     let cards: InboxCards
     let inbox: InboxCards.Inbox
@@ -1392,22 +1371,23 @@ private struct InboxReplyHarness: View {
 
     var body: some View {
         List {
-            if cards.opened == inbox.target {
-                if let card {
-                    InboxCard(inbox: inbox, catalog: catalog, cards: cards, now: .now, maxHeight: card.maxHeight)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { card.measured.frame = $0 }
-                        .environment(card.model)
-                } else {
-                    InboxReplyField(inbox: inbox, composer: cards.composer(for: inbox, on: catalog), cards: cards,
-                                    isEditing: false)
-                }
-            }
+            // As wide as the list's row, like a channel's, since its card takes the row's width.
+            Text(inbox.channel.name)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .inboxCardRow(inbox.target, cards: cards, leading: InboxCard.margin, trailing: 0)
         }
         .listStyle(.plain)
         .inboxCardList(cards, targets: [inbox.target], bounds: .constant(.zero), endsWhenChanging: []) { _, _ in
-            EmptyView()
+            if let card {
+                InboxCard(inbox: inbox, catalog: catalog, cards: cards, now: .now, maxHeight: card.maxHeight)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { card.measured.frame = $0 }
+                    .environment(card.model)
+            } else {
+                InboxReplyField(inbox: inbox, composer: cards.composer(for: inbox, on: catalog), cards: cards,
+                                isEditing: false)
+            }
         } row: { _ in
-            EmptyView()
+            Text(inbox.channel.name)
         }
     }
 
@@ -1439,7 +1419,7 @@ private struct InboxReplyHarness: View {
             host.rootView = InboxReplyHarness(cards: cards, inbox: inbox, catalog: catalog, card: card)
         }
 
-        /// The card's words at rest, passing over a folded row's cell that the list hides for reuse.
+        /// The card's words at rest.
         var resting: ComposerTextView? {
             func shown(in view: UIView) -> [UIView] {
                 view.subviews.filter { !$0.isHidden }.flatMap { [$0] + shown(in: $0) }
