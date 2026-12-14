@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,7 +9,7 @@ type DeviceType = { identifier: string; productFamily: string };
 type Runtime = { identifier: string; version: string; isAvailable: boolean; supportedDeviceTypes: DeviceType[] };
 type Simulator = {
     udid: string; name: string; state: string; isAvailable: boolean; availabilityError?: string;
-    deviceTypeIdentifier: string;
+    deviceTypeIdentifier: string; dataPath?: string;
 };
 type RuntimeImage = {
     identifier: string; runtimeIdentifier: string; build: string; state: string; deletable: boolean;
@@ -82,7 +82,9 @@ export async function chooseMobileSimulator(duo: boolean, ifAvailable = false) {
 /** Boots the simulator unless it's already running, and waits until it's ready. A boot here leaves the launchd
  * jobs in `disabledJobs` off. */
 export async function bootMobileSimulator(udid: string, disabledJobs: string[] = []) {
-    const bootedHere = await state(udid) !== "Booted";
+    const simulator = await device(udid);
+    const bootedHere = simulator?.state !== "Booted";
+    if (simulator?.state === "Shutdown" && simulator.dataPath) clearWallpaperSnapshots(simulator.dataPath);
     const startedAt = performance.now();
     if (bootedHere) {
         await command(["xcrun", "simctl", "boot", udid, ...disabledJobs.map(job => `--disabledJob=${job}`)],
@@ -91,6 +93,19 @@ export async function bootMobileSimulator(udid: string, disabledJobs: string[] =
     await command(["xcrun", "simctl", "bootstatus", udid, "-b"], { env: mobileEnvironment, quiet: true });
     if (bootedHere) console.log(`The simulator was ready ${seconds(startedAt)} after booting.`);
     return { udid, bootedHere };
+}
+
+/** Each boot gives the simulator's display a new hardware identifier, and the Lock Screen's wallpapers key the
+ * snapshots and gallery previews they render to it, about 200 MB a boot, which they never prune. With the simulator
+ * shut down, nothing can read the old ones again, so a boot clears them first. */
+function clearWallpaperSnapshots(dataPath: string) {
+    const store = join(dataPath, "Library/Application Support/PRBPosterExtensionDataStore");
+    if (!existsSync(store)) return;
+    for (const pattern of ["*/Extensions/*/*/*/versions/*/RuntimeSnapshot*",
+                           "*/Extensions/*/*/*/versions/*/scratch/SnapshotCache.cachedb"]) {
+        const stale = [...new Bun.Glob(pattern).scanSync({ cwd: store, onlyFiles: false })];
+        for (const path of stale) rmSync(join(store, path), { recursive: true, force: true });
+    }
 }
 
 /** The time since `start`, a `performance.now()`, for a progress line. */
