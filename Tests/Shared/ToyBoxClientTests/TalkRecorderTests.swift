@@ -49,7 +49,13 @@ struct TalkRecorderTests {
         #expect(recorder.finalizedWords == "Put the library")
         #expect(recorder.tentativeWords == " beside")
         recognizer.finalWords = [("beside the desks", true)]
+        var savedAsItLanded: [Int] = []
+        beats.played = { motion in
+            if motion == .open && recorder.phase == .sent { savedAsItLanded.append(server.savedCount) }
+        }
         await recorder.send()
+        beats.played = { _ in }
+        #expect(savedAsItLanded == [0], "The card lands as the outbox takes the note, before it's saved")
         #expect(server.outbox.messages(in: "test", on: server.catalog.api.baseURL).map(\.text) == ["Put the library beside the desks"],
                 "Plain words go to the outbox with no mention")
         #expect(recorder.phase == .sent && !recorder.isLifted && recorder.hidesTrailingColumn,
@@ -200,11 +206,14 @@ struct TalkRecorderTests {
     private(set) var motions: [CardMotion] = []
     @ObservationIgnored private var held: [(id: UUID, continuation: CheckedContinuation<Void, Never>)] = []
     @ObservationIgnored private var playing: [(motion: CardMotion, completion: @MainActor () -> Void)] = []
+    /// Runs as each beat starts, after its change.
+    @ObservationIgnored var played: @MainActor (CardMotion) -> Void = { _ in }
 
     func animate(_ motion: CardMotion, _ change: () -> Void, completion: @escaping @MainActor () -> Void) {
         change()
         motions.append(motion)
         playing.append((motion, completion))
+        played(motion)
     }
 
     /// Finishes the earliest beat of `motion` still playing, as its animation ending would.

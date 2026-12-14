@@ -4,14 +4,14 @@ import Observation
 
 /// Swipe to talk: one spoken note from the channel list to that channel's Lead, without opening
 /// the channel. One recorder serves the whole list, and one row uses it at a time. A note goes to
-/// the outbox, so the card closes with its check as soon as it's saved. It holds the note's rules,
-/// and the app draws it and supplies its motion.
+/// the outbox, so the card closes with its check as soon as the outbox takes it. It holds the note's
+/// rules, and the app draws it and supplies its motion.
 @MainActor @Observable
 package final class TalkRecorder: DictationTextTarget {
     package enum Phase: Equatable {
         /// Listening, paused or getting ready, with the row grown into the recorder.
         case recording
-        /// The transcriber finishing its last words, then the outbox saving the note.
+        /// The transcriber finishing its last words.
         case sending
         /// The card shrinking back into the row like Cancel's, while the mic becomes the done check.
         case sent
@@ -175,7 +175,8 @@ package final class TalkRecorder: DictationTextTarget {
         dictation.toggleRecheckingInput()
     }
 
-    /// Sends the finalized words as a new message to the Lead.
+    /// Sends the finalized words as a new message to the Lead, landing the card as the outbox takes
+    /// them, before they're saved.
     package func send() async {
         guard canSend, let store, let outbox = store.outbox, let target else { return }
         phase = .sending
@@ -186,15 +187,15 @@ package final class TalkRecorder: DictationTextTarget {
             phase = .recording
             return
         }
-        await outbox.send(words, to: store.id, on: store.api.baseURL)
-        guard phase == .sending, self.store === store else { return }
-        // The card closes with Cancel's spring, and lands as Cancel's does.
+        // The card closes with Cancel's spring, and lands as Cancel's does. It starts before the
+        // outbox's append and in its job, since after it SwiftUI shows the append on its own.
         checks.animate(.open) {
             phase = .sent
             checks.sent(target, settlingAfter: .seconds(2.45))
         }
         announce("Sent to Lead in \(channelName)")
         land(target)
+        await outbox.send(words, to: store.id, on: store.api.baseURL)
     }
 
     /// Lands the card as its shrink ends, then ends the note once its row's check has settled.
