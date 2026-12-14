@@ -19,8 +19,11 @@ struct InboxCard: View {
     static let margin: CGFloat = 12
     /// The mark's column and its gap, where the messages' dots sit, so their words line up with the name.
     static let column: CGFloat = 28 + 12
-    /// How a message fades into or out of the card.
+    /// How a message fades into the card, and how the rest of it moves as one comes or goes.
     static let messageFade = Animation.easeOut(duration: 0.2)
+    /// How a read message fades out of the card, in half the time the rest moves, so the line sliding
+    /// up over it shows only a faint ghost of it.
+    static let messageLeave = Animation.easeOut(duration: 0.1)
     /// How the open card grows or shrinks as a message reaches it or a read leaves some, with their
     /// fade, so Reduce Motion snaps both.
     static var resize: Animation? { UIAccessibility.isReduceMotionEnabled ? nil : messageFade }
@@ -53,7 +56,7 @@ struct InboxCard: View {
                         VStack(alignment: .leading, spacing: 20) {
                             ForEach(messages) { message in
                                 InboxCardMessage(message: message, inbox: shown, catalog: catalog, cards: cards, now: now)
-                                    .transition(.opacity)
+                                    .transition(.asymmetric(insertion: .opacity, removal: leaving))
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -96,6 +99,9 @@ struct InboxCard: View {
 
     /// Whether the card is up for its reply, as the lifted copy while the list holds it there.
     private var isUp: Bool { isLifted && cards.isLifted }
+
+    /// How a read message leaves, which its own animation would play even under Reduce Motion.
+    private var leaving: AnyTransition { reduceMotion ? .opacity : .opacity.animation(Self.messageLeave) }
 
     /// The height of the messages' fade, one line of body text.
     private static var fade: CGFloat { UIFont.preferredFont(forTextStyle: .body).lineHeight }
