@@ -75,7 +75,8 @@ struct InboxCard: View {
         .padding(Self.margin)
         // The card's surface comes from the list, so it rides the card's fold into its row. A sent
         // card's words are gone as it lands, so its surface keeps the look it had.
-        .preference(key: InboxCardWaits.self, value: cards.landing == inbox.target ? nil : shown.isWaiting)
+        .preference(key: InboxCardWaits.self,
+                    value: cards.landing == inbox.target ? nil : shown.channel.attention == .waiting)
         // Anything in a card on its way back into its row that animated on the way, like a sent card's
         // messages, would hold it over the row until its motion ends.
         .transaction { if cards.opened != inbox.target { $0.animation = nil } }

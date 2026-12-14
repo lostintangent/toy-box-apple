@@ -124,7 +124,7 @@ package struct InboxMessageRow<Words: View, Attachments: View>: View {
                 if hasAttachments { attachments }
                 TranscriptRequestActions(
                     message, channelID: inbox.channel.id, agents: inbox.agents, isConnected: catalog.phase.failure == nil,
-                    sends: InboxCards.choiceSends(answering: message.sequence, channelID: inbox.channel.id, on: catalog),
+                    sends: catalog.choiceSends(answering: message.sequence, in: inbox.channel.id),
                     spacing: style.choices.spacing, onChoose: onChoose)
                     .controlSize(.small)
                     .font(style.choices.font)
