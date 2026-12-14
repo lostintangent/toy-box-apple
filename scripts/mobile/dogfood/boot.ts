@@ -11,8 +11,10 @@ type Simulator = {
     udid: string; name: string; state: string; isAvailable: boolean; availabilityError?: string;
     deviceTypeIdentifier: string; dataPath?: string;
 };
+/** A runtime disk image. `runtimeIdentifier` is missing until CoreSimulator has read the image, as while a runner
+ * re-adds one. An unmounted image keeps it. */
 type RuntimeImage = {
-    identifier: string; runtimeIdentifier: string; build: string; state: string; deletable: boolean;
+    identifier: string; runtimeIdentifier?: string; build: string; state: string; kind: string; deletable: boolean;
     parentIdentifier?: string; runtimeBundlePath?: string;
 };
 
@@ -137,16 +139,22 @@ export async function deleteUnusedSimulatorRuntimes(udid: string) {
     const images = await runtimeImages();
     const used = images.filter(image => image.runtimeIdentifier === runtime);
     const kept = new Set(used.flatMap(image => [image.identifier, image.parentIdentifier]));
-    const unused = images.filter(image => image.deletable && !kept.has(image.identifier));
+    // One CoreSimulator hasn't read yet could be the simulator's own, so it stays.
+    const unread = images.filter(image => !image.runtimeIdentifier);
+    const unused = images.filter(image => image.deletable && image.runtimeIdentifier && !kept.has(image.identifier));
     const startedAt = performance.now();
     // Keeps each image's MobileAsset, since simctl fails to delete an image whose asset another image still uses.
     for (const image of unused) {
         await command(["xcrun", "simctl", "runtime", "delete", image.identifier, "--keep-asset"],
             { env: mobileEnvironment, quiet: true });
     }
-    const names = unused.map(image => `${image.runtimeIdentifier.split(".").at(-1)} ${image.build}`);
+    const names = unused.map(image => `${image.runtimeIdentifier?.split(".").at(-1)} ${image.build}`);
     console.log(`Deleted ${unused.length} runtime images the tests don't use in ${seconds(startedAt)}`
         + (names.length ? `: ${names.join(", ")}.` : "."));
+    if (unread.length) {
+        console.log(`Kept ${unread.length} runtime images CoreSimulator hasn't read yet: `
+            + `${unread.map(image => `${image.identifier} ${image.build} (${image.state}, ${image.kind})`).join(", ")}.`);
+    }
 }
 
 /** Whether the simulator is still booted with its runtime, so a suite that failed on it failed on its own. */
