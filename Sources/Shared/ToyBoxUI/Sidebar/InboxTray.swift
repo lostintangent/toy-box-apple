@@ -10,6 +10,15 @@ public struct InboxTray: View {
         self.attention = attention
     }
 
+    /// What VoiceOver and the help tag say, since the mark is only drawn.
+    public var label: String {
+        switch attention {
+        case .waiting: "Inbox, needs you"
+        case .unread: "Inbox, unread"
+        case .finished, nil: "Inbox"
+        }
+    }
+
     @Environment(\.colorScheme) private var colorScheme
 
     public var body: some View {

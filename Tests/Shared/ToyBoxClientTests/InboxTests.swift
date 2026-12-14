@@ -52,7 +52,7 @@ struct InboxTests {
         let groups = try #require(Inbox().groups(in: [work, home]))
 
         #expect(groups.map(\.channel.id) == ["newest", "asked", "told", "older"])
-        #expect(groups.map(\.isWaiting) == [true, true, false, false])
+        #expect(groups.map { $0.channel.attention == .waiting } == [true, true, false, false])
         #expect(groups.map { $0.catalog === work } == [false, true, true, false])
     }
 
@@ -73,7 +73,7 @@ struct InboxTests {
         let answered = try #require(inbox.groups(in: [catalog]))
         #expect(answered.map(\.channel.id) == ["later", "asked", "told"])
         let yours = try #require(inbox.selected(in: answered))
-        #expect(yours.channel.id == "asked" && yours.isCaughtUp,
+        #expect(yours.channel.id == "asked" && yours.channel.inbox.isEmpty,
                 "Yours stays, caught up, while one that arrives later joins the list without moving you.")
         #expect(inbox.next(in: answered)?.channel.id == "later", "Next goes to the first other channel with something.")
 
@@ -108,23 +108,21 @@ struct InboxTests {
 
     @Test func theMarkShowsTheRequestWhileAnyChannelNeedsYouThenTheDotUntilAllAreCaughtUp() async throws {
         let unanswered = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in try .json([String]()) }.api())
-        #expect(Inbox.summary(in: [unanswered]).attention == nil, "Says nothing before a server answers.")
+        #expect(Inbox.attention(in: [unanswered]) == nil, "Says nothing before a server answers.")
         let (catalog, list) = try await server([
             listed("Pixels", inbox: [message(6, at: "09:00", request: true)]),
             listed("Thrush", inbox: [message(4, at: "10:00")]),
+            listed("Shelved", inbox: [message(9, at: "12:00", request: true)], group: .archived),
             listed("Quiet"),
         ])
-        let asked = Inbox.summary(in: [unanswered, catalog])
-        #expect(asked.attention == .waiting && asked.label == "Inbox, needs you")
+        #expect(Inbox.attention(in: [unanswered, catalog]) == .waiting, "A loaded server needn't wait on another.")
 
         list.channels.withLock { $0.removeFirst() }
         await catalog.refresh()
-        let unread = Inbox.summary(in: [catalog])
-        #expect(unread.attention == .unread && unread.label == "Inbox, unread")
+        #expect(Inbox.attention(in: [catalog]) == .unread, "An archived channel's request doesn't count.")
 
         list.channels.withLock { $0.removeFirst() }
         await catalog.refresh()
-        let caughtUp = Inbox.summary(in: [catalog])
-        #expect(caughtUp.attention == nil && caughtUp.label == "Inbox")
+        #expect(Inbox.attention(in: [catalog]) == nil)
     }
 }

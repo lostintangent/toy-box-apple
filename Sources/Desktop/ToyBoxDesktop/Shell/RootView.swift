@@ -385,13 +385,13 @@ struct RootView: View {
     /// Shows the Inbox in place of a channel, and stays on while it shows, since choosing a channel
     /// is how the person leaves it.
     private var inboxButton: some View {
-        let summary = Inbox.summary(in: model.servers.shown, open: model.openChannels)
+        let tray = InboxTray(attention: Inbox.attention(in: model.servers.shown))
         return Toggle(isOn: Binding(get: { showsInbox }, set: { if $0 { select(.inbox) } })) {
-            Label { Text("Inbox") } icon: { InboxTray(attention: summary.attention) }
+            Label { Text("Inbox") } icon: { tray }
         }
         .toggleStyle(.button)
-        .help(summary.label)
-        .accessibilityLabel(summary.label)
+        .help(tray.label)
+        .accessibilityLabel(tray.label)
         .disabled(model.servers.shown.isEmpty)
     }
 

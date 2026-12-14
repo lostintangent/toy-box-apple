@@ -26,7 +26,7 @@ struct MenuBarInboxRow: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                ChannelAttentionMark(group.isWaiting ? .waiting : .unread, font: .system(size: 13))
+                ChannelAttentionMark(group.channel.attention == .waiting ? .waiting : .unread, font: .system(size: 13))
                     .frame(minWidth: 16, minHeight: 16)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))

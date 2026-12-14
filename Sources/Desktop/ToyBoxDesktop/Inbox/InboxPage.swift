@@ -102,7 +102,7 @@ struct InboxPage: View {
     private func channelItems(_ groups: [Inbox.Group]) -> some View {
         ForEach(groups) { group in
             Text(group.channel.name)
-                .badge(group.isWaiting ? Text("Input Needed") : group.isCaughtUp ? nil : Text("Unread"))
+                .badge(group.channel.attention == .waiting ? Text("Input Needed") : group.channel.inbox.isEmpty ? nil : Text("Unread"))
                 .tag(group.target)
         }
     }

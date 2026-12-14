@@ -22,31 +22,6 @@ public final class Inbox {
         @MainActor public var inbox: InboxCards.Inbox {
             .init(target: target, channel: channel, agents: listing.agents(channel))
         }
-        /// Whether it waits for a reply, which sorts it with the requests.
-        public var isWaiting: Bool { !channel.requests.isEmpty }
-        /// Its inbox emptied while you were in it, so it says you're caught up.
-        public var isCaughtUp: Bool { channel.inbox.isEmpty }
-    }
-
-    /// What the Inbox's mark shows for every channel's inbox right now: the rows' request bubble
-    /// while any channel needs you, or their unread dot while any has messages, and nothing while
-    /// they're caught up or before a server answers.
-    public struct Summary: Equatable, Sendable {
-        public let attention: Channel.Attention?
-
-        init(_ groups: [Group]?) {
-            guard let groups, !groups.isEmpty else { attention = nil; return }
-            attention = groups.contains(where: \.isWaiting) ? .waiting : .unread
-        }
-
-        /// What VoiceOver and the help tag say, since the mark is only drawn.
-        public var label: String {
-            switch attention {
-            case .waiting: "Inbox, needs you"
-            case .unread: "Inbox, unread"
-            case .finished, nil: "Inbox"
-            }
-        }
     }
 
     /// The channel you picked.
@@ -70,7 +45,7 @@ public final class Inbox {
     public func groups(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> [Group]? {
         let listed = Self.listed(in: catalogs, open: open)
         let kept = selection.flatMap { selected in listed.contains { $0.target == selected } ? selected : nil }
-        let groups = listed.filter { !$0.isCaughtUp || $0.target == kept }
+        let groups = listed.filter { !$0.channel.inbox.isEmpty || $0.target == kept }
         guard !groups.isEmpty || catalogs.allSatisfy({ $0.isLoaded || $0.connection == .cannotConnect })
         else { return nil }
         let ordered = Self.ordered(groups)
@@ -87,19 +62,17 @@ public final class Inbox {
     /// Where Next goes once yours empties: the first other channel with something for you.
     public func next(in groups: [Group]) -> Group? {
         let shown = selected(in: groups)?.target
-        return groups.first { $0.target != shown && !$0.isCaughtUp }
+        return groups.first { $0.target != shown && !$0.channel.inbox.isEmpty }
     }
 
-    /// Every channel's inbox right now, in the page's order, which the Inbox's mark sums up. It's nil
-    /// until a server has answered.
-    public static func groups(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> [Group]? {
-        guard catalogs.contains(where: \.isLoaded) else { return nil }
-        return ordered(listed(in: catalogs, open: open).filter { !$0.isCaughtUp })
-    }
-
-    /// The Inbox's mark right now.
-    public static func summary(in catalogs: [ChannelCatalogStore], open: Set<ChannelTarget> = []) -> Summary {
-        Summary(groups(in: catalogs, open: open))
+    /// What the Inbox's mark shows right now: a request while any channel needs you, else the unread
+    /// dot while any holds messages for you, and nothing once every one is caught up or before a
+    /// server answers. Archived channels stay out, as they do from the page.
+    public static func attention(in catalogs: [ChannelCatalogStore]) -> Channel.Attention? {
+        let messages = catalogs.flatMap { catalog in
+            catalog.channels.filter { $0.group != .archived }.flatMap(catalog.unanswered)
+        }
+        return messages.contains { $0.request == true } ? .waiting : messages.isEmpty ? nil : .unread
     }
 
     /// Every channel that isn't archived, on every server in Settings' order.
@@ -115,13 +88,12 @@ public final class Inbox {
         }
     }
 
-    /// Requests first, then the most recently active, as the catalog orders by `updatedAt`, with a tie
-    /// in Settings order.
+    /// Requests first, then the most recently active, as the catalog orders by `updatedAt`. The sort
+    /// is stable, so a tie keeps Settings' order.
     private static func ordered(_ groups: [Group]) -> [Group] {
-        groups.enumerated().sorted { a, b in
-            if a.element.isWaiting != b.element.isWaiting { return a.element.isWaiting }
-            let (first, second) = (a.element.channel.updatedAt, b.element.channel.updatedAt)
-            return first == second ? a.offset < b.offset : first > second
-        }.map(\.element)
+        groups.sorted { a, b in
+            let (aWaits, bWaits) = (a.channel.attention == .waiting, b.channel.attention == .waiting)
+            return aWaits != bWaits ? aWaits : a.channel.updatedAt > b.channel.updatedAt
+        }
     }
 }
