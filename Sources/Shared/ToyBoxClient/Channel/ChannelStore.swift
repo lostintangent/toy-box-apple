@@ -71,11 +71,27 @@ public final class ChannelStore {
         didSet { if working != oldValue, let state { syncPresence(state) } }
     }
     public private(set) var messages: [ChannelMessage] = []
-    /// The open requests, oldest first: the channel list's, including ones outside the loaded
-    /// messages, and any newer one this channel's stream already has. The user's next message
-    /// answers them all, so the newest is `requests.last`.
-    public private(set) var requests: [ChannelMessage] = []
-    public private(set) var requestSequence: Int?
+    /// The open requests as the server has them, oldest first: the channel list's, including ones
+    /// outside the loaded messages, and any newer one this channel's stream already has. The user's
+    /// next message answers them all.
+    private var openRequests: [ChannelMessage] = []
+    /// The newest request the user's latest message in the stream answers, or 0.
+    private var answeredInStream = 0
+    /// The open requests the user hasn't answered. A reply on its way answers them until it ends up
+    /// Not sent, as the channel list's do. The newest is `requests.last`.
+    public var requests: [ChannelMessage] { openRequests.filter { !answers($0.sequence) } }
+    /// The newest request a reply on its way answers, Sending or confirmed before the stream has it, or 0.
+    public var repliedThrough: Int { outbox?.answeredThrough(in: id, on: api.baseURL) ?? 0 }
+
+    /// Whether the user answered the request at `sequence`, with a message the stream has or a reply on
+    /// its way, as the transcript's rows read it.
+    public func answers(_ sequence: Int) -> Bool { sequence <= max(answeredInStream, repliedThrough) }
+    /// The newest request the server has open, including one the user answered that its snapshot
+    /// hasn't caught up with. A reply's own request and Quick Send's check that its request still waits
+    /// read this.
+    public private(set) var openRequestSequence: Int?
+    /// The newest open request the user hasn't answered.
+    public var requestSequence: Int? { openRequestSequence.flatMap { answers($0) ? nil : $0 } }
     public private(set) var tasks: [ChannelTask] = []
     public private(set) var artifacts: [ChannelArtifact] = []
     /// Who shared each artifact and when, by file ID, from the loaded messages.
@@ -88,8 +104,9 @@ public final class ChannelStore {
     /// Opening the list pages back with `loadOlder(until:)` through its last entry, the oldest.
     public private(set) var bookmarkList: [ChannelBookmark] = []
 
-    /// Whether a tapped choice sends at once. See `SuggestedReplies.choiceSends(openRequests:)`.
-    public var choiceSends: Bool { SuggestedReplies.choiceSends(openRequests: requests.count) }
+    /// Whether a tapped choice sends at once, counting every request the server still has open, as the
+    /// inbox's choices do. See `SuggestedReplies.choiceSends(openRequests:)`.
+    public var choiceSends: Bool { SuggestedReplies.choiceSends(openRequests: openRequests.count) }
 
     /// Whether a snapshot has arrived, without observing anything that changes after it.
     public var isLoaded: Bool { details != nil }
@@ -499,7 +516,7 @@ public final class ChannelStore {
             artifactShares = ChannelArtifact.Share.shares(in: state.messages)
         }
         syncRequests()
-        requestSequence = state.channel.requestSequence
+        openRequestSequence = state.channel.requestSequence
         tasks = state.channel.tasks
         artifacts = state.artifacts
         routines = state.routines
@@ -509,10 +526,11 @@ public final class ChannelStore {
     /// A request from before the user's latest loaded message is answered, whichever list still has it.
     private func syncRequests() {
         let answered = messages.last { $0.sender.type == "user" }?.sequence ?? 0
+        answeredInStream = answered
         var open = Dictionary((row?.requests ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // The stream's copy carries reactions, which the list leaves out.
         for message in messages where message.request == true && !message.isSystem { open[message.id] = message }
-        requests = open.values.filter { $0.sequence > answered }.sorted { $0.sequence < $1.sequence }
+        openRequests = open.values.filter { $0.sequence > answered }.sorted { $0.sequence < $1.sequence }
     }
 
     private func syncPresence(_ state: ChannelState) {

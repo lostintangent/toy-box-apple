@@ -20,7 +20,8 @@ public final class TranscriptRowBuilder {
         var filter: TranscriptFilter
         /// Only Yours reads bookmarks, so toggling one in All keeps every row.
         var bookmarks: Set<Int>
-        var latestUserSequence: Int
+        /// The newest request a message from the user answers, sent or on its way.
+        var repliedThrough: Int
     }
 
     private struct Derived {
@@ -73,9 +74,11 @@ public final class TranscriptRowBuilder {
         return dividers
     }
 
+    /// `answered` is the newest request a reply still on its way answers, which reads as replied, like
+    /// one before the user's latest message.
     public func rows(_ messages: [ChannelMessage], lead: ChannelAgent, members: [ChannelAgent],
                      unreadAfter: Int? = nil, filter: TranscriptFilter = .all, bookmarks: [Int] = [],
-                     calendar: Calendar = .current) -> [TranscriptRow] {
+                     answered: Int = 0, calendar: Calendar = .current) -> [TranscriptRow] {
         let agents = [lead] + members
         let roster = Roster(ids: agents.map(\.id), names: agents.map(\.name))
         if roster != self.roster || calendar != self.calendar {
@@ -88,8 +91,8 @@ public final class TranscriptRowBuilder {
         }
         let settings = Settings(unreadAfter: unreadAfter, filter: filter,
                                 bookmarks: filter == .yours ? Set(bookmarks) : [],
-                                latestUserSequence: messages.lazy.filter { $0.sender.type == "user" }
-                                    .map(\.sequence).max() ?? 0)
+                                repliedThrough: max(answered, messages.lazy.filter { $0.sender.type == "user" }
+                                    .map(\.sequence).max() ?? 0))
         // Arrays that share storage compare in constant time, which repeated reads in one update hit.
         if settings == self.settings && messages == self.messages { return built }
         let appendsOnly = settings == self.settings && messages.count > self.messages.count
@@ -121,7 +124,7 @@ public final class TranscriptRowBuilder {
                           settings: Settings, calendar: Calendar) {
         func entry(_ message: ChannelMessage, _ info: AgentDerived, previous: AgentRunEntry? = nil) -> AgentRunEntry {
             let request: AgentRunEntry.RequestStatus? = message.request == true
-                ? (message.sequence > settings.latestUserSequence ? .pending : .acknowledged) : nil
+                ? (message.sequence > settings.repliedThrough ? .pending : .acknowledged) : nil
             return AgentRunEntry(message: message, body: info.body, startsRun: previous == nil,
                                  addressee: info.addressee, request: request,
                                  showHeader: previous == nil || info.addressee != previous?.addressee || request != nil,

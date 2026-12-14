@@ -363,6 +363,96 @@ struct ChannelOutboxTests {
         }
     }
 
+    /// The open channel reads its requests through the outbox, as the list does, while a tapped choice
+    /// still counts every request the server has open.
+    @Test func theOpenChannelLeavesTheRequestsAReplyOnItsWayAnswersUntilItIsNotSent() async throws {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let asks = [4, 5].map {
+            ChannelMessage(id: "m\($0)", sequence: $0, timestamp: "2026-10-01T00:00:00Z", sender: .agent("test"),
+                           content: .text("Which one?"), request: true)
+        }
+        let served = Served(Self.catalog([Self.channel(request: 5)]))
+        served.channel.withLock { $0 = testState(messages: asks) }
+        let mock = Self.transport(served) { _, _ in
+            var refused = Self.failure(422)
+            refused.keepOpen = true
+            return refused
+        }
+        let outbox = outbox(folder, clock: TestClock())
+        let catalog = try await catalog(mock, outbox: outbox)
+        let store = catalog.channel(id: "test")
+        store.connect()
+        defer { store.disconnect() }
+        try await eventually { store.requests.map(\.sequence) == [4, 5] }
+
+        let id = await outbox.send("The first", to: "test", on: catalog.api.baseURL, answering: 4)
+        #expect(store.requests.map(\.sequence) == [5] && store.repliedThrough == 4)
+        #expect(!store.choiceSends, "Request 4 stays open on the server until the reply lands")
+
+        try await eventually(observing: mock) { mock.pendingCount(for: "/api/v1/channels/test/messages") == 1 }
+        mock.finishPendingResponses(path: "/api/v1/channels/test/messages")
+        try await eventually { outbox.message(id)?.state == .notSent }
+        #expect(store.requests.map(\.sequence) == [4, 5] && store.repliedThrough == 0)
+    }
+
+    /// A channel's stream stops while it's closed, so a request that reaches the list afterward is the
+    /// one a reply from its card answers.
+    @Test func aReplyAnswersTheNewestRequestTheListOrItsClosedChannelHas() async throws {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let served = Served(Self.catalog())
+        let mock = Self.transport(served) { _, _ in
+            var held = MockResponse(status: 201)
+            held.keepOpen = true
+            return held
+        }
+        let outbox = outbox(folder, clock: TestClock())
+        let catalog = try await catalog(mock, outbox: outbox)
+        let store = catalog.channel(id: "test")
+        store.connect()
+        try await eventually { store.isLoaded }
+        store.disconnect()
+
+        served.catalog.withLock { $0 = Self.catalog([Self.channel(request: 5)]) }
+        await catalog.refresh()
+        let id = await outbox.send("Yes", to: "test", on: catalog.api.baseURL)
+        #expect(store.isLoaded && store.requestSequence == nil)
+        #expect(outbox.message(id)?.request == 5)
+    }
+
+    /// A delivered reply answers its request in the open channel from the moment the channel shows it,
+    /// even once the catalog lets the outbox's answer go before the stream echoes the reply.
+    @Test func aDeliveredReplyKeepsItsRequestAnsweredBeforeTheStreamEchoesIt() async throws {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ask = ChannelMessage(id: "m5", sequence: 5, timestamp: "2026-10-01T00:00:00Z", sender: .agent("test"),
+                                 content: .text("Which one?"), request: true)
+        let served = Served(Self.catalog([Self.channel(request: 5)]))
+        served.channel.withLock {
+            $0 = testState(messages: [ask])
+            $0.channel.requestSequence = 5
+        }
+        let mock = Self.transport(served) { _, request in
+            struct Body: Decodable { var id: String }
+            let id = try JSONDecoder().decode(Body.self, from: requestBody(request)).id
+            return try .json(Self.userMessage(id: id, sequence: 6))
+        }
+        let outbox = outbox(folder, clock: TestClock())
+        let catalog = try await catalog(mock, outbox: outbox)
+        let store = catalog.channel(id: "test")
+        store.connect()
+        defer { store.disconnect() }
+        try await eventually { store.requestSequence == 5 }
+
+        let id = await outbox.send("The first", to: "test", on: catalog.api.baseURL)
+        try await eventually { outbox.message(id) == nil && store.messages.contains { $0.sequence == 6 } }
+        served.catalog.withLock { $0 = Self.catalog([Self.channel(latest: 6)]) }
+        await catalog.refresh()
+        #expect(store.repliedThrough == 0 && store.openRequestSequence == 5, "Only the stream's echo is left to come")
+        #expect(store.requests.isEmpty && store.requestSequence == nil && store.answers(5))
+    }
+
     @Test func aReplyAnswersEveryRequestThroughTheNewestItSawUntilItIsNotSentOrTheCatalogMovesOn() async throws {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }

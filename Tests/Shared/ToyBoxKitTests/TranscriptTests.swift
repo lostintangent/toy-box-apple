@@ -34,6 +34,15 @@ struct TranscriptTests {
         let pending = TranscriptRowBuilder().rows(Array(messages.dropLast()), lead: lead, members: [ada])
         guard case .agent(_, let pendingEntries) = pending[0].content else { return }
         #expect(pendingEntries[3].request == .pending)
+        // One builder, as a transcript keeps, through a reply on its way that ends up Not sent.
+        let builder = TranscriptRowBuilder()
+        let asked = Array(messages.dropLast())
+        let statuses = [0, 4, 0].map { answered -> AgentRunEntry.RequestStatus? in
+            guard case .agent(_, let entries) = builder.rows(asked, lead: lead, members: [ada], answered: answered)[0]
+                .content else { return nil }
+            return entries[3].request
+        }
+        #expect(statuses == [.pending, .acknowledged, .pending])
     }
 
     @Test func whatIsntForTheUserCollapsesAsOnTheWeb() throws {

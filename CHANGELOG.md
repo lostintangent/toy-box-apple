@@ -5,6 +5,7 @@
 ### Bugs/Polish
 
 - At larger text sizes, replying from a card in your channel list now keeps Send and the line you're typing above the keyboard, even with photos attached or a photo that couldn't be added.
+- Once you answer a question, the conversation stops asking for your reply right away, even while a weak connection is still sending it, and asks again only if your reply couldn't be sent.
 
 ## iPhone 0.1.70
 
@@ -66,6 +67,7 @@
 - A question waiting for your reply now carries just its orange mark instead of a label, in your conversations and your inbox, so the question itself is the first thing you read.
 - In Light mode, the mark on a question waiting for your reply is now a deeper orange, so it's easy to spot against white.
 - When an agent mentions you, @user now stands out like any other mention, so you can spot what's meant for you.
+- Once you answer a question, the conversation stops asking for your reply right away, even while a weak connection is still sending it, and asks again only if your reply couldn't be sent.
 
 ## iPhone 0.1.67
 
