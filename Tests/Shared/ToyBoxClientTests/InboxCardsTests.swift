@@ -317,23 +317,25 @@ struct InboxCardsTests {
         #expect(!cards.isFolding(readC, on: server.catalog), "Once it has folded, it's a row again")
     }
 
-    @Test func aFoldedCardHoldsItsRowUntilTheFoldHasPlayed() async throws {
+    @Test func aCardIsOpeningOrFoldingFromItsRowUntilThatMotionHasPlayed() async throws {
         let server = try await CardServer.start(waiting: [("a", 12)])
         defer { server.end() }
-        let cards = cards(checks: CardChecks(animate: beats.animate, pause: beats.pause))
+        let cards = cards()
         let a = server.target("a")
         cards.open(a)
-        beats.finish(.open)
+        #expect(cards.opening == a, "The list scrolls it into view once it has its height")
 
         cards.fold(a)
         #expect(cards.opened == nil && cards.folding == a, "Its row stays the one the card opened from")
         cards.open(a)
+        beats.finish(.open)
+        #expect(cards.opening == a, "The first open ending leaves the newer one opening")
         cards.fold(a)
         beats.finish(.open)
         #expect(cards.folding == a, "The first fold ending leaves the newer one folding")
         beats.finish(.open)
         beats.finish(.open)
-        #expect(cards.folding == nil, "The row is its own again once the card has folded")
+        #expect(cards.opening == nil && cards.folding == nil, "The row is its own again once the card has folded")
     }
 
     @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
@@ -372,7 +374,10 @@ struct InboxCardsTests {
         cards.open(order[0], order: order)
         #expect(listed() == ["a", "b", "c"])
         cards.fold()
-        #expect(listed() == ["c", "a", "b"], "A card folded with nothing sent lets the list go")
+        #expect(listed() == ["a", "b", "c"], "and while it folds, since a row moving then leaves a gap")
+        beats.finish(.open)
+        beats.finish(.open)
+        #expect(listed() == ["c", "a", "b"], "A card folded with nothing sent lets the list go once it has")
 
         cards.message(c.target, order: order)
         let composer = cards.composer(for: c, on: server.catalog)

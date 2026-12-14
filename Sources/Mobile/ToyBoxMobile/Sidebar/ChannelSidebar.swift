@@ -28,8 +28,6 @@ struct ChannelSidebar: View {
     /// swipe slides it sideways. A push slides the whole list, so a card that first lays out mid-push
     /// still finds the list's edge.
     @ViewState private var cardRow: CGRect?
-    /// The card the person just opened, until its first layout scrolls it into view.
-    @ViewState private var revealing: ChannelTarget?
     /// The servers whose sections are collapsed, by address.
     @ViewState private var collapsed: Set<URL> = []
     /// The servers whose Archived rows the person opened, by address.
@@ -141,7 +139,6 @@ struct ChannelSidebar: View {
             }
             .accessibilityIdentifier("channel-list")
             .onChange(of: cards.opened) { _, card in
-                revealing = card
                 // A card reopened where it last laid out still reports its frame.
                 if card == nil { cardFrame = nil }
             }
@@ -151,12 +148,12 @@ struct ChannelSidebar: View {
                 guard let card else { return }
                 let row = card.frame.offsetBy(dx: -listBounds.minX, dy: -listBounds.minY)
                 if cardRow?.width != row.width { cardRow = row }
-                // A card the person opens comes fully into view once, from its first layout. Scrolling
-                // it again as it grows would chase the list's bars, and a finger on either list.
-                if card.target == revealing {
-                    revealing = nil
-                    reveal(card.target, in: proxy)
-                }
+            }
+            // A card the person opens comes fully into view once, as its open ends, since the list
+            // grows its row with the card. Scrolling it again as it grows would chase the list's bars,
+            // and a finger on either list.
+            .onChange(of: cards.opening) { opening, now in
+                if let opening, now == nil { reveal(opening, in: proxy) }
             }
         }
         .onScrollPhaseChange { _, phase in
@@ -254,9 +251,9 @@ struct ChannelSidebar: View {
         // offers neither while a note or card is out, nor as the open card itself.
         let offersActions = !talk.isLifted && !cards.isLifted && !isOpen
         // A card opens and shrinks from its row's top, inside the row and in the card's shape, which
-        // reaches past the row's sides. A card's row ends at the card's own edge, so its corners stay
-        // round as it shrinks.
-        return ZStack(alignment: .top) {
+        // reaches past the row's sides, and the row grows and shrinks with it, moving the rows below.
+        // A card's row ends at the card's own edge, so its corners stay round as it shrinks.
+        return InboxCardRowStack(isCardOut: isOpen && !cards.isMessaging) {
             rowContent(item, marked: marked, isButton: isButton, isOpen: isOpen, now: rows.now)
         }
             // The open row, with its card in place or lifted from it by Message.
@@ -307,6 +304,7 @@ struct ChannelSidebar: View {
             card(item, now: now, maxHeight: viewport.frame.height - 16)
                 .padding(.leading, -InboxCard.margin)
                 .padding(.trailing, -reach)
+                .layoutValue(key: InboxCardRowStack.IsCard.self, value: true)
         } else if isButton {
             // A plain button answers only on what it draws, so the whole row takes the tap. A row read
             // through while its card folds opens the channel, as the link it becomes does.

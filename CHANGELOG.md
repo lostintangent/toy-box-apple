@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.74
+
+### Bugs/Polish
+
+- Opening or closing a tall card in your channel list now moves the rows below along with it, so the card no longer shows through under the next row.
+
 ## iPhone 0.1.73
 
 ### Bugs/Polish
