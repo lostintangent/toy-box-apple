@@ -22,7 +22,8 @@ struct ChannelInbox: View {
     var next: Next? = nil
     /// Any click inside, which keeps the popover open once the pointer leaves it.
     var engaged: () -> Void = {}
-    /// A reply or choice sent, which the popover closes on.
+    /// A reply or choice the outbox takes, before it's saved, which the popover closes on in the
+    /// update that shows it.
     var sent: () -> Void = {}
     /// The inbox emptied with nothing typed, which the popover closes on instead of saying you're caught up.
     var emptied: (() -> Void)? = nil
@@ -103,8 +104,8 @@ struct ChannelInbox: View {
     }
 
     /// A choice answers the channel's one open request at once, decided from the channel as the catalog
-    /// has it when it's clicked. Otherwise it joins the reply once, which takes the focus so Return
-    /// sends it.
+    /// has it when it's clicked, and only once, so a click already on its way while the outbox answers
+    /// it sends nothing more. Otherwise it joins the reply once, which takes the focus so Return sends it.
     private func choose(_ label: String, answering request: Int, session: ChannelComposerSession) {
         engaged()
         guard InboxCards.choiceSends(answering: request, channelID: inbox.channel.id, on: catalog) else {
@@ -115,8 +116,10 @@ struct ChannelInbox: View {
         guard let outbox = catalog.outbox else { return }
         let channelID = inbox.channel.id, server = catalog.api.baseURL
         Task {
-            await outbox.send(label, to: channelID, on: server, answering: request)
+            // In the job that queues the reply, so a second click can't pass before the first queues.
+            guard !outbox.answers(request, in: channelID, on: server) else { return }
             sent()
+            await outbox.send(label, to: channelID, on: server, answering: request)
         }
     }
 }
@@ -249,6 +252,6 @@ struct ChannelInboxReply: View {
     private func send() {
         guard canSend else { return }
         engaged()
-        Task { if await session.send() != nil { sent() } }
+        Task { await session.send { sent(); return true } }
     }
 }
