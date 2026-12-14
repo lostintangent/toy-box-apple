@@ -109,6 +109,9 @@ public final class ComposerDraft {
     /// Whether a write of this draft is still running or waiting, including typing's pause.
     private(set) var isSaving = false
     public private(set) var isNew = true
+    /// True while a session hands these words to the outbox, until they're saved, so no other
+    /// session on this draft, like the channel's while its card sends, offers them again.
+    public internal(set) var isSubmitting = false
     public var error: String?
     private let fileURL: URL?
     private let writer: Writer?

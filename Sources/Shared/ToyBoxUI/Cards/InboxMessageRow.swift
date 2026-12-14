@@ -13,8 +13,6 @@ package struct InboxMessageRow<Words: View, Attachments: View>: View {
     let catalog: ChannelCatalogStore
     let style: InboxMessageStyle
     let now: Date
-    /// Keeps the choices as they were while the one chosen is saved.
-    let isHeld: Bool
     let onRead: () -> Void
     let onChoose: (String) -> Void
     /// The message's words on the surface they sit on.
@@ -23,11 +21,11 @@ package struct InboxMessageRow<Words: View, Attachments: View>: View {
     @Environment(\.colorScheme) private var colorScheme
 
     package init(message: ChannelMessage, inbox: InboxCards.Inbox, catalog: ChannelCatalogStore,
-                 style: InboxMessageStyle, now: Date, isHeld: Bool = false, onRead: @escaping () -> Void,
+                 style: InboxMessageStyle, now: Date, onRead: @escaping () -> Void,
                  onChoose: @escaping (String) -> Void, @ViewBuilder words: @escaping (TranscriptSurface) -> Words,
                  @ViewBuilder attachments: () -> Attachments) {
         (self.message, self.inbox, self.catalog, self.style, self.now) = (message, inbox, catalog, style, now)
-        (self.isHeld, self.onRead, self.onChoose, self.words) = (isHeld, onRead, onChoose, words)
+        (self.onRead, self.onChoose, self.words) = (onRead, onChoose, words)
         self.attachments = attachments()
     }
 
@@ -127,7 +125,7 @@ package struct InboxMessageRow<Words: View, Attachments: View>: View {
                 TranscriptRequestActions(
                     message, channelID: inbox.channel.id, agents: inbox.agents, isConnected: catalog.phase.failure == nil,
                     sends: InboxCards.choiceSends(answering: message.sequence, channelID: inbox.channel.id, on: catalog),
-                    isHeld: isHeld, spacing: style.choices.spacing, onChoose: onChoose)
+                    spacing: style.choices.spacing, onChoose: onChoose)
                     .controlSize(.small)
                     .font(style.choices.font)
             }

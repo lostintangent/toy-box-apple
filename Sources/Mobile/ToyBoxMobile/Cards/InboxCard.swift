@@ -32,22 +32,18 @@ struct InboxCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // A choice being saved holds the card as it was, and the outbox answers a request as soon as
-        // it has the reply, so the held card shows its own.
-        let held = cards.sending.flatMap { $0.target == inbox.target ? $0 : nil }
-        let shown = held ?? inbox
-        let messages = shown.messages
+        let messages = inbox.messages
         let composer = cards.composer(for: inbox, on: catalog)
         let isReadThrough = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted
             && !cards.isMessaging && !isLifted
         InboxCardColumn(maxHeight: maxHeight - Self.margin * 2, least: Self.fade * 2 + Self.gap) {
-            heading(shown.channel)
+            heading(inbox.channel)
             Group {
                 if !messages.isEmpty {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             ForEach(messages) { message in
-                                InboxCardMessage(message: message, inbox: shown, catalog: catalog, cards: cards, now: now)
+                                InboxCardMessage(message: message, inbox: inbox, catalog: catalog, cards: cards, now: now)
                                     .transition(.opacity)
                             }
                         }
@@ -63,7 +59,7 @@ struct InboxCard: View {
             }
             // Messages fade as they leave, so you see what a tap read.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
-            InboxReplyField(inbox: shown, composer: composer, cards: cards, isEditing: isUp)
+            InboxReplyField(inbox: inbox, composer: composer, cards: cards, isEditing: isUp)
                 .padding(.leading, Self.column)
                 .padding(.top, 12)
                 .layoutValue(key: InboxCardColumn.Shrinks.self, value: true)
@@ -72,14 +68,14 @@ struct InboxCard: View {
         .padding(Self.margin)
         // A lifted card's surface comes from the list, so it rides the card's shrink into its row.
         .background {
-            if !isLifted { CardSurface(waiting: shown.isWaiting) }
+            if !isLifted { CardSurface(waiting: inbox.isWaiting) }
         }
-        .preference(key: InboxCardWaits.self, value: isLifted ? shown.isWaiting : nil)
+        .preference(key: InboxCardWaits.self, value: isLifted ? inbox.isWaiting : nil)
         // The lifted copy leaves as its card lands in a row. Anything in it that animated on the way out,
         // like a sent card's messages, would hold it over the row until the landing ends.
         .transaction { if isLifted && cards.opened != inbox.target { $0.animation = nil } }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(shown.channel.name) inbox")
+        .accessibilityLabel("\(inbox.channel.name) inbox")
         .accessibilityAction(.escape, stepBack)
         .onChange(of: isReadThrough, initial: true) { _, isReadThrough in
             if isReadThrough { cards.fold(inbox.target) }
@@ -153,8 +149,6 @@ private struct InboxCardMessage: View {
     var body: some View {
         InboxMessageRow(
             message: message, inbox: inbox, catalog: catalog, style: Self.style, now: now,
-            // A choice holds the inbox as it was while it's saved, as the talk card holds its note.
-            isHeld: cards.sending?.target == inbox.target,
             onRead: { cards.read(through: message.sequence, in: inbox, on: catalog) },
             onChoose: { choice in Task { await cards.choose(choice, answering: message.sequence, in: inbox, on: catalog) } }
         ) { surface in
@@ -296,8 +290,7 @@ struct InboxReplyField: View {
         hold.session(for: composer, isOpen: cards.opened == inbox.target || cards.landing == inbox.target)
     }
     private var draft: ComposerDraft { composer.draft }
-    private var isSending: Bool { cards.sending?.target == inbox.target }
-    private var canSend: Bool { session.canSend && !isSending }
+    private var canSend: Bool { session.canSend }
     /// The photo picker and file importer take the focus without lowering the card.
     private var isPicking: Bool { showPhotos || reattachingImageID != nil }
 
@@ -333,7 +326,7 @@ struct InboxReplyField: View {
                 } else {
                     words
                 }
-                Button(action: send) { ComposerSendLabel(isActive: canSend, isWaiting: isSending) }
+                Button(action: send) { ComposerSendLabel(isActive: canSend) }
                     .buttonStyle(.plain)
                     .disabled(!canSend || scenePhase != .active)
                     .accessibilityLabel("Send Reply")
@@ -439,7 +432,7 @@ struct InboxReplyField: View {
     private func send() {
         guard canSend else { return }
         let session = session
-        Task { await cards.send(inbox) { await session.send() } }
+        Task { await session.send { cards.takeReply(from: inbox) } }
     }
 }
 

@@ -90,10 +90,10 @@ final class ComposerSession {
     }
 
     @discardableResult
-    func send() async -> Bool {
+    func send(if takes: () -> Bool = { true }) async -> Bool {
         guard canSend else { return false }
         guard await dictation.stop(.send) else { return false }
-        return await composer.send() != nil
+        return await composer.send(if: takes) != nil
     }
 
     func reply(to agent: ChannelAgent) {

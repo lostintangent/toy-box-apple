@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.72
+
+### Bugs/Polish
+
+- Sending a reply from a card in your channel list now feels instant, with the card tucking back into its row the moment you tap Send.
+
 ## iPhone 0.1.71
 
 ### Bugs/Polish
