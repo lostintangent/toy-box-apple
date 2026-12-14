@@ -140,13 +140,13 @@ struct MenuBarInbox: View {
 
     /// The servers whose channels have something for you, in Settings' order.
     private func servers(listing groups: [Inbox.Group]) -> [ChannelCatalogStore] {
-        model.servers.shown.filter { catalog in groups.contains { $0.catalog === catalog && !$0.isCaughtUp } }
+        model.servers.shown.filter { catalog in groups.contains { $0.catalog === catalog && !$0.channel.inbox.isEmpty } }
     }
 
     /// The channels with something for you, as the list shows them: in the Inbox page's order, under
     /// their servers when there are several.
     private func rows(_ groups: [Inbox.Group], servers: [ChannelCatalogStore]) -> [Inbox.Group] {
-        let waiting = groups.filter { !$0.isCaughtUp }
+        let waiting = groups.filter { !$0.channel.inbox.isEmpty }
         guard servers.count > 1 else { return waiting }
         return servers.flatMap { catalog in waiting.filter { $0.catalog === catalog } }
     }
