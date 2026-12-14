@@ -294,6 +294,29 @@ struct InboxCardsTests {
                 "A reply closes its card itself, with the check, before its read empties it")
     }
 
+    @Test func aCardReadThroughIsFoldingUntilItsFoldHasPlayedUnlessItOpensAgain() async throws {
+        let server = try await CardServer.start(channels: ["c"], inbox: ["c": [CardServer.message(4, in: "c")]])
+        defer { server.end() }
+        let cards = cards()
+        let c = server.inbox("c")
+        var readC = c
+        readC.channel.inbox = []
+        cards.open(c.target)
+        beats.finish(.open)
+        #expect(!cards.isFolding(c, on: server.catalog) && cards.isFolding(readC, on: server.catalog),
+                "Read on another device, it's folding from the update that empties it, before it folds")
+
+        cards.fold(c.target)
+        #expect(cards.isFolding(readC, on: server.catalog), "and as it folds")
+        cards.open(c.target)
+        #expect(!cards.isFolding(c, on: server.catalog), "Opened again, it shows what it has")
+        cards.fold(c.target)
+        beats.finish(.open)
+        beats.finish(.open)
+        beats.finish(.open)
+        #expect(!cards.isFolding(readC, on: server.catalog), "Once it has folded, it's a row again")
+    }
+
     @Test func aFoldedCardHoldsItsRowUntilTheFoldHasPlayed() async throws {
         let server = try await CardServer.start(waiting: [("a", 12)])
         defer { server.end() }
