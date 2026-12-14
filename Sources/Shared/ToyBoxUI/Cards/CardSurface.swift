@@ -223,6 +223,8 @@ package struct CardShape: Shape {
 
 /// Places a card on its row, or, while lifted, above the list from its own laid-out height, so its
 /// top edge moves in the same transaction as its size, and a card growing up holds its bottom still.
+/// Every list card opens this way: it lifts over its row while the list stays still and dimmed, and
+/// nothing scrolls.
 package struct CardLayout: Layout {
     let placement: CardPlacement
     let x: CGFloat

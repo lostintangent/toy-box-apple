@@ -5,7 +5,7 @@ import Testing
 @testable import ToyBoxClient
 import ToyBoxTesting
 
-/// The channel list's inbox cards, opening, lifting and landing, and their answers, from a choice or
+/// The channel list's inbox cards, opening, lifting, folding and landing, and their answers, from a choice or
 /// the channel's reply to the outbox taking it, with the choice rule as the catalog has it, the
 /// channel's own draft and beats the test ends.
 @Suite(.timeLimit(.minutes(1))) @MainActor
@@ -143,7 +143,7 @@ struct InboxCardsTests {
         #expect(server.catalog.unanswered(b.channel).map(\.sequence) == [7], "Its request waits where it was")
     }
 
-    @Test func oneCardOpensAtATimeAndLoweringItKeepsItOpenUntilThePersonLeaves() async throws {
+    @Test func oneCardOpensAtATimeAndPuttingTheKeyboardAwayKeepsItOpenUntilItFolds() async throws {
         let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)], channels: ["c"])
         defer { server.end() }
         let cards = cards()
@@ -159,14 +159,19 @@ struct InboxCardsTests {
 
         cards.lift(b)
         cards.open(a)
-        cards.fold(b)
         #expect(cards.opened == b && cards.isLifted, "A lifted card holds while its reply is open")
         cards.lower()
-        #expect(cards.opened == b && !cards.isLifted, "Putting the keyboard away keeps the card open")
+        #expect(cards.opened == b && !cards.isLifted && cards.landing == nil,
+                "Putting the keyboard away leaves the card open over the list")
+        cards.lift(b)
+        cards.fold(b)
+        #expect(cards.opened == nil && !cards.isLifted && cards.folding == b,
+                "Its name or a tap on the dimmed list folds it, keyboard and all")
+        cards.open(b)
         cards.lift(b)
         cards.leave()
-        #expect(cards.opened == nil && !cards.isLifted, "Going somewhere from the list folds it")
-        #expect(beats.motions == [.open, .open, .open, .sent, .open, .open], "Lowering lands it as a send does")
+        #expect(cards.opened == nil && !cards.isLifted && cards.folding == b, "Going somewhere from the list folds it too")
+        #expect(beats.motions == [.open, .open, .open, .sent, .open, .open, .open, .open, .open])
     }
 
     @Test func messageOpensAnyRowsCardLiftedAndPuttingTheKeyboardAwayFoldsItWithTheWordsKept() async throws {
@@ -192,12 +197,12 @@ struct InboxCardsTests {
         #expect(cards.opened == a && !cards.isMessaging, "A card tapped open stays open as before")
     }
 
-    @Test func puttingTheKeyboardAwayLandsTheCardInItsRowWithoutTheCheckUntilThatShrinkHasPlayed() async throws {
-        let server = try await CardServer.start(waiting: [("a", 12), ("b", 7)], channels: ["c"])
+    @Test func puttingAwayTheKeyboardOfACardFromMessageLandsItInItsRowWithoutTheCheckUntilThatShrinkHasPlayed() async throws {
+        let server = try await CardServer.start(waiting: [("b", 7)], channels: ["c"])
         defer { server.end() }
         let checks = CardChecks(animate: beats.animate, pause: beats.pause)
         let cards = cards(checks: checks)
-        let (a, b, c) = (server.target("a"), server.target("b"), server.target("c"))
+        let (b, c) = (server.target("b"), server.target("c"))
 
         cards.message(c)
         cards.lower()
@@ -206,22 +211,20 @@ struct InboxCardsTests {
         beats.finish(.sent)
         #expect(cards.landing == nil)
 
-        cards.open(a)
-        cards.lift(a)
+        cards.message(c)
         cards.lower()
-        #expect(cards.landing == a && cards.opened == a, "A card tapped open lands back on itself")
-        cards.lift(a)
-        #expect(cards.landing == nil, "Lifting it again before it lands ends that landing")
+        cards.message(c)
+        #expect(cards.landing == nil, "Opening it again before it lands ends that landing")
         cards.lower()
         beats.finish(.sent)
-        #expect(cards.landing == a, "The first shrink ending leaves the newer one landing")
+        #expect(cards.landing == c, "The first shrink ending leaves the newer one landing")
         beats.finish(.sent)
         #expect(cards.landing == nil)
 
-        cards.lift(a)
+        cards.message(c)
         cards.lower()
         cards.message(b)
-        #expect(cards.landing == nil, "Another card lifting ends the last one's landing, so only it holds the row")
+        #expect(cards.landing == nil, "Another card opening ends the last one's landing, so only it holds the row")
     }
 
     @Test func openingAnotherCardOrGoingSomewhereFromTheListEndsALanding() async throws {
@@ -238,7 +241,7 @@ struct InboxCardsTests {
         cards.lift(a)
         cards.lower()
         cards.leave()
-        #expect(cards.landing == nil && cards.opened == nil)
+        #expect(cards.landing == nil && cards.opened == nil && cards.folding == a)
 
         cards.message(c)
         cards.lower()
@@ -317,28 +320,26 @@ struct InboxCardsTests {
         #expect(!cards.isFolding(readC, on: server.catalog), "Once it has folded, it's a row again")
     }
 
-    @Test func aCardIsOpeningOrFoldingFromItsRowUntilThatMotionHasPlayed() async throws {
+    @Test func aCardIsFoldingIntoItsRowUntilThatMotionHasPlayed() async throws {
         let server = try await CardServer.start(waiting: [("a", 12)])
         defer { server.end() }
         let cards = cards()
         let a = server.target("a")
         cards.open(a)
-        #expect(cards.opening == a, "The list scrolls it into view once it has its height")
-
         cards.fold(a)
         #expect(cards.opened == nil && cards.folding == a, "Its row stays the one the card opened from")
         cards.open(a)
-        beats.finish(.open)
-        #expect(cards.opening == a, "The first open ending leaves the newer one opening")
+        #expect(cards.opened == a && cards.folding == a, "Opened again mid-fold, it grows back from where it was")
         cards.fold(a)
+        beats.finish(.open)
         beats.finish(.open)
         #expect(cards.folding == a, "The first fold ending leaves the newer one folding")
         beats.finish(.open)
         beats.finish(.open)
-        #expect(cards.opening == nil && cards.folding == nil, "The row is its own again once the card has folded")
+        #expect(cards.folding == nil, "The row is its own again once the card has folded")
     }
 
-    @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
+    @Test func aReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
         let server = try await CardServer.start(waiting: [("a", 12)])
         defer { server.end() }
         let checks = CardChecks(animate: beats.animate, pause: beats.pause)
@@ -358,6 +359,11 @@ struct InboxCardsTests {
 
         cards.open(a.target)
         #expect(checks[a.target] == nil, "A card opened again takes its row's check off")
+
+        draft.text = "Or by the window"
+        await composer.send { cards.takeReply(from: a) }
+        #expect(cards.landing == a.target && cards.opened == nil,
+                "Sent without the keyboard, as from a choice, it lands the same way")
     }
 
     @Test func theListHoldsItsOrderWhileACardIsOpenAndUntilTheRowItAnsweredSettlesItsCheck() async throws {

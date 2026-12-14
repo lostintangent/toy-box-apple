@@ -12,15 +12,11 @@ struct ChannelSidebar: View {
     let isCollapsed: Bool
     @ViewState private var query = ""
     @ViewState private var pull = PullGesture()
-    /// True while a finger or a fling still moves the list.
-    @ViewState private var isScrolling = false
     @ViewState private var checks: CardChecks
     @ViewState private var talk: TalkRecorder
     @ViewState private var cards: InboxCards
     /// The list's visible area in global space.
     @ViewState private var listBounds: CGRect = .zero
-    /// The list's visible area with its bars showing, which the open card fits inside.
-    @ViewState private var viewport = ChannelListViewport()
     /// The open card's row in global space, from its first layout at each width, since a swipe or a
     /// push only slides it and an open or fold only changes its height.
     @ViewState private var cardFrame: CGRect?
@@ -28,10 +24,6 @@ struct ChannelSidebar: View {
     /// swipe slides it sideways. A push slides the whole list, so a card that first lays out mid-push
     /// still finds the list's edge.
     @ViewState private var cardRow: CGRect?
-    /// The card opening now at its full height, from its first layout, which scrolls it into view.
-    @ViewState private var revealed: InboxCardReveal?
-    /// Whether the list is scrolling the opening card into view, so its growth lifts the rows above.
-    @ViewState private var isRevealing = false
     /// The servers whose sections are collapsed, by address.
     @ViewState private var collapsed: Set<URL> = []
     /// The servers whose Archived rows the person opened, by address.
@@ -123,44 +115,31 @@ struct ChannelSidebar: View {
         // Opening a channel, Settings or Screens, a management flow or Search ends a card held over the list.
         let listContext: [AnyHashable?] = [model.selection, model.cover, management.flow?.id,
                                            searchFocused.wrappedValue]
-        return ScrollViewReader { proxy in
-            // Every server has its section, even one, so the list always says whose channels it
-            // shows and adding a second never reshapes it.
-            List(selection: $model.selection) {
-                ForEach(model.servers.shown, id: \.api.baseURL) { catalog in
-                    Section(isExpanded: expansion(of: catalog)) {
-                        section(catalog, rows: rows)
-                    } header: {
-                        let expansion = expansion(of: catalog)
-                        ChannelSidebarServerHeader(catalog: catalog, isExpanded: expansion,
-                                                   attention: expansion.wrappedValue ? nil
-                                                       : model.listing(for: catalog).collapsedAttention) {
-                            model.cover = .settings
-                        }
+        // Every server has its section, even one, so the list always says whose channels it shows
+        // and adding a second never reshapes it.
+        return List(selection: $model.selection) {
+            ForEach(model.servers.shown, id: \.api.baseURL) { catalog in
+                Section(isExpanded: expansion(of: catalog)) {
+                    section(catalog, rows: rows)
+                } header: {
+                    let expansion = expansion(of: catalog)
+                    ChannelSidebarServerHeader(catalog: catalog, isExpanded: expansion,
+                                               attention: expansion.wrappedValue ? nil
+                                                   : model.listing(for: catalog).collapsedAttention) {
+                        model.cover = .settings
                     }
-                    .listSectionSeparator(.hidden)
                 }
+                .listSectionSeparator(.hidden)
             }
-            .accessibilityIdentifier("channel-list")
-            .defaultScrollAnchor(isRevealing ? .bottom : nil, for: .sizeChanges)
-            // Runs once the list has reported its own frame from the same layout, so the two agree
-            // even while a push slides them.
-            .onChange(of: cardFrame) { _, frame in
-                if let frame { cardRow = frame.offsetBy(dx: -listBounds.minX, dy: -listBounds.minY) }
-            }
-            .onChange(of: cards.opening) { _, opening in
-                if opening == nil { revealed = nil; isRevealing = false }
-            }
-            // A card the person opens comes fully into view once, as it starts to open, aimed at its
-            // full height since the list grows its row with it. Scrolling it again as it grows would
-            // chase the list's bars, and a finger on either list.
-            .onChange(of: revealed) { _, card in
-                if let card { reveal(card, in: proxy) }
-            }
+        }
+        .accessibilityIdentifier("channel-list")
+        // Runs once the list has reported its own frame from the same layout, so the two agree even
+        // while a push slides them.
+        .onChange(of: cardFrame) { _, frame in
+            if let frame { cardRow = frame.offsetBy(dx: -listBounds.minX, dy: -listBounds.minY) }
         }
         .onScrollPhaseChange { _, phase in
             pull.isTouching = phase == .tracking || phase == .interacting
-            isScrolling = pull.isTouching || phase == .decelerating
         }
         .talkList(talk, targets: targets, onGlass: !isCollapsed, endsWhenChanging: listContext) { target in
             if let item = listed.first(where: { $0.target == target }) {
@@ -171,7 +150,7 @@ struct ChannelSidebar: View {
         .inboxCardList(cards, targets: targets, bounds: $listBounds,
                        endsWhenChanging: listContext) { target, maxHeight in
             if let item = listed.first(where: { $0.target == target }) {
-                card(item, now: now, isLifted: true, maxHeight: maxHeight)
+                card(item, now: now, maxHeight: maxHeight)
             }
         } row: { target in
             if let item = listed.first(where: { $0.target == target }) {
@@ -180,7 +159,6 @@ struct ChannelSidebar: View {
                     .padding(.trailing, reach)
             }
         }
-        .onChange(of: listBounds) { _, bounds in viewport = viewport.applying(bounds) }
     }
 
     /// What every row reads from the list as a whole.
@@ -189,24 +167,10 @@ struct ChannelSidebar: View {
         var now: Date
     }
 
-    private func reveal(_ card: InboxCardReveal, in proxy: ScrollViewProxy) {
-        // A card opened while another was still opening replaces that one's reveal.
-        isRevealing = false
-        guard cards.opened == card.target, !cards.isLifted, !isScrolling else { return }
-        if card.frame.minY < listBounds.minY {
-            withAnimation(CardMotion.open.animation) { proxy.scrollTo(card.target, anchor: .top) }
-        } else if card.frame.maxY > listBounds.maxY {
-            // The row is still its own height, so it lands at the bottom, then grows upward into view.
-            isRevealing = true
-            withAnimation(CardMotion.open.animation) { proxy.scrollTo(card.target, anchor: .bottom) }
-        }
-    }
-
-    private func card(_ item: Listed, now: Date, isLifted: Bool = false, maxHeight: CGFloat) -> InboxCard {
+    private func card(_ item: Listed, now: Date, maxHeight: CGFloat) -> InboxCard {
         let inbox = InboxCards.Inbox(target: item.target, channel: item.listing.channel(item.channel),
                                      agents: item.listing.agents(item.channel))
-        return InboxCard(inbox: inbox, catalog: item.catalog, cards: cards, now: now, isLifted: isLifted,
-                         maxHeight: maxHeight)
+        return InboxCard(inbox: inbox, catalog: item.catalog, cards: cards, now: now, maxHeight: maxHeight)
     }
 
     /// A server's placeholders while it first connects, then its channels, then its Archived row
@@ -248,24 +212,18 @@ struct ChannelSidebar: View {
         let channel = item.listing.channel(item.channel)
         let marked = isMarked(target, inbox: channel.inbox)
         let isOpen = cards.opened == target
+        let isCardOut = cards.opened != nil
         // A card folds back into the button that opened it, even once read through, so its row
         // returns where it rests, and only then becomes a link.
         let isButton = marked || cards.folding == target
-        let isCard = isOpen || cards.landing == target || checks[target] != nil
         // UIKit lifts a menu over whatever's out, and Delete here has no confirmation, so a row
-        // offers neither while a note or card is out, nor as the open card itself.
-        let offersActions = !talk.isLifted && !cards.isLifted && !isOpen
-        // A card opens and shrinks from its row's top, inside the row and in the card's shape, which
-        // reaches past the row's sides, and the row grows and shrinks with it, moving the rows below.
-        // A card's row ends at the card's own edge, so its corners stay round as it shrinks.
-        let isCardOut = isOpen && !cards.isMessaging
-        let shape = CardShape(overflow: InboxCard.margin + (isCard ? reach : InboxCard.margin),
-                              animatesOverflow: false)
+        // offers neither while a note or card is out.
+        let offersActions = !talk.isLifted && !isCardOut
+        // The row in the card's shape, which reaches past the row's sides.
+        let shape = CardShape(overflow: 2 * InboxCard.margin, animatesOverflow: false)
             .offset(x: -InboxCard.margin)
-        return InboxCardResizingRow(isCardOut: isCardOut, tally: InboxCardRowStack.tally(of: channel)) {
-            rowContent(item, marked: marked, isButton: isButton, isOpen: isOpen, now: rows.now)
-        }
-            // The open row, with its card in place or lifted from it by Message.
+        return rowContent(item, marked: marked, isButton: isButton, now: rows.now)
+            // The open row, which its card lifts from.
             .background {
                 if isOpen { Color.clear.onResize { if $0.width != cardFrame?.width { cardFrame = $0 } } }
             }
@@ -273,10 +231,11 @@ struct ChannelSidebar: View {
             .clipShape(shape)
             // A menu lifts the row in its own shape, not the full-width cell around it.
             .contentShape(.contextMenuPreview, shape)
-            // A marked row opens its card rather than its channel.
-            .selectionDisabled(marked || isOpen)
-            .opacity(cards.isLifted && !isOpen ? 0.4 : 1)
-            .animation(.easeInOut(duration: 0.25), value: cards.isLifted)
+            // A marked row opens its card rather than its channel, and the dimmed rows under a card
+            // can't be selected.
+            .selectionDisabled(marked || isCardOut)
+            .opacity(isCardOut && !isOpen ? 0.4 : 1)
+            .animation(.easeInOut(duration: 0.25), value: isCardOut)
             .listRowInsets(.vertical, 0)
             .contextMenu {
                 if offersActions { contextMenu(item) }
@@ -296,7 +255,7 @@ struct ChannelSidebar: View {
             .deleteDisabled(!model.canManageChannels(on: item.catalog))
             // UIKit hides the line under a selected row until its highlight fades, which
             // lingers after Back on the folded phone.
-            .talkRow(target, recorder: talk, offered: !searchFocused.wrappedValue && !cards.isLifted && !isOpen,
+            .talkRow(target, recorder: talk, offered: !searchFocused.wrappedValue && !isCardOut,
                      line: rows.hiddenLines.contains(target) ? .hidden : isCollapsed ? .visible : .automatic,
                      message: { cards.message(target, order: listed.map(\.target)) }) {
                 talk(to: item)
@@ -304,22 +263,10 @@ struct ChannelSidebar: View {
             .background { TalkRowLine(isHidden: talk.hiddenLines.contains(target) || rows.hiddenLines.contains(target)) }
     }
 
-    /// A channel's row: its open card, a marked row, which opens the card, or a quiet row, which opens
-    /// the channel. A card from Message lifts straight from its row, which stays a row beneath it.
-    @ViewBuilder private func rowContent(_ item: Listed, marked: Bool, isButton: Bool, isOpen: Bool,
-                                         now: Date) -> some View {
-        if isOpen && !cards.isMessaging {
-            card(item, now: now, maxHeight: viewport.frame.height - 16)
-                .padding(.leading, -InboxCard.margin)
-                .padding(.trailing, -reach)
-                // The card lays out at its full height from the start of its open, as its row grows.
-                .onResize { frame in
-                    if cards.opening == item.target, revealed?.target != item.target {
-                        revealed = InboxCardReveal(target: item.target, frame: frame)
-                    }
-                }
-                .layoutValue(key: InboxCardRowStack.IsCard.self, value: true)
-        } else if isButton {
+    /// A channel's row: a marked row, which opens its card over it, or a quiet row, which opens the
+    /// channel.
+    @ViewBuilder private func rowContent(_ item: Listed, marked: Bool, isButton: Bool, now: Date) -> some View {
+        if isButton {
             // A plain button answers only on what it draws, so the whole row takes the tap. A row read
             // through while its card folds opens the channel, as the link it becomes does.
             Button {
@@ -602,10 +549,4 @@ private struct ChannelSidebarServerHeader: View {
             }
         }
     }
-}
-
-/// A card the person just opened, at its full height.
-private struct InboxCardReveal: Equatable {
-    var target: ChannelTarget
-    var frame: CGRect
 }
