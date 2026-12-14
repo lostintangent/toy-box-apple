@@ -29,14 +29,11 @@ public struct InboxTray: View {
                     let unit = proxy.size.width / 24
                     ZStack {
                         Rectangle()
-                        if let attention, let badge {
-                            ForEach(0..<17, id: \.self) { step in
-                                let angle = CGFloat(step) * .pi / 8
-                                let reach = step == 16 ? 0 : Badge.margin * unit
-                                mark(attention, badge, unit: unit)
-                                    .offset(x: cos(angle) * reach, y: sin(angle) * reach)
-                            }
-                            .blendMode(.destinationOut)
+                        if let badge {
+                            Circle()
+                                .frame(width: badge.cutout * unit, height: badge.cutout * unit)
+                                .position(x: badge.center.x * unit, y: badge.center.y * unit)
+                                .blendMode(.destinationOut)
                         }
                     }
                     .compositingGroup()
@@ -45,24 +42,22 @@ public struct InboxTray: View {
             .overlay {
                 if let attention, let badge {
                     GeometryReader { proxy in
-                        mark(attention, badge, unit: proxy.size.width / 24)
+                        let unit = proxy.size.width / 24
+                        Image(systemName: attention.symbol)
+                            .font(.system(size: badge.pointSize * unit))
+                            .position(x: badge.center.x * unit, y: badge.center.y * unit)
                             .foregroundStyle(attention.color(in: colorScheme))
                     }
                 }
             }
     }
 
-    private func mark(_ attention: Channel.Attention, _ badge: Badge, unit: CGFloat) -> some View {
-        Image(systemName: attention.symbol)
-            .font(.system(size: badge.pointSize * unit))
-            .position(x: badge.center.x * unit, y: badge.center.y * unit)
-    }
-
     /// Where a mark sits on a 24-point-wide tray, sized like the system's `tray.badge`.
     private struct Badge {
-        static let margin: CGFloat = 1.75
         let pointSize: CGFloat
         let center: CGPoint
+        /// A circle around the mark's glyph, which spans about 1.24 of its point size, plus the margin.
+        var cutout: CGFloat { pointSize * 1.24 + 2 * 1.75 }
 
         init?(_ attention: Channel.Attention) {
             switch attention {
