@@ -19,6 +19,10 @@ struct InboxCard: View {
     static let margin: CGFloat = 12
     /// The mark's column and its gap, where the messages' dots sit, so their words line up with the name.
     static let column: CGFloat = 28 + 12
+    /// How a message fades into or out of the card.
+    static let messageFade = Animation.easeOut(duration: 0.2)
+    /// How a message reaching the open card grows it, with its fade, so Reduce Motion snaps both.
+    static var arrival: Animation? { UIAccessibility.isReduceMotionEnabled ? nil : messageFade }
 
     let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
@@ -62,7 +66,7 @@ struct InboxCard: View {
                 }
             }
             // Messages fade as they leave, so you see what a tap read.
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
+            .animation(reduceMotion ? nil : Self.messageFade, value: messages.map(\.id))
             InboxReplyField(inbox: shown, composer: composer, cards: cards, isEditing: isUp)
                 .padding(.leading, Self.column)
                 .padding(.top, 12)
@@ -740,29 +744,57 @@ private struct InboxCheckMark<Avatar: View>: View {
 /// A list row and the card it opens into, at its top, as tall as the one leaving at first and as the
 /// one arriving once the card has opened or folded. The list sizes its cell to it on every frame, so
 /// the rows below move with the card and the row's clip, which the card fills, opens and closes from
-/// its top.
+/// its top. A message arriving in the open card grows it the same way, from the height it had then.
 struct InboxCardRowStack: Layout {
     struct IsCard: LayoutValueKey {
         static let defaultValue = false
     }
 
-    /// The row's last heights as a row and as its card. A view on its way out leaves the layout at
-    /// once, though it still draws, so its height stays here.
+    /// The row's last heights as a row and as its card, and the arrival its card is growing with. A
+    /// view on its way out leaves the layout at once, though it still draws, so its height stays here.
     struct Heights {
         var row: CGFloat?
         var card: CGFloat?
+        var arrival: Arrival?
+    }
+
+    /// A message reaching the open card, kept from when it arrived, so the card grows from the height
+    /// it had then, and one arriving on top of it grows from where that one was.
+    struct Arrival {
+        /// The card's height as the message arrived.
+        var from: CGFloat
+        /// The card's newest message as it arrived, partway through any arrival before it.
+        var start: CGFloat
+        /// The arriving message.
+        var end: CGFloat
+
+        /// How far the card has grown, from 0 to 1, as `newest` moves from `start` to `end`. Anything
+        /// but a newer message, like a read through all of them, has already played.
+        func growth(at newest: CGFloat) -> CGFloat {
+            end > start ? min(max((newest - start) / (end - start), 0), 1) : 1
+        }
+
+        func height(at newest: CGFloat, card: CGFloat) -> CGFloat {
+            from + (card - from) * growth(at: newest)
+        }
     }
 
     /// How far the row is from its row, at 0, to its card, at 1.
     var progress: CGFloat
+    /// The card's newest message, which grows only as one arrives, since a read leaves the newest.
+    var newest: CGFloat
+    /// The newest message once its arrival has played, which an animation never interpolates.
+    private let arrived: CGFloat
 
-    init(isCardOut: Bool) {
+    init(isCardOut: Bool, newest: Int?) {
         progress = isCardOut ? 1 : 0
+        self.newest = CGFloat(newest ?? 0)
+        arrived = self.newest
     }
 
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(progress, newest) }
+        set { (progress, newest) = (newValue.first, newValue.second) }
     }
 
     func makeCache(subviews: Subviews) -> Heights { Heights() }
@@ -771,14 +803,19 @@ struct InboxCardRowStack: Layout {
     func updateCache(_ cache: inout Heights, subviews: Subviews) {}
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Heights) -> CGSize {
+        let previous = cache.card
         var width: CGFloat = 0
         for subview in subviews {
             let size = subview.sizeThatFits(proposal)
             width = max(width, size.width)
             if subview[IsCard.self] { cache.card = size.height } else { cache.row = size.height }
         }
+        if cache.arrival?.end != arrived, let previous {
+            let from = cache.arrival?.height(at: newest, card: previous) ?? previous
+            cache.arrival = Arrival(from: from, start: newest, end: arrived)
+        }
         let row = cache.row ?? cache.card ?? 0
-        let card = cache.card ?? row
+        let card = cache.card.map { cache.arrival?.height(at: newest, card: $0) ?? $0 } ?? row
         return CGSize(width: proposal.width ?? width, height: row + (card - row) * progress)
     }
 

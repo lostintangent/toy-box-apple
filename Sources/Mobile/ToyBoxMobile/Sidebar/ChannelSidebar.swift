@@ -100,8 +100,8 @@ struct ChannelSidebar: View {
 
     /// Whether a row opens its inbox card rather than its channel: it has something for you, and the
     /// unfolded detail column isn't already showing it.
-    private func isMarked(_ item: Listed) -> Bool {
-        !model.openChannels.contains(item.target) && !item.listing.channel(item.channel).inbox.isEmpty
+    private func isMarked(_ target: ChannelTarget, inbox: [ChannelMessage]) -> Bool {
+        !model.openChannels.contains(target) && !inbox.isEmpty
     }
 
     /// Every row the list shows, through each expanded server in order.
@@ -229,7 +229,8 @@ struct ChannelSidebar: View {
 
     private func listRow(_ item: Listed, rows: Rows) -> some View {
         let target = item.target
-        let marked = isMarked(item)
+        let channel = item.listing.channel(item.channel)
+        let marked = isMarked(target, inbox: channel.inbox)
         let isOpen = cards.opened == target
         // A card folds back into the button that opened it, even once read through, so its row
         // returns where it rests, and only then becomes a link.
@@ -241,9 +242,16 @@ struct ChannelSidebar: View {
         // A card opens and shrinks from its row's top, inside the row and in the card's shape, which
         // reaches past the row's sides, and the row grows and shrinks with it, moving the rows below.
         // A card's row ends at the card's own edge, so its corners stay round as it shrinks.
-        return InboxCardRowStack(isCardOut: isOpen && !cards.isMessaging) {
+        let isCardOut = isOpen && !cards.isMessaging
+        let newest = channel.inbox.last?.sequence
+        return InboxCardRowStack(isCardOut: isCardOut, newest: newest) {
             rowContent(item, marked: marked, isButton: isButton, isOpen: isOpen, now: rows.now)
         }
+            // A message reaches an open card from the server with no animation, so it grows the card as it
+            // fades in. An open, a fold or a read reach here with none too, and leave the newest as it is.
+            .transaction(value: newest) {
+                if isCardOut, newest != nil, $0.animation == nil { $0.animation = InboxCard.arrival }
+            }
             // The open row, with its card in place or lifted from it by Message.
             .background {
                 if isOpen { Color.clear.onResize { if $0.width != cardFrame?.width { cardFrame = $0 } } }
@@ -383,7 +391,8 @@ struct ChannelSidebar: View {
             working: listing.working(channel, agents: agents),
             attention: listing.attention(channel), now: now, api: item.catalog.api, isCollapsed: isCollapsed,
             talk: talk.target == item.target ? talk : nil,
-            check: checks[item.target], cardInset: InboxCard.margin - reach, opensChannel: !isMarked(item)
+            check: checks[item.target], cardInset: InboxCard.margin - reach,
+            opensChannel: !isMarked(item.target, inbox: current.inbox)
         )
     }
 
