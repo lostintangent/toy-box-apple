@@ -140,6 +140,8 @@ struct ChannelSidebar: View {
                 row(listed, listing: model.listing(for: listed.catalog), showsInbox: false)
             }
         }
+        // Each check arrives with one success tap, from the list rather than any copy of its row.
+        .sensoryFeedback(.success, trigger: checks.rows.values.count { $0 == .sent }) { $1 > $0 }
         .overlay {
             if isEmpty { emptyState }
         }

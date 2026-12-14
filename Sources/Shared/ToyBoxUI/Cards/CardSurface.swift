@@ -108,7 +108,7 @@ extension View {
 /// the done check once a card's message sends. They share the avatar's rounded square, so the mark
 /// keeps one shape as the avatar fades and the symbol grows in from half its size, and the way back
 /// runs in reverse. Between the mic and the check, the symbol swaps through `.replace` as the
-/// tile's tint turns green, and the check arrives with the success tap.
+/// tile's tint turns green.
 package struct CardMark: ViewModifier {
     package enum Glyph { case channel, mic, check }
 
@@ -118,7 +118,6 @@ package struct CardMark: ViewModifier {
     /// Whether the mark wore the avatar until now, so a symbol arrives already the new one.
     @ViewState private var fromAvatar: Bool
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.cardMarkTaps) private var taps
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     package init(glyph: Glyph) {
@@ -153,7 +152,6 @@ package struct CardMark: ViewModifier {
             if glyph != .channel { face = glyph }
             fromAvatar = glyph == .channel
         }
-        .sensoryFeedback(.success, trigger: glyph == .check) { _, sent in sent && taps }
     }
 
     private func symbol(_ glyph: Glyph) -> some View {
@@ -168,19 +166,6 @@ package struct CardMark: ViewModifier {
                 .opacity(glyph == .mic ? 1 : 0)
         }
         .font(.system(size: glyph == .check ? 15 * CardMetrics.check / 28 : CardMetrics.mark * 14 / 30, weight: .semibold))
-    }
-}
-
-private struct CardMarkTapsKey: EnvironmentKey {
-    static let defaultValue = true
-}
-
-extension EnvironmentValues {
-    /// Whether a mark's check arrives with the success tap. A copy of a row the list also draws
-    /// leaves the tap to the list's own.
-    package var cardMarkTaps: Bool {
-        get { self[CardMarkTapsKey.self] }
-        set { self[CardMarkTapsKey.self] = newValue }
     }
 }
 

@@ -30,7 +30,7 @@ struct ChannelSidebarRow: View {
         HStack(spacing: 12) {
             // The avatar keeps its own colors on the accent selection, as on the Mac.
             ChannelMark(channel.avatar, api: api, size: 28)
-                .inboxCheck(check)
+                .cardMark(check == .sent ? .check : .channel)
                 .talkSlot(.mark, talk)
             VStack(alignment: .leading, spacing: 8) {
                 heading

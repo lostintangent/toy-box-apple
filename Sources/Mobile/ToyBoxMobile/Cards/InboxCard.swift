@@ -473,19 +473,6 @@ private extension VerticalAlignment {
 }
 
 extension View {
-    /// The row's avatar, which wears the done check once the row's reply sends from its card, then
-    /// settles back to the channel's own avatar.
-    func inboxCheck(_ check: CardChecks.Check?) -> some View {
-        // The check's mark settles on the channel's own avatar, so handing back to it is invisible.
-        ZStack {
-            if let check {
-                InboxCheckMark(check: check, avatar: self).transition(.identity)
-            } else {
-                self.transition(.identity)
-            }
-        }
-    }
-
     /// Lifts the open card over the dimmed list from its row, which `inboxCardRow` marks, drawn by
     /// `card`, and rises above the keyboard. One tap on the dimmed list folds it. It folds back into
     /// its row, drawn by `row`, and once its reply sends, or lowered from Message, it shrinks back into
@@ -679,7 +666,6 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                 if !reduceMotion {
                     // Only a picture of the row, so VoiceOver finds the card alone.
                     self.row(target)
-                        .environment(\.cardMarkTaps, false)
                         .opacity(isShown ? 0 : 1)
                         .accessibilityHidden(true)
                 }
@@ -719,22 +705,5 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                 withAnimation(CardMotion.open.animation(reduceMotion: reduceMotion)) { hold.grown = target }
             }
         }
-    }
-}
-
-/// The card's mark on a row whose card has just shrunk into it. The row only now draws it, so it
-/// starts on the channel's avatar and swaps to the check once it's on screen.
-private struct InboxCheckMark<Avatar: View>: View {
-    let check: CardChecks.Check
-    let avatar: Avatar
-    @ViewState private var glyph = CardMark.Glyph.channel
-
-    var body: some View {
-        avatar.cardMark(glyph)
-            .task(id: check) {
-                withAnimation((check == .sent ? CardMotion.sent : .settle).animation) {
-                    glyph = check == .sent ? .check : .channel
-                }
-            }
     }
 }

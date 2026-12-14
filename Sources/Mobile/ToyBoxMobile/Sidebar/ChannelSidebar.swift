@@ -147,6 +147,8 @@ struct ChannelSidebar: View {
             }
         }
         .dictationAccessSheet(talk.dictation)
+        // Each check arrives with one success tap, from the list rather than any copy of its row.
+        .sensoryFeedback(.success, trigger: checks.rows.values.count { $0 == .sent }) { $1 > $0 }
         .inboxCardList(cards, targets: targets, bounds: $listBounds,
                        endsWhenChanging: listContext) { target, maxHeight in
             if let item = listed.first(where: { $0.target == target }) {

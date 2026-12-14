@@ -186,7 +186,6 @@ private struct TalkCard<Row: View>: View {
                     }
                     .padding(-Self.reach)
                 }
-                .environment(\.cardMarkTaps, false)
                 .accessibilityActions {
                     if recorder.canResume { Button("Resume", action: recorder.resume) }
                 }
