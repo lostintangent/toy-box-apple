@@ -338,14 +338,6 @@ final class AppModel {
 
     func catalogDidChange() {
         guard !launchOptions.isSnapshot else { return }
-        let count = catalogs.reduce(0) {
-            $0 + Self.attentionCount(channels: $1.channels, openChannelIDs: openChannelIDs(on: $1))
-        }
-        let badge = count == 0 ? nil : String(count)
-        if badge != dockBadgeLabel {
-            dockBadgeLabel = badge
-            NSApplication.shared.dockTile.badgeLabel = badge
-        }
         for catalog in catalogs where catalog.lastRefreshedAt != nil {
             let server = Self.address(of: catalog)
             notifications.update(channels: catalog.channels,
@@ -443,14 +435,21 @@ final class AppModel {
 
     /// Keeps the status item, the widget and the Dock in step with activity, including who's working.
     private func observeMenuBarActivity() {
-        let status = withObservationTracking {
+        let (status, count) = withObservationTracking {
             for catalog in catalogs { _ = catalog.lastRefreshedAt }
-            return menuBarStatus
+            return (menuBarStatus, catalogs.reduce(0) {
+                $0 + Self.attentionCount(on: $1, openChannelIDs: openChannelIDs(on: $1))
+            })
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeMenuBarActivity() }
         }
         menuBar.update(isActive: status.isActive)
         updateWidget()
+        let badge = count == 0 ? nil : String(count)
+        if badge != dockBadgeLabel {
+            dockBadgeLabel = badge
+            NSApplication.shared.dockTile.badgeLabel = badge
+        }
         dockAttention.update(status: status, usable: Set(catalogs.compactMap {
             $0.isLoaded && $0.phase.message == nil ? Self.address(of: $0) : nil
         }))
@@ -468,9 +467,13 @@ final class AppModel {
         .init(catalog: catalog, openChannelIDs: openChannelIDs(on: catalog))
     }
 
-    /// The channels on one server that the Dock's badge counts.
-    static func attentionCount(channels: [Channel], openChannelIDs: Set<String>) -> Int {
-        channels.count { $0.countedAttention(isOpen: openChannelIDs.contains($0.id)) != nil }
+    /// The channels on one server that the Dock's badge counts, as the sidebar marks them, so a
+    /// request leaves the count the moment the outbox takes its reply.
+    static func attentionCount(on catalog: ChannelCatalogStore, openChannelIDs: Set<String>) -> Int {
+        let listing = ChannelListing(catalog: catalog, openChannelIDs: openChannelIDs)
+        return catalog.channels.count {
+            listing.channel($0).countedAttention(isOpen: openChannelIDs.contains($0.id)) != nil
+        }
     }
 
     private func observeCatalog(generation: UUID) {
