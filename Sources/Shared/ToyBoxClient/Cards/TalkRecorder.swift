@@ -157,11 +157,8 @@ package final class TalkRecorder: DictationTextTarget {
         self.store = store
         self.catalog = catalog
         self.order = order
-        committed = ""
-        transcript = .init()
         levels = Array(repeating: 0, count: Self.sampleCount)
         listened = 0
-        listeningSince = nil
         dictation.contextualStrings = ["Lead"] + contextualNames
         checks.animate(.open) {
             self.target = target
@@ -202,22 +199,25 @@ package final class TalkRecorder: DictationTextTarget {
         await outbox.send(words, to: store.id, on: store.api.baseURL)
     }
 
-    /// Lands the card as its shrink ends, then ends the note once its row's check has settled.
+    /// Lands the card as its shrink ends, then ends the note: a sent one once its row's check has
+    /// settled, and a cancelled one at once.
     private func land(_ target: ChannelTarget) {
         closing?.cancel()
         closing = Task { [weak self] in
             await self?.checks.pause(Self.landing)
-            guard let self, !Task.isCancelled, phase == .sent else { return }
-            checks.animate(.settle) { phase = .landed }
-            for await check in Observations({ [checks] in checks[target] }) where check == nil { break }
-            guard !Task.isCancelled, phase == .landed else { return }
+            guard let self, !Task.isCancelled else { return }
+            if phase == .sent {
+                checks.animate(.settle) { phase = .landed }
+                for await check in Observations({ [checks] in checks[target] }) where check == nil { break }
+            }
+            guard !Task.isCancelled, phase == .landed || phase == .cancelled else { return }
             close()
         }
     }
 
     /// Discards a note nothing has sent, and closes the row with the open spring in reverse.
     package func cancel() {
-        guard phase == .recording else { return }
+        guard phase == .recording, let target else { return }
         following?.cancel()
         sampling?.cancel()
         // The counter keeps its last time while it leaves.
@@ -225,12 +225,7 @@ package final class TalkRecorder: DictationTextTarget {
         listeningSince = nil
         dictation.leaveDraft()
         checks.animate(.open) { phase = .cancelled }
-        closing?.cancel()
-        closing = Task { [weak self] in
-            await self?.checks.pause(Self.landing)
-            guard let self, !Task.isCancelled, phase == .cancelled else { return }
-            close()
-        }
+        land(target)
     }
 
     /// Ends the note when something takes the person away from the list. Words not yet sent become

@@ -51,27 +51,16 @@ public final class InboxCards {
         self.announce = announce
     }
 
-    /// Opens a row's card, folding any other. `order` is the list's channels, top to bottom.
-    public func open(_ target: ChannelTarget, order: [ChannelTarget] = []) {
-        guard !isReplyFocused, opened != target else { return }
+    /// Opens a row's card, folding any other. Message opens it `messaging`, with the keyboard up for its
+    /// reply, even once it's open. `order` is the list's channels, top to bottom.
+    public func open(_ target: ChannelTarget, order: [ChannelTarget] = [], messaging: Bool = false) {
+        guard !isReplyFocused, messaging || opened != target else { return }
         checks.clear(target)
         self.order = order
         checks.animate(.open) {
             opened = target
-            currentLanding = nil
-        }
-    }
-
-    /// Opens a row's card from Message, with the keyboard up for its reply, folding any other.
-    /// `order` is the list's channels, top to bottom.
-    public func message(_ target: ChannelTarget, order: [ChannelTarget] = []) {
-        guard !isReplyFocused else { return }
-        checks.clear(target)
-        self.order = order
-        checks.animate(.open) {
-            opened = target
-            isReplyFocused = true
-            isMessaging = true
+            isReplyFocused = messaging
+            isMessaging = messaging
             currentLanding = nil
         }
     }
