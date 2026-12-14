@@ -40,6 +40,9 @@ build needs and each bundle contains. Read them before changing any of these.
 
 ## Ship a version
 
+Ship each app at most once a day, and only a release that carries something the user would notice
+in everyday use. Polish waits for one.
+
 1. **Reread every unreleased bullet** against the rules above, then ask the user. Tags need their
    approval.
 2. **Tag main's head and push the tag.** Use a lightweight tag named for the unreleased

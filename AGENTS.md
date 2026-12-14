@@ -24,8 +24,7 @@ apps do. Everything else loads when you need it:
 - **Lead** frames each change, gives each task one owner, then reviews, merges and ships. Lead
   writes no product code, so review stays independent, and only Lead asks the user for decisions.
 - **Designer** owns how both apps look and behave, mocks up options and reviews what's built.
-- **Owners** each own one part of both apps: Core the shared foundation, and Shell, Transcript,
-  Composer, Overview and Intelligence a surface each.
+- **Owners** each own a part of both apps, listed below.
 
 Messages lead with the outcome, in plain words, explaining any term the user didn't introduce. A
 decision shows each option's cost, what it's causing now, what dropping it saves and what the
@@ -96,7 +95,7 @@ Surfaces meet at these seams:
   because a description alone isn't agreement.
 - **A simple change goes straight to code,** like a symbol, constant, copy, spacing or a fix.
 - **Nothing visible goes 30 minutes unseen.** If it does, or a small change starts growing, stop
-  and show what exists.
+  and show what exists. Polish nobody would notice in everyday use is parked there.
 
 ## 3. Build it
 
