@@ -341,7 +341,7 @@ struct ChannelSidebar: View {
                 Button("Settings", systemImage: "gearshape") { model.cover = .settings }
             }
         }
-        // The folded rail is the bottom bar stood on end, so a lifted card's keyboard would squeeze it.
+        // The folded rail is the bottom bar stood on end, so a focused reply's keyboard would squeeze it.
         .toolbarVisibility(isCollapsed && cards.isReplyFocused ? .hidden : .automatic, for: .bottomBar)
     }
 
