@@ -748,6 +748,90 @@ struct ComposerTests {
         #expect(!card.cards.isLifted, "Attach lifts the card for Photos only from its own tap (highlights: \(highlights))")
     }
 
+    /// Larger text over the keyboard can leave a lifted card less room than its reply and two lines of
+    /// messages need. The card at rest lays out by the same rule, so it stands in for the lifted one.
+    @Test func aCardShortOfRoomDropsReplyLinesThenItsMessagesBeforeItsPhotosAndNoticeScroll() async throws {
+        let suite = "inbox-card-room-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = AppModel(arguments: ["--server", "https://inbox-card.invalid"], environment: [:], defaults: defaults)
+        let question = ChannelMessage(
+            id: "m1", sequence: 1, timestamp: "2026-10-26T12:00:00Z", sender: .agent("workshop"),
+            content: .text(String(repeating: "Should the shared library sit by the entrance or the team desks? ", count: 4)))
+        let card = try InboxReplyHarness.Hosted(inbox: [question])
+        defer { card.window.isHidden = true }
+        card.host.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        card.draft.text = "One\nTwo\nThree\nFour\nFive"
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { context in
+            UIColor.systemGreen.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        card.draft.append(.init(name: "Photo 1.png", mimeType: "image/png", data: photo))
+        let measured = InboxReplyHarness.Measured()
+        card.show(.init(model: model, maxHeight: 2000, measured: measured))
+        card.cards.open(card.inbox.target)
+        try await waitUntil("the card opens at rest", in: card.host.view) { card.resting != nil && measured.frame.height > 0 }
+
+        let copy = try #require(card.resting)
+        let lines = try #require(copy.lines)
+        let scrolls = descendants(of: card.host.view).compactMap { $0 as? UIScrollView }
+            .filter { !($0 is UITextView) && !($0 is UICollectionView) }
+            .sorted { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
+        try #require(scrolls.count == 2)
+        let (messages, photos) = (scrolls[0], scrolls[1])
+        func frame(_ view: UIView) -> CGRect { view.convert(view.bounds, to: nil) }
+        func shown() -> Comment {
+            "card \(measured.frame), messages \(frame(messages)), reply \(frame(copy)), photos \(frame(photos))"
+        }
+        let photoHeight = photos.bounds.height
+        func showsPhotos() -> Bool {
+            abs(photos.bounds.height - photoHeight) < 0.5 && frame(photos).minY >= frame(messages).maxY - 0.5
+        }
+        #expect(showsPhotos(), shown())
+        #expect(abs(copy.bounds.height - lines.height(3)) < 0.5, shown())
+        let fade = UIFont.preferredFont(forTextStyle: .body).lineHeight
+        let messageLines = 2 * fade
+        try #require(messages.bounds.height > messageLines + lines.pitch, shown())
+        // The card with its messages at two lines and its reply at three.
+        let least = measured.frame.height - messages.bounds.height + messageLines
+        func fits(_ room: CGFloat, lines count: CGFloat) -> Bool {
+            measured.frame.height <= room + 0.5 && frame(copy).maxY <= measured.frame.maxY + 0.5
+                && abs(copy.bounds.height - lines.height(count)) < 0.5
+        }
+
+        // Half a line short, the reply drops one, and the messages keep what it leaves.
+        var room = least - lines.pitch / 2
+        var height = measured.frame.height
+        card.show(.init(model: model, maxHeight: room, measured: measured))
+        try await waitUntil("the card fits its room", in: card.host.view) { measured.frame.height != height }
+        #expect(fits(room, lines: 2) && showsPhotos() && messages.bounds.height >= messageLines - 0.5, shown())
+
+        // Out of lines to drop, the messages go under two, and the photos stay whole.
+        room = least - lines.pitch * 2 - fade
+        height = measured.frame.height
+        card.show(.init(model: model, maxHeight: room, measured: measured))
+        try await waitUntil("the card fits less room", in: card.host.view) { measured.frame.height != height }
+        #expect(fits(room, lines: 1) && showsPhotos() && messages.bounds.height < messageLines, shown())
+
+        // Out of messages too, a notice above the photos scrolls with them.
+        card.draft.error = "Photo 2: No readable image data was provided."
+        room -= messages.bounds.height + fade
+        height = measured.frame.height
+        card.show(.init(model: model, maxHeight: room, measured: measured))
+        try await waitUntil("the card fits its notice", in: card.host.view) { measured.frame.height != height }
+        let scrolling = descendants(of: card.host.view).compactMap { $0 as? UIScrollView }.filter {
+            !($0 is UITextView) && $0.bounds.height > fade && $0.contentSize.height > $0.bounds.height + 0.5
+        }
+        #expect(fits(room, lines: 1) && messages.bounds.height < 0.5 && scrolling.count == 1, shown())
+
+        // With no room at all, as before the list's first layout, the card still holds one line of reply.
+        height = measured.frame.height
+        card.show(.init(model: model, maxHeight: -16, measured: measured))
+        try await waitUntil("the card has no room", in: card.host.view) { measured.frame.height != height }
+        #expect(measured.frame.height > 0 && frame(copy).maxY <= measured.frame.maxY + 0.5
+                    && abs(copy.bounds.height - lines.height(1)) < 0.5, shown())
+    }
+
     @Test func tentativeDictationStaysOutOfTheBindingAndFinalWordsFormOneUndoStep() throws {
         var text = "Hello old world"
         let editor = ComposerEditor()
@@ -1293,12 +1377,30 @@ private struct InboxReplyHarness: View {
     let cards: InboxCards
     let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
+    /// The whole card, in place of only its reply.
+    var card: Card?
+
+    struct Card {
+        let model: AppModel
+        let maxHeight: CGFloat
+        let measured: Measured
+    }
+
+    @MainActor final class Measured {
+        var frame = CGRect.zero
+    }
 
     var body: some View {
         List {
             if cards.opened == inbox.target {
-                InboxReplyField(inbox: inbox, composer: cards.composer(for: inbox, on: catalog), cards: cards,
-                                isEditing: false)
+                if let card {
+                    InboxCard(inbox: inbox, catalog: catalog, cards: cards, now: .now, maxHeight: card.maxHeight)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { card.measured.frame = $0 }
+                        .environment(card.model)
+                } else {
+                    InboxReplyField(inbox: inbox, composer: cards.composer(for: inbox, on: catalog), cards: cards,
+                                    isEditing: false)
+                }
             }
         }
         .listStyle(.plain)
@@ -1314,22 +1416,27 @@ private struct InboxReplyHarness: View {
         let draft = ComposerDraft(imageIsReadable: { _ in true })
         let cards: InboxCards
         let inbox: InboxCards.Inbox
+        let catalog: ChannelCatalogStore
         let host: UIHostingController<InboxReplyHarness>
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 600))
 
-        init() throws {
+        init(inbox messages: [ChannelMessage] = []) throws {
             let server = "https://inbox-card.invalid"
             let draft = draft
             cards = InboxCards(checks: CardChecks { _, change, completion in change(); completion() },
                                draft: { _ in draft }, announce: { _ in })
             let channel = Channel(id: "workshop", name: "Workshop", model: .init(provider: "test", name: "test"),
-                                  updatedAt: "2026-10-26T12:00:00Z")
+                                  inbox: messages, updatedAt: "2026-10-26T12:00:00Z")
             inbox = .init(target: try #require(ChannelTarget(serverURL: server, channelID: channel.id)),
                           channel: channel, agents: [])
-            host = UIHostingController(rootView: InboxReplyHarness(
-                cards: cards, inbox: inbox, catalog: ChannelCatalogStore(api: try ChannelAPI(serverURL: server))))
+            catalog = ChannelCatalogStore(api: try ChannelAPI(serverURL: server))
+            host = UIHostingController(rootView: InboxReplyHarness(cards: cards, inbox: inbox, catalog: catalog))
             window.rootViewController = host
             window.isHidden = false
+        }
+
+        func show(_ card: Card) {
+            host.rootView = InboxReplyHarness(cards: cards, inbox: inbox, catalog: catalog, card: card)
         }
 
         /// The card's words at rest, passing over a folded row's cell that the list hides for reuse.

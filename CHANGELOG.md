@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.71
+
+### Bugs/Polish
+
+- At larger text sizes, replying from a card in your channel list now keeps Send and the line you're typing above the keyboard, even with photos attached or a photo that couldn't be added.
+
 ## iPhone 0.1.70
 
 ### Bugs/Polish

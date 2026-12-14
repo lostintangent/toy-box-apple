@@ -9,10 +9,11 @@ import UniformTypeIdentifiers
 /// A channel's inbox, opened in place from its marked row in the channel list: its heading, whose name
 /// folds the card and whose › opens the channel, each message for you, oldest first, then the
 /// channel's reply. The card is never taller than `maxHeight`, so its messages scroll above the reply,
-/// which stays in thumb reach. Tapping the reply lifts the card above the dimmed list and the keyboard,
-/// where its `isLifted` copy edits it, and putting the keyboard away lands that copy back on it. Once
-/// you've read through a card you tapped open, with nothing typed, it folds back into its row at once,
-/// as a sent one does. One from Message shows only what's for you.
+/// which stays in thumb reach, showing fewer lines when larger text leaves it short. Tapping the reply
+/// lifts the card above the dimmed list and the keyboard, where its `isLifted` copy edits it, and
+/// putting the keyboard away lands that copy back on it. Once you've read through a card you tapped
+/// open, with nothing typed, it folds back into its row at once, as a sent one does. One from Message
+/// shows only what's for you.
 struct InboxCard: View {
     /// How far the card's sides sit outside the row's content.
     static let margin: CGFloat = 12
@@ -65,6 +66,7 @@ struct InboxCard: View {
             InboxReplyField(inbox: shown, composer: composer, cards: cards, isEditing: isUp)
                 .padding(.leading, Self.column)
                 .padding(.top, 12)
+                .layoutValue(key: InboxCardColumn.Shrinks.self, value: true)
         }
         // The card reaches `margin` past its row on each side, so its content keeps the row's edges.
         .padding(Self.margin)
@@ -168,11 +170,17 @@ private struct InboxCardMessage: View {
         bubble: (spacing: 10, inset: 12), choices: (spacing: 8, font: .footnote))
 }
 
-/// Stacks the card's heading, messages and reply, giving the messages, marked `GivesWay`, whatever
-/// `maxHeight` leaves once everything else has its own height, never under `least`. It sizes them all
-/// in one pass, so messages that fit never start collapsed.
+/// Stacks the card's heading, messages and reply within `maxHeight`. The reply, marked `Shrinks`, fits
+/// what's left after `least` of messages, and the messages, marked `GivesWay`, take whatever the rest
+/// leaves, going under `least` only when the reply at one line with its photos and notice whole can't
+/// fit, and leaving before those scroll. It sizes them all in one pass, so messages that fit never start
+/// collapsed.
 private struct InboxCardColumn: Layout {
     struct GivesWay: LayoutValueKey {
+        static let defaultValue = false
+    }
+
+    struct Shrinks: LayoutValueKey {
         static let defaultValue = false
     }
 
@@ -193,10 +201,20 @@ private struct InboxCardColumn: Layout {
     }
 
     private func heights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
-        let natural = subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }
-        let room = maxHeight - zip(subviews, natural).reduce(0) { $0 + ($1.0[GivesWay.self] ? 0 : $1.1) }
-        return zip(subviews, natural).map { subview, height in
-            subview[GivesWay.self] ? min(height, max(least, room)) : height
+        let natural = zip(subviews, subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height })
+        let fixed = natural.reduce(0) { $0 + ($1.0[GivesWay.self] || $1.0[Shrinks.self] ? 0 : $1.1) }
+        let messages = natural.reduce(0) { $0 + ($1.0[GivesWay.self] ? min($1.1, least) : 0) }
+        let reply = ProposedViewSize(width: width, height: max(0, maxHeight - fixed - messages))
+        let heights = natural.map { subview, height in
+            guard subview[Shrinks.self] else { return height }
+            let fit = subview.dimensions(in: reply)
+            return min(height, max(fit.height, fit[.inboxReplyWhole]))
+        }
+        let room = maxHeight - zip(subviews, heights).reduce(0) { $0 + ($1.0[GivesWay.self] ? 0 : $1.1) }
+        return zip(subviews, heights).map { subview, height in
+            if subview[GivesWay.self] { return min(height, max(0, room)) }
+            guard subview[Shrinks.self], room < 0 else { return height }
+            return subview.sizeThatFits(.init(width: width, height: max(0, height + room))).height
         }
     }
 }
@@ -285,12 +303,14 @@ struct InboxReplyField: View {
 
     var body: some View {
         let session = session
-        VStack(spacing: 0) {
-            if !draft.attachments.isEmpty {
-                ComposerImageStrip(draft: draft) { reattachingImageID = $0 }
-            }
-            if draft.isOverLimit || draft.error != nil {
-                notice.padding(.horizontal, 12).padding(.top, 10)
+        InboxReplyStack {
+            if !draft.attachments.isEmpty || hasNotice {
+                ViewThatFits(in: .vertical) {
+                    accessories
+                    ScrollView { accessories }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .scrollIndicatorsFlash(onAppear: true)
+                }
             }
             HStack(alignment: .bottom, spacing: 0) {
                 // The card at rest is a list row, where a default button takes the whole row's taps.
@@ -383,6 +403,19 @@ struct InboxReplyField: View {
         .accessibilityIdentifier("inbox-reply")
     }
 
+    private var hasNotice: Bool { draft.isOverLimit || draft.error != nil }
+
+    private var accessories: some View {
+        VStack(spacing: 0) {
+            if hasNotice {
+                notice.padding(.horizontal, 12).padding(.vertical, 8)
+            }
+            if !draft.attachments.isEmpty {
+                ComposerImageStrip(draft: draft) { reattachingImageID = $0 }
+            }
+        }
+    }
+
     private var notice: some View {
         Label {
             Text(draft.isOverLimit ? "Messages are limited to 12,000 characters." : draft.error ?? "")
@@ -408,6 +441,56 @@ struct InboxReplyField: View {
         let session = session
         Task { await cards.send(inbox) { await session.send() } }
     }
+}
+
+/// The reply's notice and photos above its words and Send. Short of room, the words drop lines down to
+/// one before the notice and photos scroll, so Send stays in reach. Its `inboxReplyWhole` guide is its
+/// height at one line with them whole, so the card's messages can give way before they scroll.
+private struct InboxReplyStack: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        return CGSize(width: width, height: heights(subviews, width: width, height: proposal.height).reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (subview, height) in zip(subviews, heights(subviews, width: bounds.width, height: bounds.height)) {
+            subview.place(at: CGPoint(x: bounds.minX, y: y), proposal: .init(width: bounds.width, height: height))
+            y += height
+        }
+    }
+
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+        guard guide == .inboxReplyWhole, let words = subviews.last else { return nil }
+        let line = words.sizeThatFits(.init(width: bounds.width, height: 0)).height
+        return bounds.minY + subviews.dropLast().reduce(line) {
+            $0 + $1.sizeThatFits(.init(width: bounds.width, height: nil)).height
+        }
+    }
+
+    /// The words take one line, the photos and notice what's left up to their whole height, and the
+    /// words the rest.
+    private func heights(_ subviews: Subviews, width: CGFloat, height: CGFloat?) -> [CGFloat] {
+        guard let words = subviews.last else { return [] }
+        let line = words.sizeThatFits(.init(width: width, height: 0)).height
+        let room = (height ?? .infinity) - line
+        let accessories = subviews.dropLast().map { subview in
+            let natural = subview.sizeThatFits(.init(width: width, height: nil)).height
+            // Half a point of slack keeps a height summed from them from scrolling them.
+            return natural < room + 0.5 ? natural : max(0, room)
+        }
+        let left = height.map { max(0, $0 - accessories.reduce(0, +)) }
+        return accessories + [words.sizeThatFits(.init(width: width, height: left)).height]
+    }
+}
+
+private extension VerticalAlignment {
+    enum InboxReplyWhole: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context.height }
+    }
+
+    static let inboxReplyWhole = VerticalAlignment(InboxReplyWhole.self)
 }
 
 private extension CardSurface {
