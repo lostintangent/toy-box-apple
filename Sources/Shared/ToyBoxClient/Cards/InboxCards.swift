@@ -24,6 +24,9 @@ public final class InboxCards {
     /// The row a lifted card shrinks back into from above the list, once it sends or lowers.
     package var landing: ChannelTarget? { currentLanding?.target }
     private var currentLanding: Landing?
+    /// The row a card tapped open folds back into, until the fold has played.
+    package var folding: ChannelTarget? { currentFold?.target }
+    private var currentFold: Landing?
     /// The latest choice to join a reply, which the card's field puts in through its own editor, so
     /// Undo takes it back out.
     public private(set) var addition: Addition?
@@ -73,18 +76,42 @@ public final class InboxCards {
     }
 
     /// Reads `inbox`'s channel through `sequence`, so its messages through it leave as its card shrinks
-    /// around the rest.
+    /// around the rest, or as it folds, once nothing is left for you, just as a tap folds it.
     public func read(through sequence: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) {
+        let fold = Landing(inbox.target)
         // The catalog shows a read the moment it starts, so starting it here puts that in the motion.
         checks.animate(.open) {
             Task.immediate { await catalog.markRead(inbox.channel.id, through: sequence) }
+            var read = inbox
+            if let channel = catalog.channels.first(where: { $0.id == inbox.channel.id }) {
+                read.channel.inbox = catalog.unanswered(channel)
+            }
+            guard isReadThrough(read, on: catalog) else { return }
+            close()
+            currentFold = fold
+        } completion: { [weak self] in
+            if self?.currentFold == fold { self?.currentFold = nil }
         }
+    }
+
+    /// Whether `inbox`'s card, tapped open, has been read through with nothing typed, so it folds back
+    /// into its row. A read here folds it as it reads, and the app folds one read anywhere else. A
+    /// lifted card, as Message's always is, waits for its reply.
+    package func isReadThrough(_ inbox: Inbox, on catalog: ChannelCatalogStore) -> Bool {
+        opened == inbox.target && !isLifted && inbox.messages.isEmpty
+            && !composer(for: inbox, on: catalog).draft.hasContent
     }
 
     /// Folds the open card back into its row, or only `target`'s, unless its reply is lifted.
     public func fold(_ target: ChannelTarget? = nil) {
         guard let opened, target == nil || target == opened, !isLifted else { return }
-        checks.animate(.open) { close() }
+        let fold = Landing(opened)
+        checks.animate(.open) {
+            close()
+            currentFold = fold
+        } completion: { [weak self] in
+            if self?.currentFold == fold { self?.currentFold = nil }
+        }
     }
 
     /// Lifts the open card above the list for its reply.
@@ -210,7 +237,7 @@ public final class InboxCards {
 
 extension InboxCards {
     /// A card's shrink back into `target`'s row, each one its own, so one that ends never ends a newer
-    /// one, as when the card lifts and lowers again before it lands.
+    /// one, as when the card lifts and lowers again before it lands, or opens and folds again.
     private struct Landing: Equatable {
         let target: ChannelTarget
         private let id = UUID()

@@ -34,8 +34,8 @@ struct InboxCard: View {
     var body: some View {
         let messages = inbox.messages
         let composer = cards.composer(for: inbox, on: catalog)
-        let isReadThrough = messages.isEmpty && !composer.draft.hasContent && !cards.isLifted
-            && !cards.isMessaging && !isLifted
+        // A read here folds the card as it reads, so this folds one read anywhere else.
+        let isReadThrough = !isLifted && cards.isReadThrough(inbox, on: catalog)
         InboxCardColumn(maxHeight: maxHeight - Self.margin * 2, least: Self.fade * 2 + Self.gap) {
             heading(inbox.channel)
             Group {

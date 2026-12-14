@@ -251,11 +251,66 @@ struct InboxCardsTests {
         let server = try await CardServer.start(channels: ["c"], inbox: ["c": messages])
         defer { server.end() }
         let cards = cards()
-        cards.open(server.target("c"))
+        let c = server.target("c")
+        cards.open(c)
 
+        cards.read(through: 4, in: server.inbox("c"), on: server.catalog)
+        #expect(server.inbox("c").channel.inbox.count == 1 && cards.opened == c && cards.folding == nil,
+                "A card with something left stays open")
         cards.read(through: 5, in: server.inbox("c"), on: server.catalog)
-        #expect(server.inbox("c").channel.inbox.isEmpty && beats.motions == [.open, .open],
+        #expect(server.inbox("c").channel.inbox.isEmpty && beats.motions == [.open, .open, .open],
                 "Otherwise the emptied card would jump before it folds")
+        #expect(cards.opened == nil && cards.folding == c, "Read through, it folds in that same motion, as a tap does")
+        beats.finish(.open)
+        beats.finish(.open)
+        #expect(cards.folding == c, "Its row holds until the fold has played")
+        beats.finish(.open)
+        #expect(cards.folding == nil)
+    }
+
+    @Test func aCardYouOpenedIsReadThroughOnceNothingIsLeftForYouAndNothingIsTyped() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12)], channels: ["c"],
+                                                inbox: ["c": [CardServer.message(4, in: "c")]])
+        defer { server.end() }
+        let cards = cards()
+        // However it's read, here or on another device, the list's channel comes back with nothing for you.
+        let (c, a) = (server.inbox("c"), server.inbox("a"))
+        var (readC, readA) = (c, a)
+        readC.channel.inbox = []
+        readA.channel.inbox = []
+        cards.open(c.target)
+        #expect(!cards.isReadThrough(c, on: server.catalog) && cards.isReadThrough(readC, on: server.catalog))
+
+        draft.text = "On it"
+        #expect(!cards.isReadThrough(readC, on: server.catalog), "Words you typed keep it open")
+        draft.text = ""
+        cards.lift(c.target)
+        #expect(!cards.isReadThrough(readC, on: server.catalog), "A lifted card waits for its reply")
+        cards.lower()
+        #expect(cards.isReadThrough(readC, on: server.catalog))
+
+        cards.open(a.target)
+        #expect(cards.takeReply(from: a) && !cards.isReadThrough(readA, on: server.catalog),
+                "A reply closes its card itself, with the check, before its read empties it")
+    }
+
+    @Test func aFoldedCardHoldsItsRowUntilTheFoldHasPlayed() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12)])
+        defer { server.end() }
+        let cards = cards(checks: CardChecks(animate: beats.animate, pause: beats.pause))
+        let a = server.target("a")
+        cards.open(a)
+        beats.finish(.open)
+
+        cards.fold(a)
+        #expect(cards.opened == nil && cards.folding == a, "Its row stays the one the card opened from")
+        cards.open(a)
+        cards.fold(a)
+        beats.finish(.open)
+        #expect(cards.folding == a, "The first fold ending leaves the newer one folding")
+        beats.finish(.open)
+        beats.finish(.open)
+        #expect(cards.folding == nil, "The row is its own again once the card has folded")
     }
 
     @Test func aLiftedReplyLandsBackInItsRowWithTheCheckAndOpeningItAgainTakesTheCheckOff() async throws {
