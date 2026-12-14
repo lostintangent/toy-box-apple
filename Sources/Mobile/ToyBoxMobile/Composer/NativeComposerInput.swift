@@ -106,8 +106,9 @@ struct NativeComposerInput: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
-    func makeUIView(context: Context) -> ComposerTextView {
-        let view = ComposerTextView(insets: insets)
+    func makeUIView(context: Context) -> ComposerField {
+        let field = ComposerField(insets: insets)
+        let view = field.textView
         view.returnKeyType = .default
         view.accessibilityLabel = "Message"
         view.delegate = context.coordinator
@@ -115,10 +116,11 @@ struct NativeComposerInput: UIViewRepresentable {
         configure(view, coordinator: context.coordinator)
         context.coordinator.lastModelText = text
         view.selectedRange = editor.selection.clamped(to: view.text.utf16.count)
-        return view
+        return field
     }
 
-    func updateUIView(_ view: ComposerTextView, context: Context) {
+    func updateUIView(_ field: ComposerField, context: Context) {
+        let view = field.textView
         if context.coordinator.parent.editor !== editor {
             context.coordinator.parent.dictation?.commitNow()
             view.unmarkText()
@@ -145,15 +147,15 @@ struct NativeComposerInput: UIViewRepresentable {
         context.coordinator.lastModelText = text
     }
 
-    static func dismantleUIView(_ view: ComposerTextView, coordinator: Coordinator) {
+    static func dismantleUIView(_ field: ComposerField, coordinator: Coordinator) {
         coordinator.parent.dictation?.commitNow()
-        if coordinator.parent.editor.textView === view {
+        if coordinator.parent.editor.textView === field.textView {
             coordinator.parent.editor.cancelReaderFocusRestoration()
             coordinator.parent.editor.textView = nil
         }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerTextView,
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerField,
                       context: Context) -> CGSize? {
         uiView.composerSizeThatFits(proposal)
     }
@@ -239,17 +241,19 @@ struct ComposerRestingText: UIViewRepresentable {
     let selection: NSRange
     var insets = NativeComposerInput.textInsets
 
-    func makeUIView(context: Context) -> ComposerTextView {
-        let view = ComposerTextView(insets: insets)
+    func makeUIView(context: Context) -> ComposerField {
+        let field = ComposerField(insets: insets)
+        field.isUserInteractionEnabled = false
+        let view = field.textView
         view.isEditable = false
-        view.isUserInteractionEnabled = false
         view.restsOnSelection = true
         // Whatever shows it, like the inbox card's Reply button, speaks for it.
         view.isAccessibilityElement = false
-        return view
+        return field
     }
 
-    func updateUIView(_ view: ComposerTextView, context: Context) {
+    func updateUIView(_ field: ComposerField, context: Context) {
+        let view = field.textView
         let selection = selection.clamped(to: text.utf16.count)
         guard view.text != text || view.selectedRange != selection else { return }
         if view.text != text {
@@ -260,7 +264,7 @@ struct ComposerRestingText: UIViewRepresentable {
         view.setNeedsLayout()
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerTextView,
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerField,
                       context: Context) -> CGSize? {
         uiView.composerSizeThatFits(proposal)
     }
@@ -484,8 +488,47 @@ extension NativeComposerInput.Coordinator: DictationTextTarget {
     }
 }
 
+/// A composer's text view below a margin that stays put while its lines scroll, so a composer
+/// scrolled past its height shows whole lines, never part of the one above in its margin.
+final class ComposerField: UIView {
+    let textView: ComposerTextView
+
+    init(insets: UIEdgeInsets) {
+        textView = ComposerTextView(insets: UIEdgeInsets(top: 0, left: insets.left,
+                                                         bottom: insets.bottom, right: insets.right))
+        textView.margin = insets.top
+        super.init(frame: .zero)
+        addSubview(textView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        textView.frame = bounds.inset(by: UIEdgeInsets(top: min(textView.margin, bounds.height),
+                                                       left: 0, bottom: 0, right: 0))
+    }
+
+    /// One to three of TextKit's whole lines below the margin, as many as the words and the proposal
+    /// allow, so it never stops partway through a line.
+    func composerSizeThatFits(_ proposal: ProposedViewSize) -> CGSize? {
+        guard let width = proposal.width, width > 0, let lines = textView.lines else { return nil }
+        let natural = textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let margin = textView.margin
+        // Half a point of slack keeps a proposal rounded just under its lines from losing one.
+        let available = proposal.height.map { 1 + ($0 - margin - lines.first + 0.5) / lines.pitch } ?? 3
+        let fit = lines.height(max(1, min(3, available.rounded(.down))))
+        // A measured height rounds up to the pixel, a fraction past the lines it holds.
+        return CGSize(width: width, height: margin + (natural < fit + 0.5 ? max(lines.first, natural) : fit))
+    }
+}
+
 final class ComposerTextView: UITextView {
     weak var coordinator: NativeComposerInput.Coordinator?
+    /// The field's space above its lines, which is still the text view's to tap, as its own inset
+    /// would be.
+    fileprivate(set) var margin: CGFloat = 0
     var completionIsVisible = false
     var onSend: (() -> Void)?
     var onCompletionKey: ((ComposerCompletionKey) -> Bool)?
@@ -509,9 +552,41 @@ final class ComposerTextView: UITextView {
         coordinator?.parent.editor.applyPendingFocus()
     }
 
+    /// Where TextKit sets a font's lines: each `lineHeight + leading` below the one before, though
+    /// the first is never shorter than `lineHeight`, as the largest sizes' negative leading would make it.
+    struct Lines {
+        let first: CGFloat
+        let pitch: CGFloat
+
+        init(_ font: UIFont) {
+            pitch = font.lineHeight + font.leading
+            first = max(font.lineHeight, pitch)
+        }
+
+        func height(_ count: CGFloat) -> CGFloat { first + (count - 1) * pitch }
+
+        func line(at y: CGFloat) -> (top: CGFloat, bottom: CGFloat) {
+            let bottom = height(max(1, ((y - first) / pitch).rounded(.down) + 2))
+            return (bottom <= first ? 0 : bottom - pitch, bottom)
+        }
+    }
+
+    var lines: Lines? { font.map(Lines.init) }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.inset(by: UIEdgeInsets(top: -margin, left: 0, bottom: 0, right: 0)).contains(point)
+    }
+
+    /// Its field sizes it, so new words resize the field.
+    override func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        superview?.invalidateIntrinsicContentSize()
+    }
+
     /// Scrolls once its words run past the height it was laid out at, keeping the caret in view as it
     /// starts. SwiftUI also measures it at widths it never lays it out at, like an HStack's unbounded
-    /// probe, where wrapped words fit on one line, so a measurement can't decide this.
+    /// probe, where wrapped words fit on one line, so a measurement can't decide this. Only a scrolling
+    /// field clips, so the first line's selection handle and tall marks still reach into the margin.
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 0 else { return }
@@ -519,21 +594,25 @@ final class ComposerTextView: UITextView {
             > bounds.height + 0.5
         let starts = scrolls && !isScrollEnabled
         if scrolls != isScrollEnabled { isScrollEnabled = scrolls }
+        if scrolls != clipsToBounds { clipsToBounds = scrolls }
         if starts || restsOnSelection && scrolls { revealSelection() }
     }
 
-    /// Scrolls the least that shows the caret, writing nothing when it already shows. Only the text's
-    /// margin sits above the first line, so a caret there rests unscrolled.
+    /// Scrolls the least that shows the caret's whole line, writing nothing when it already shows.
     private func revealSelection() {
-        guard let start = selectedTextRange?.start else { return }
+        guard let start = selectedTextRange?.start, let lines else { return }
         let caret = caretRect(for: start)
+        guard caret.midY.isFinite else { return }
+        let top = textContainerInset.top
+        let line = lines.line(at: caret.midY - top)
         let least = -adjustedContentInset.top
         let most = max(least, contentSize.height + adjustedContentInset.bottom - bounds.height)
         var offset = contentOffset.y
-        if caret.minY < offset {
-            offset = caret.minY <= textContainerInset.top ? least : caret.minY
-        } else if caret.maxY > offset + bounds.height {
-            offset = min(caret.maxY - bounds.height, most)
+        if top + line.top < offset {
+            // Whole pitches, where the end is too, since the largest sizes set the first line taller.
+            offset = line.top == 0 ? least : top + (line.top / lines.pitch).rounded(.down) * lines.pitch
+        } else if top + line.bottom > offset + bounds.height + 0.5 {
+            offset = min(top + line.bottom - bounds.height, most)
         }
         if offset != contentOffset.y { contentOffset.y = offset }
     }
@@ -593,16 +672,6 @@ final class ComposerTextView: UITextView {
             return
         }
         onPasteImages(providers)
-    }
-
-    func composerSizeThatFits(_ proposal: ProposedViewSize) -> CGSize? {
-        guard let width = proposal.width, width > 0, let font else { return nil }
-        let natural = sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        let insets = textContainerInset.top + textContainerInset.bottom
-        let minimum = ceil(font.lineHeight + insets)
-        let maximum = ceil(3 * font.lineHeight + insets)
-        let available = max(minimum, min(maximum, proposal.height ?? maximum))
-        return CGSize(width: width, height: min(available, max(minimum, natural.height)))
     }
 
     private var attachmentProviders: [NSItemProvider] {

@@ -370,9 +370,10 @@ struct ComposerTests {
         input.selectedRange = NSRange(location: 3, length: 0)
         let scroll = try #require(descendants(of: host.view).compactMap { $0 as? UIScrollView }
             .first { !($0 is UITextView) })
-        let oneLine = ceil(try #require(input.font).lineHeight + NativeComposerInput.textInsets.top)
-        let inputFrame = input.convert(input.bounds, to: host.view)
-        #expect(inputFrame.height >= oneLine)
+        let field = try #require(input.superview as? ComposerField)
+        let oneLine = NativeComposerInput.textInsets.top + (try #require(input.lines).first)
+        let inputFrame = field.convert(field.bounds, to: host.view)
+        #expect(inputFrame.height >= oneLine - 0.5)
         #expect(inputFrame.maxY <= host.view.bounds.height - 44)
         #expect(scroll.bounds.height > 0 && scroll.bounds.height < scroll.contentSize.height)
         host.rootView = content(height: 600)
@@ -535,52 +536,118 @@ struct ComposerTests {
         withExtendedLifetime(target) {}
     }
 
-    @Test func editorFitsOneThroughThreeMeasuredLinesWithoutChangingItsTextOrCaret() throws {
+    @Test func editorFitsOneThroughThreeWholeLinesWithoutChangingItsTextOrCaret() throws {
         let largest = UIFont.preferredFont(forTextStyle: .body, compatibleWith:
             UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge))
-        for pointSize: CGFloat in [17, 40, largest.pointSize] {
-            let view = ComposerTextView()
-            let font = UIFont.systemFont(ofSize: pointSize)
+        // The body style adds leading between lines, a plain system font adds none, and the largest
+        // body size's negative leading sets lines closer than its first.
+        for font in [UIFont.preferredFont(forTextStyle: .body), .systemFont(ofSize: 40), largest] {
+            let field = ComposerField(insets: NativeComposerInput.textInsets)
+            let view = field.textView
             view.font = font
-            view.textContainerInset = NativeComposerInput.textInsets
             view.text = "One\nTwo\nThree\nFour"
             view.selectedRange = NSRange(location: 2, length: 0)
-            let verticalInset = NativeComposerInput.textInsets.top + NativeComposerInput.textInsets.bottom
-            let oneLine = ceil(font.lineHeight + verticalInset)
-            let threeLines = ceil(3 * font.lineHeight + verticalInset)
-            let full = try #require(view.composerSizeThatFits(.init(width: 320, height: nil)))
-            #expect(full.height == threeLines)
-            let compact = try #require(view.composerSizeThatFits(.init(width: 320, height: oneLine)))
-            #expect(compact.height == oneLine)
-            let smaller = try #require(view.composerSizeThatFits(.init(width: 320, height: 0)))
-            #expect(smaller.height == oneLine)
+            let margin = NativeComposerInput.textInsets.top
+            let first = max(font.lineHeight, font.lineHeight + font.leading)
+            let pitch = font.lineHeight + font.leading
+            func height(_ proposal: CGFloat?) throws -> CGFloat {
+                try #require(field.composerSizeThatFits(.init(width: 320, height: proposal))).height
+            }
+            let three = try height(nil), two = try height(margin + first + 1.6 * pitch)
+            let one = try height(margin + first), squeezed = try height(0)
+            #expect(abs(three - (margin + first + 2 * pitch)) < 0.01, "\(font)")
+            #expect(abs(two - (margin + first + pitch)) < 0.01, "\(font)")
+            #expect(abs(one - (margin + first)) < 0.01 && squeezed == one, "\(font)")
             #expect(view.text == "One\nTwo\nThree\nFour")
             #expect(view.selectedRange == NSRange(location: 2, length: 0))
+            view.text = "One\nTwo\nThree"
+            #expect(abs(try height(nil) - three) < 0.5, "\(font)")
+            field.frame.size = CGSize(width: 320, height: try height(nil))
+            field.layoutIfNeeded()
+            #expect(!view.isScrollEnabled, "\(font)")
             view.text = "One"
-            let short = try #require(view.composerSizeThatFits(.init(width: 320, height: nil)))
-            #expect(short.height == oneLine)
+            #expect(abs(try height(nil) - one) < 0.5, "\(font)")
         }
     }
 
     @Test func editorScrollsOnlyWhenItsWordsOverflowTheHeightItWasLaidOutAt() {
-        let view = ComposerTextView()
-        let font = UIFont.systemFont(ofSize: 17)
-        view.font = font
-        view.textContainerInset = NativeComposerInput.textInsets
+        let field = ComposerField(insets: NativeComposerInput.textInsets)
+        let view = field.textView
         view.text = Array(repeating: "Words that wrap", count: 12).joined(separator: " ")
-        let insets = NativeComposerInput.textInsets.top + NativeComposerInput.textInsets.bottom
-        let threeLines = ceil(3 * font.lineHeight + insets)
-        view.frame = CGRect(x: 0, y: 0, width: 200, height: threeLines)
-        view.layoutIfNeeded()
+        let height = NativeComposerInput.textInsets.top + (view.lines?.height(3) ?? 0)
+        field.frame = CGRect(x: 0, y: 0, width: 200, height: height)
+        field.layoutIfNeeded()
         #expect(view.isScrollEnabled)
         // An HStack probes at an unbounded width, where the same words fit on one line.
-        _ = view.composerSizeThatFits(.init(width: 10_000, height: nil))
-        view.layoutIfNeeded()
+        _ = field.composerSizeThatFits(.init(width: 10_000, height: nil))
+        field.layoutIfNeeded()
         #expect(view.isScrollEnabled)
         view.text = "Words"
         view.setNeedsLayout()
-        view.layoutIfNeeded()
+        field.layoutIfNeeded()
         #expect(!view.isScrollEnabled)
+    }
+
+    @Test func aScrolledComposerShowsWholeLinesBelowAMarginThatStaysPut() async throws {
+        let six = "One\nTwo\nThree\nFour\nFive\nSix"
+        func resting(at caret: Int) -> some View {
+            ComposerRestingText(text: six, selection: NSRange(location: caret, length: 0))
+                .frame(width: 300)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let host = UIHostingController(rootView: resting(at: six.utf16.count))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func layOut() {
+            window.layoutIfNeeded()
+            host.view.layoutIfNeeded()
+        }
+        layOut()
+        let field = try #require(descendants(of: host.view).lazy.compactMap { $0 as? ComposerField }.first)
+        let copy = field.textView
+        let lines = try #require(copy.lines)
+        let pitch = lines.pitch
+        func shown() -> Comment {
+            "offset \(copy.contentOffset.y), height \(copy.bounds.height), pitch \(pitch), lines at \(copy.frame.minY)"
+        }
+        // At the default size the first line is as tall as the rest.
+        func showsWholeLines() -> Bool {
+            let scrolled = copy.contentOffset.y / pitch
+            return abs(copy.bounds.height - lines.height(3)) < 0.5 && abs(scrolled - scrolled.rounded()) < 0.02
+        }
+        #expect(copy.isScrollEnabled && copy.clipsToBounds)
+        #expect(copy.frame.minY == NativeComposerInput.textInsets.top, shown())
+        #expect(copy.contentOffset.y > 0 && showsWholeLines(), shown())
+
+        // Line two, above the three in view.
+        host.rootView = resting(at: 4)
+        layOut()
+        #expect(abs(copy.contentOffset.y - pitch) < 0.02 && showsWholeLines(), shown())
+
+        // Larger text sets the first line taller than the rest, so the field stops on whole pitches either
+        // way, as its end does, with the caret's line already in view or not.
+        let size = try #require(copy.font).pointSize
+        host.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await waitUntil("the copy rescaled its words", in: host.view) { (copy.font?.pointSize ?? 0) > size }
+        layOut()
+        let larger = try #require(copy.lines)
+        func onPitch() -> Bool {
+            let pitches = copy.contentOffset.y / larger.pitch
+            return abs(pitches - pitches.rounded()) * larger.pitch < 0.5
+        }
+        #expect(abs(copy.bounds.height - larger.height(3)) < 0.5 && onPitch(), shown())
+        for caret in [six.utf16.count, 4, ("One\nTwo\nThree\nFour\n" as NSString).length] {
+            host.rootView = resting(at: caret)
+            layOut()
+            #expect(copy.contentOffset.y > 0 && onPitch(), "caret \(caret), \(shown())")
+        }
+
+        // A tap in the margin reaches the text, as one in its own inset would.
+        #expect(field.hitTest(CGPoint(x: 40, y: 2), with: nil) == nil)
+        field.isUserInteractionEnabled = true
+        #expect(field.hitTest(CGPoint(x: 40, y: 2), with: nil)?.isDescendant(of: copy) == true)
     }
 
     @Test func aRestingCopyScrollsTheLeastThatShowsItsCaretAsItsCaretWordsAndTextSizeChange() async throws {
@@ -958,7 +1025,7 @@ struct ComposerTests {
         await recognizer.waitUntilListening()
         recognizer.send("Stay in this draft", isFinal: false)
         if dismantles {
-            NativeComposerInput.dismantleUIView(target.input, coordinator: target.coordinator)
+            NativeComposerInput.dismantleUIView(target.field, coordinator: target.coordinator)
             #expect(session.editor.textView == nil)
         } else {
             session.dictation.deactivate()
@@ -993,13 +1060,14 @@ struct ComposerTests {
             dictation: session.dictation
         )
         let coordinator = NativeComposerInput.Coordinator(parent: input)
-        let view = ComposerTextView()
+        let field = ComposerField(insets: NativeComposerInput.textInsets)
+        let view = field.textView
         view.font = .preferredFont(forTextStyle: .body)
         view.delegate = coordinator
         view.coordinator = coordinator
         coordinator.input = view
         session.editor.textView = view
-        let target = MobileDictationTarget(input: view, coordinator: coordinator)
+        let target = MobileDictationTarget(field: field, coordinator: coordinator)
         session.dictation.target = target
         return (session, target)
     }
@@ -1071,12 +1139,13 @@ struct ComposerTests {
     }
 
     @MainActor private final class MobileDictationTarget: DictationTextTarget {
-        let input: ComposerTextView
+        let field: ComposerField
         let coordinator: NativeComposerInput.Coordinator
+        var input: ComposerTextView { field.textView }
         var isInKeyWindow: Bool { false }
 
-        init(input: ComposerTextView, coordinator: NativeComposerInput.Coordinator) {
-            self.input = input
+        init(field: ComposerField, coordinator: NativeComposerInput.Coordinator) {
+            self.field = field
             self.coordinator = coordinator
         }
 
