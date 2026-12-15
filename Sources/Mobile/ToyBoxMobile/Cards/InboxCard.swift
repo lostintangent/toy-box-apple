@@ -37,6 +37,14 @@ struct InboxCard: View {
     @ViewState private var held: InboxCards.Inbox?
 
     var body: some View {
+        // A sent card's words go the moment it lands, so they aren't laid out again on their way out.
+        // Reduce Motion fades the card where it is, words and all.
+        if reduceMotion || cards.landing != inbox.target {
+            content
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         let isFolding = cards.isFolding(inbox, on: catalog)
         let shown = isFolding ? held ?? inbox : inbox
         let messages = shown.messages
