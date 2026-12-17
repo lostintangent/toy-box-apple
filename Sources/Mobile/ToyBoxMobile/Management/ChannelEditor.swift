@@ -29,49 +29,46 @@ struct ChannelEditor: View {
     }
 
     var body: some View {
-        Form {
-            if channel == nil, app.servers.shown.count > 1 {
-                Section {
-                    Picker("Server", selection: serverSelection) {
-                        ForEach(app.servers.shown, id: \.api.baseURL) { catalog in
-                            Text(catalog.name).tag(catalog.api.baseURL.absoluteString)
+        ScrollViewReader { scroller in
+            Form {
+                if channel == nil, app.servers.shown.count > 1 {
+                    Section {
+                        Picker("Server", selection: serverSelection) {
+                            ForEach(app.servers.shown, id: \.api.baseURL) { catalog in
+                                Text(catalog.name).tag(catalog.api.baseURL.absoluteString)
+                            }
                         }
+                        .accessibilityIdentifier("channel-server")
                     }
-                    .accessibilityIdentifier("channel-server")
                 }
-            }
-            if let store, store.phase.isUnavailable {
-                Section { ManagementConnectionNotice(store: store) }
-            }
-            if let error = presenter.error { Section { ManagementError(message: error) } }
-            Section {
-                LabeledContent {
-                    TextField("Name", text: $presenter.channelForm.name,
-                              prompt: Text("Required").foregroundStyle(ChannelInk.secondary))
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
-                        .focused($focus, equals: .name)
-                        .submitLabel(.next)
-                        .onSubmit { focus = .purpose }
-                        .accessibilityIdentifier("channel-name")
-                } label: {
-                    Text("Name").accessibilityIdentifier("channel-name-label")
+                if let store, store.phase.isUnavailable {
+                    Section { ManagementConnectionNotice(store: store) }
                 }
-                TextField("Purpose", text: $presenter.channelForm.purpose,
-                          prompt: Text("What should this team work toward?").foregroundStyle(ChannelInk.secondary),
-                          axis: .vertical)
-                    .lineLimit(3...6)
-                    .focused($focus, equals: .purpose)
-                    .accessibilityIdentifier("channel-purpose")
-            } footer: {
-                ManagementFooter(violation: form.nameViolation ?? form.purposeViolation)
-            }
-            if let catalog {
-                ModelSelectionFields(model: $presenter.channelForm.model, openingModel: channel?.model,
-                                     api: catalog.api, provider: channel?.model.provider, title: "Lead model",
-                                     help: channel == nil ? [] : ["Model changes apply the next time the lead works."])
-                    // Another server's models load fresh.
-                    .id(ObjectIdentifier(catalog))
+                if let error = presenter.error { Section { ManagementError(message: error) } }
+                Section {
+                    LabeledContent {
+                        TextField("Name", text: $presenter.channelForm.name,
+                                  prompt: Text("Required").foregroundStyle(ChannelInk.secondary))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .focused($focus, equals: .name)
+                            .submitLabel(.next)
+                            .onSubmit { focus = .purpose }
+                            .accessibilityIdentifier("channel-name")
+                    } label: {
+                        Text("Name").accessibilityIdentifier("channel-name-label")
+                    }
+                    purpose(in: scroller)
+                } footer: {
+                    ManagementFooter(violation: form.nameViolation ?? form.purposeViolation)
+                }
+                if let catalog {
+                    ModelSelectionFields(model: $presenter.channelForm.model, openingModel: channel?.model,
+                                         api: catalog.api, provider: channel?.model.provider, title: "Lead model",
+                                         help: channel == nil ? [] : ["Model changes apply the next time the lead works."])
+                        // Another server's models load fresh.
+                        .id(ObjectIdentifier(catalog))
+                }
             }
         }
         .accessibilityIdentifier("channel-editor-form")
@@ -102,6 +99,23 @@ struct ChannelEditor: View {
         .onChange(of: presenter.focus) { _, field in
             if isCurrentHost { focus = field }
         }
+    }
+
+    /// No maximum, as on the web: a capped field scrolls inside a row its typing has already grown past,
+    /// leaving a gap under its words. The form doesn't follow a growing field's caret, so a line it adds
+    /// brings its bottom up from under the keyboard.
+    private func purpose(in scroller: ScrollViewProxy) -> some View {
+        TextField("Purpose", text: $presenter.channelForm.purpose,
+                  prompt: Text("What should this team work toward?").foregroundStyle(ChannelInk.secondary),
+                  axis: .vertical)
+            .lineLimit(3...)
+            .focused($focus, equals: .purpose)
+            .accessibilityIdentifier("channel-purpose")
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
+                if focus == .purpose, new > old { scroller.scrollTo(ManagementField.purpose, anchor: .bottom) }
+            }
+            // Outermost, where the form finds its row. Inside the geometry reader, scrolling does nothing.
+            .id(ManagementField.purpose)
     }
 
     private func submit() {

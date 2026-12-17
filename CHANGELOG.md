@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.79
+
+### Bugs/Polish
+
+- A long channel purpose now grows its field as you type and stays above the keyboard, so you can see everything you've written instead of a few lines scrolling over empty space.
+
 ## iPhone 0.1.78
 
 ### Bugs/Polish
