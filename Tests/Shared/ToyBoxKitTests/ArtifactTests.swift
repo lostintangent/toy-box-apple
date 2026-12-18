@@ -8,6 +8,7 @@ struct ArtifactTests {
         #expect(ArtifactContentKind(artifact("page.htm")) == .html)
         #expect(ArtifactContentKind(artifact("drawing.svg")) == .svg)
         #expect(ArtifactContentKind(artifact("photo.png")) == .image)
+        #expect(ArtifactContentKind(artifact("Holiday.widget")) == .widget)
         #expect(ArtifactContentKind(artifact("report.pdf")) == .file)
     }
 

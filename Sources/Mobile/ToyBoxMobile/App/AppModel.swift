@@ -72,6 +72,7 @@ final class AppModel {
     /// stale notifications only once it's refreshed since.
     @ObservationIgnored private var resumeRefreshes: [String: Date] = [:]
     @ObservationIgnored private var widgetPublisher: MobileWidgetSnapshotPublisher?
+    @ObservationIgnored private var channelWidgets: ChannelWidgets?
     @ObservationIgnored private var shareHistory: MobileShareHistory?
     @ObservationIgnored private var badgeRefreshes: [Date] = []
     @ObservationIgnored private let integrationLogger = Logger(subsystem: "dev.toybox.mobile", category: "Integrations")
@@ -265,8 +266,9 @@ final class AppModel {
         observeFollowing()
         do {
             widgetPublisher = try MobileWidgetSnapshotPublisher()
+            channelWidgets = try ChannelWidgets.mobile()
         } catch {
-            integrationLogger.error("Could not prepare the Needs You widget: \(error.localizedDescription)")
+            integrationLogger.error("Could not prepare the widgets: \(error.localizedDescription)")
         }
         do {
             shareHistory = try MobileShareHistory()
@@ -312,6 +314,8 @@ final class AppModel {
 
     private func observeIntegrations() {
         let context = withObservationTracking {
+            // Reads each open channel's artifacts, so a new widget reaches the Home Screen's list.
+            channelWidgets?.update(catalogs: catalogs)
             let active = isActive && !isCovered
                 && selection.map({ interaction(for: $0).isArtifactViewerPresented != true }) != false
                 ? visibleChannel : nil
