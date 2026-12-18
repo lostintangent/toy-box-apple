@@ -7,6 +7,8 @@ import Foundation
 /// out what they show at any moment, so a countdown ticks and a day's list moves on with no model turn.
 public struct ChannelWidget: Equatable, Sendable {
     public static let fileExtension = "widget"
+    /// The Home Screen widget that shows one.
+    public static let kind = "ToyBoxChannelWidget"
 
     public var title: String
     /// The one color its title, list marks, progress and button take. Nil takes the app's accent.
@@ -51,6 +53,15 @@ public struct ChannelWidget: Equatable, Sendable {
         switch size {
         case .small: small
         case .medium: medium
+        }
+    }
+
+    /// Every image it draws, in either size, once each.
+    public var images: [Image] {
+        var seen: Set<String> = []
+        return (small + medium).flatMap(\.flattened).compactMap { block in
+            guard case .image(let image) = block, seen.insert(image.path).inserted else { return nil }
+            return image
         }
     }
 

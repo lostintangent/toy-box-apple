@@ -212,6 +212,13 @@ public struct ChannelAPI: Sendable {
         return URL(string: String(address.drop(while: { $0 == "/" })), relativeTo: root)?.absoluteURL
     }
 
+    /// A file the server serves, like an artifact or an image beside it, at `url` from `resourceURL(_:)`.
+    public func resource(at url: URL, timeout: TimeInterval? = nil) async throws -> Data {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        if let timeout { request.timeoutInterval = timeout }
+        return try await data(for: request)
+    }
+
     public func catalog() async throws -> ChannelCatalog {
         try await get(["api", "v1", "channels"])
     }

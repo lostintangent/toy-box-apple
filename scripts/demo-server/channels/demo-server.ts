@@ -75,6 +75,33 @@ function demoAvatar(channelID: string): Avatar | undefined {
   return chosen;
 }
 
+// TOY_BOX_DEMO_WIDGETS=1 shares Designer's three channel widgets in studio-demo, with Shearwater's
+// specimen beside them. They were written on December 18, 2026, so their dates move by whole days to
+// today, which keeps Holiday's list and countdown live.
+function demoWidgets(): boolean {
+  const value = process.env.TOY_BOX_DEMO_WIDGETS;
+  if (value === undefined) return false;
+  if (value === '1') return true;
+  throw new Error(`TOY_BOX_DEMO_WIDGETS must be 1, not "${value}"`);
+}
+
+const widgetNames = ['Holiday', 'Shipping', 'Shearwater'];
+const widgetFolder = path.join(import.meta.dir, '..', '..', '..', 'Tests', 'Shared', 'ToyBoxKitTests', 'Fixtures', 'Widgets');
+
+function widgetResources(now: number): [string, Resource][] {
+  const today = new Date(now);
+  const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(2026, 11, 18)) / 86_400_000);
+  const moved = (text: string) => text.replace(/(\d{4})-(\d{2})-(\d{2})T/g, (_, year, month, day) =>
+    new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) + days)).toISOString().slice(0, 11));
+  return [
+    ...widgetNames.map((name): [string, Resource] => [`/api/serve/machine/demo/${name}.widget`, {
+      type: 'application/json; charset=utf-8',
+      content: moved(fs.readFileSync(path.join(widgetFolder, `${name}.widget`), 'utf8')),
+    }]),
+    ['/api/serve/machine/demo/Specimen.png', { type: 'image/png', content: fs.readFileSync(path.join(import.meta.dir, '..', 'fixtures', 'specimen.png')) }],
+  ];
+}
+
 // The library request's two floor plans, which the demo serves as the server serves an attachment.
 const requestImages = new Map(['library-entrance.png', 'library-desks.png'].map(name =>
   [name, fs.readFileSync(path.join(import.meta.dir, '..', 'fixtures', name))]));
@@ -118,6 +145,12 @@ export function loadDemoFixture(): FixtureSnapshot {
     snapshot.messages.push(second);
     Object.assign(snapshot.channel, { latestSequence: sequence, requestSequence: sequence, updatedAt: second.timestamp });
     snapshot.revision++;
+  }
+  if (demoWidgets()) {
+    for (const name of widgetNames) {
+      snapshot.artifacts.push({ id: `machine:/demo/${name}.widget`, file: { kind: 'machine', path: `/demo/${name}.widget` },
+        title: name, sharedAt: snapshot.channel.updatedAt, url: `/api/serve/machine/demo/${name}.widget` });
+    }
   }
   snapshot.bookmarks = demoBookmarks([9, 15]);
   const avatar = demoAvatar(snapshot.channel.id);
@@ -163,6 +196,7 @@ export function createDemoServer(initial: Snapshot = fixture, now = Date.now(), 
     type: 'text/markdown; charset=utf-8',
     content: `# ${artifact.title}\n\nThis public Channel artifact is part of the canonical client fixture.\n\nThe workshop keeps the public conversation, shared work, and team presence visible together.\n`,
   }]));
+  if (demoWidgets()) for (const [url, resource] of widgetResources(now)) resources.set(url, resource);
   const messages = [...olderMessages, ...snapshot.messages];
   const previewImage = messages.flatMap((message: Snapshot) => message.attachments ?? [])
     .find((attachment: Snapshot) => typeof attachment === 'object' && attachment.base64);
