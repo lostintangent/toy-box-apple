@@ -33,7 +33,18 @@ public struct SendToChannelIntent: AppIntent {
     @MainActor
     public func perform() async throws -> some IntentResult {
         guard let server = URL(string: server) else { return .result() }
-        await ChannelOutbox.mobile(sendsOnce: true).send(message, to: channel, on: server)
+        await Self.send(message, to: channel, on: server, outbox: .mobile(sendsOnce: true))
         return .result()
+    }
+
+    /// Makes one attempt through `outbox`, which delivers only for a server whose catalog it has, so this
+    /// gives it one. It returns once the server answers, or after 10 seconds without it.
+    @MainActor
+    static func send(_ message: String, to channel: String, on server: URL, outbox: ChannelOutbox,
+                     session: URLSession = .shared) async {
+        guard let api = try? ChannelAPI(baseURL: server, session: session) else { return }
+        let catalog = ChannelCatalogStore(api: api)
+        catalog.outbox = outbox
+        await outbox.send(message, to: channel, on: api.baseURL)
     }
 }
