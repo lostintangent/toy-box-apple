@@ -46,5 +46,7 @@ public struct SendToChannelIntent: AppIntent {
         let catalog = ChannelCatalogStore(api: api)
         catalog.outbox = outbox
         await outbox.send(message, to: channel, on: api.baseURL)
+        // The outbox holds its catalog weakly, and an optimized build could free it before the send.
+        withExtendedLifetime(catalog) {}
     }
 }
