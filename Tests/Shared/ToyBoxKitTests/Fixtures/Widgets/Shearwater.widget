@@ -1,0 +1,21 @@
+{
+  "title": "Shearwater",
+  "tint": "teal",
+  "asOf": "2026-12-18T13:45:00-08:00",
+  "small": [
+    { "image": "Specimen.png", "label": "Today's specimen of Shearwater Regular, with its taller capitals" }
+  ],
+  "medium": [
+    { "columns": [
+      [{ "image": "Specimen.png", "label": "Today's specimen of Shearwater Regular, with its taller capitals" }],
+      [
+        { "list": [
+          { "title": "Fable's second read" },
+          { "title": "Taller capitals" },
+          { "title": "Figures with character" }
+        ], "title": "Before a release" },
+        { "button": "Show me the page", "send": "Post today's specimen" }
+      ]
+    ] }
+  ]
+}
