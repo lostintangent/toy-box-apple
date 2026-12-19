@@ -5,7 +5,7 @@
 ### Bugs/Polish
 
 - When you tap a button on a channel's widget, the button now says Sent once the message reaches the channel, so one tap is enough. If your server can't take it yet, it says Not sent until Toy Box sends it for you.
-- A widget's buttons are now easy to read in every color, in Dark and in Light.
+- A widget's title and buttons are now easy to read in every color, in Light as well as Dark.
 
 ## iPhone 0.1.79
 

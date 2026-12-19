@@ -4,9 +4,22 @@ import ToyBoxKit
 import ToyBoxWidgetViews
 
 @MainActor
-struct ChannelWidgetCapsuleTests {
+struct ChannelWidgetContrastTests {
     @Test(arguments: [ColorScheme.dark, .light])
-    func everyTintsLabelReadsOnItsFillAndMovesOnlyAsFarAsItMust(in scheme: ColorScheme) {
+    func everyTintsTitleReadsOnTheWidgetAndDarkKeepsItsOwnColors(in scheme: ColorScheme) {
+        var environment = EnvironmentValues()
+        environment.colorScheme = scheme
+        for tint in ChannelWidget.Tint.allCases.map(\.color) + [.accentColor] {
+            let title = tint.widgetTitle(in: environment).resolve(in: environment)
+            for surface in ChannelWidgetSurface.all(in: scheme) {
+                #expect(title.contrast(with: surface) >= 4.5, "\(tint) in \(scheme)")
+            }
+            if scheme == .dark { #expect(title == tint.resolve(in: environment), "\(tint) moved in Dark") }
+        }
+    }
+
+    @Test(arguments: [ColorScheme.dark, .light])
+    func everyTintsButtonLabelReadsOnItsFillAndMovesOnlyAsFarAsItMust(in scheme: ColorScheme) {
         var environment = EnvironmentValues()
         environment.colorScheme = scheme
         for tint in ChannelWidget.Tint.allCases.map(\.color) + [.accentColor] {
