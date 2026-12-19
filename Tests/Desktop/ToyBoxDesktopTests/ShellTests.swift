@@ -1556,6 +1556,24 @@ struct MenuBarExtraTests {
         #expect(status.working.map(\.target) == [target("studio", on: other)])
     }
 
+    /// A control never leaves from under the pointer, so the switch stays over an inbox emptied here,
+    /// and a quiet channel's widget shows alone.
+    @Test func theInboxSwitchStaysOverAnEmptiedInboxAndAQuietChannelsWidgetShowsAlone() throws {
+        var waiting = channel("a", request: 12)
+        waiting.inbox = [ChannelMessage(id: "m12", sequence: 12, timestamp: "2026-10-22T08:00:00Z",
+                                        sender: .agent("ada"), content: .text("Ship it?"), request: true)]
+        var inbox = InboxCards.Inbox(target: target("a"), channel: waiting, agents: [ada])
+        #expect(!inbox.switches(on: .inbox) && inbox.shown(.widget) == .inbox, "Without a widget it's the inbox alone")
+        inbox.widget = ChannelWidgetFile(server: try #require(URL(string: Self.server)), channelID: "a", channelName: "A",
+                                         artifactID: "Holiday.widget", title: "Holiday",
+                                         url: try #require(URL(string: "\(Self.server)/api/serve/a/Holiday.widget")))
+        #expect(inbox.switches(on: .inbox) && inbox.switches(on: .widget), "With both, the switch shows over either")
+        inbox.channel.inbox = []
+        #expect(inbox.switches(on: .inbox) && inbox.shown(.inbox) == .inbox,
+                "Emptied here, it stays caught up under its switch")
+        #expect(!inbox.switches(on: .widget) && inbox.shown(.widget) == .widget, "A quiet channel's widget shows alone")
+    }
+
     @Test func theArrowKeysWalkTheInboxLikeAMenuAndStopAtItsEnds() {
         let rows = [target("a"), target("b"), target("c")]
         #expect(MenuBarInbox.moving(nil, by: 1, in: rows) == target("a"))

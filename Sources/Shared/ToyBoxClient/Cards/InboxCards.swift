@@ -2,16 +2,17 @@ import ToyBoxKit
 import Foundation
 import Observation
 
-/// The inbox cards in the phone's channel list. A row with something in its inbox lifts its card over
-/// the dimmed list on a tap, one at a time, and nothing opens on its own. Message opens any row's card
-/// with the keyboard up for its reply. The card lists the channel's whole inbox as it changes, and the
-/// app folds one you tapped open the moment you've read through it with nothing typed. Its reply edits
+/// The inbox cards in the phone's channel list. A row with something in its inbox, or a widget, lifts its
+/// card over the dimmed list on a tap, one at a time, and nothing opens on its own. Message opens any
+/// row's card with the keyboard up for its reply. The card lists the channel's whole inbox as it changes,
+/// with the channel's widget as a page of its own, and the app folds one you tapped open the moment
+/// you've read through it with nothing typed, unless its widget is left to show. Its reply edits
 /// the channel's own draft, so its words show in the channel too and leaving keeps every one. A choice
 /// sends as written only while its request is the one open, decided as it's tapped, and otherwise joins
-/// that reply. A reply goes to the outbox, so the card lands back in its row with the check at once,
-/// and one that ends Not sent waits in its channel with Retry. Putting the keyboard away lands a card
-/// from Message the same way, without the check. It holds the cards' rules, and the app draws them and
-/// supplies their motion.
+/// that reply. A reply or a widget's button goes to the outbox, so the card lands back in its row with
+/// the check at once, and one that ends Not sent waits in its channel with Retry. Putting the keyboard
+/// away lands a card from Message the same way, without the check. It holds the cards' rules, and the
+/// app draws them and supplies their motion.
 @MainActor @Observable
 public final class InboxCards {
     /// The row whose card the person opened, which the card covers over the dimmed list.
@@ -75,6 +76,8 @@ public final class InboxCards {
             channel.read(through: sequence)
             read.channel.inbox = catalog.unanswered(channel)
         }
+        // Only the inbox page has messages to tap, so reading its last folds a card with a widget too.
+        read.widget = nil
         // One that leaves you some starts outside any beat, as a read from elsewhere arrives, so the
         // card resizes in its row's own motion.
         guard isReadThrough(read, on: catalog) else { return markRead() }
@@ -84,9 +87,11 @@ public final class InboxCards {
 
     /// Whether `inbox`'s card, tapped open, has been read through with nothing typed, so it folds back
     /// into its row. A read here folds it as it reads, and the app folds one read anywhere else. A
-    /// card with its reply focused, as Message's always is, waits for that reply.
+    /// card with its reply focused, as Message's always is, waits for that reply. One with a widget
+    /// shows that instead, since looking at a widget reads nothing and the card never folds on its own
+    /// while it shows.
     package func isReadThrough(_ inbox: Inbox, on catalog: ChannelCatalogStore) -> Bool {
-        opened == inbox.target && !isReplyFocused && inbox.messages.isEmpty
+        opened == inbox.target && !isReplyFocused && inbox.messages.isEmpty && inbox.widget == nil
             && !composer(for: inbox, on: catalog).draft.hasContent
     }
 
@@ -195,6 +200,13 @@ public final class InboxCards {
         else { return }
         addition = Addition(target: inbox.target, words: choice)
         focusReply(inbox.target)
+    }
+
+    /// A widget button tapped in its open card, which sends its message through the outbox as a reply
+    /// does, landing the card with its check.
+    public func send(_ button: ChannelWidget.Button, in inbox: Inbox, on catalog: ChannelCatalogStore) async {
+        guard let outbox = catalog.outbox, takeReply(from: inbox) else { return }
+        await outbox.send(button.send, to: inbox.channel.id, on: catalog.api.baseURL)
     }
 
     /// Takes the choice waiting to join `target`'s reply, once, for the field to put in.

@@ -4,6 +4,7 @@
 
 ### Bugs/Polish
 
+- Tapping a channel's time or › now opens its conversation straight away, even when the channel has a card waiting for you.
 - A button on a channel's widget now says Sent the moment you tap it, instead of pulsing while your server answers.
 
 ## iPhone 0.1.80
@@ -109,6 +110,7 @@
 - Your channel list is calmer: each channel shows what it's about and only marks whether it has something new or needs your reply, so you can see at a glance where you're needed.
 - Swiping a channel now lets you message it as well as talk to it, so you can send a quick note without leaving your list.
 - When an agent asks you several things at once, a suggested reply now joins your answer instead of sending on its own, so you can answer them all in one message.
+- Ask a channel's lead for a widget, and it shows up in that channel's inbox in the sidebar and the menu bar, so you can see what matters to it at a glance, like a countdown, today's plan, progress or a button you can click to send it a message.
 
 ### Bugs/Polish
 

@@ -20,6 +20,8 @@ final class AppModel {
     let openAtLogin: OpenAtLogin
     let quickSend: QuickSendController
     let widgetSnapshots: WidgetSnapshotPublisher
+    /// Each channel's widgets, which its inbox shows as a page.
+    let widgets: ChannelWidgets
     private let dockAttention: DockAttention
     /// Every server opened this run, the one connected through first, each with its own catalog stream
     /// and channel stores.
@@ -81,6 +83,9 @@ final class AppModel {
         openAtLogin = OpenAtLogin(isAvailable: launchOptions.isProduction())
         quickSend = QuickSendController(options: launchOptions)
         widgetSnapshots = WidgetSnapshotPublisher(enabled: launchOptions.allowsUserIntegrations())
+        widgets = ChannelWidgets(folder: launchOptions.isSnapshot
+            ? .temporaryDirectory.appending(path: "ToyBoxSnapshotWidgets-\(UUID().uuidString)", directoryHint: .isDirectory)
+            : ChannelWidgets.defaultFolder)
         dockAttention = DockAttention(
             allowed: launchOptions.isProduction(),
             enabled: { UserDefaults.standard.bool(forKey: DockAttention.enabledKey) },
@@ -158,6 +163,7 @@ final class AppModel {
             })
         }
         if showsMenuBarExtra { observeMenuBarActivity() }
+        observeWidgets()
         morningDigest = MorningDigest(host: .init(
             servers: { [weak self] in self?.catalogs.map(\.api.baseURL.absoluteString) ?? [] },
             authorized: { [weak self] in
@@ -439,6 +445,17 @@ final class AppModel {
         dockAttention.update(status: status, usable: Set(catalogs.compactMap {
             $0.isLoaded && $0.phase.message == nil ? Self.address(of: $0) : nil
         }))
+    }
+
+    /// Keeps each channel's widget as the catalogs change and as an open channel's artifacts do.
+    private func observeWidgets() {
+        withObservationTracking {
+            // A window's channel opens its store, whose artifacts the update then reads.
+            _ = openChannels
+            widgets.update(catalogs: catalogs)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeWidgets() }
+        }
     }
 
     private func updateWidget() {

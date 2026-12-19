@@ -435,6 +435,56 @@ struct InboxCardsTests {
         #expect(quiet.pages == [.widget] && quiet.opensCard, "With one, it opens a card on its widget, with no switch")
     }
 
+    @Test func aCardWithAWidgetNeverFoldsOnItsOwnThoughATapReadingItsLastMessageStillDoes() async throws {
+        let server = try await CardServer.start(channels: ["c", "q"], inbox: ["c": [CardServer.message(4, in: "c")]])
+        defer { server.end() }
+        let cards = cards()
+        var c = server.inbox("c")
+        c.widget = widget(in: "c", on: server)
+        var readC = c
+        readC.channel.inbox = []
+        cards.open(c.target)
+        #expect(!cards.isFolding(readC, on: server.catalog),
+                "Read on another device, it turns to its widget, since looking at that reads nothing")
+
+        var quiet = server.inbox("q")
+        quiet.widget = widget(in: "q", on: server)
+        cards.open(quiet.target)
+        #expect(!cards.isFolding(quiet, on: server.catalog), "A quiet card opens on its widget and stays")
+
+        cards.open(c.target)
+        cards.read(through: 4, in: c, on: server.catalog)
+        #expect(cards.opened == nil && cards.folding == c.target,
+                "Only its inbox page has messages to tap, so reading the last folds it, as it did before")
+    }
+
+    @Test func aWidgetButtonInItsCardSendsOnceThroughTheOutboxAndLandsTheCardWithTheCheck() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12)])
+        defer { server.end() }
+        let checks = CardChecks(animate: beats.animate, pause: beats.pause)
+        var announcements: [String] = []
+        let cards = cards(checks: checks) { announcements.append($0) }
+        var a = server.inbox("a")
+        a.widget = widget(in: "a", on: server)
+        let button = ChannelWidget.Button(title: "What's next?", send: "What's next?")
+        cards.open(a.target)
+
+        await cards.send(button, in: a, on: server.catalog)
+        #expect(cards.landing == a.target && cards.opened == nil && checks[a.target] == .sent
+                    && announcements == ["Reply sent in a"], "It lands as a reply does")
+        #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).map(\.request) == [12],
+                "and settles the open request as a reply does")
+        await cards.send(button, in: a, on: server.catalog)
+        try await eventually(observing: server.mock) { server.posts.count == 1 }
+        #expect(server.posts.map(\.content) == ["What's next?"], "A tap on its way as the card closed sends nothing")
+    }
+
+    private func widget(in channelID: String, on server: CardServer) -> ChannelWidgetFile {
+        let api = server.catalog.api.baseURL
+        return ChannelWidgetFile(server: api, channelID: channelID, channelName: channelID, artifactID: "Shipping.widget",
+                                 title: "Shipping", url: api.appending(path: "api/serve/\(channelID)/Shipping.widget"))
+    }
+
     private func cards(checks: CardChecks? = nil,
                        announce: @escaping @MainActor (String) -> Void = { _ in }) -> InboxCards {
         let draft = draft
