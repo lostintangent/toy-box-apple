@@ -231,8 +231,9 @@ extension ChannelWidget.Button {
             case notSent
         }
 
-        /// How long a button says it sent, which covers someone tapping again to be sure.
-        public static let sentFor: TimeInterval = 60
+        /// How long a button says it sent, from the server's answer, about as long as the system's own
+        /// confirmations. The widget redraws a moment after that answer, so it shows for a little less.
+        public static let sentFor: TimeInterval = 3
 
         /// What the button shows at `date`, while the outbox still holds its message or not. A waiting
         /// message that leaves the outbox unsent, as when the person deletes it in the app, leaves the

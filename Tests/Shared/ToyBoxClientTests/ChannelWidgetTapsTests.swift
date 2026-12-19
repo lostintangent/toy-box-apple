@@ -8,10 +8,10 @@ struct ChannelWidgetTapsTests {
     let folder = FileManager.default.temporaryDirectory.appending(path: "widget-taps-\(UUID().uuidString)")
     let tapped = Date(timeIntervalSince1970: 1_000)
 
-    @Test func aButtonSaysSentForAMinuteNotSentWhileItsMessageWaitsAndIsReadyOtherwise() {
+    @Test func aButtonSaysSentForThreeSecondsNotSentWhileItsMessageWaitsAndIsReadyOtherwise() {
         let sent = ChannelWidget.Button.Tap(message: UUID(), sentAt: tapped)
-        let until = tapped.addingTimeInterval(60)
-        #expect(sent.state(at: tapped.addingTimeInterval(59), isWaiting: false) == .sent(until: until))
+        let until = tapped.addingTimeInterval(3)
+        #expect(sent.state(at: tapped.addingTimeInterval(2.9), isWaiting: false) == .sent(until: until))
         #expect(sent.state(at: until, isWaiting: false) == .ready, "Then the lead's label is back, to ask again")
         let waiting = ChannelWidget.Button.Tap(message: UUID())
         #expect(waiting.state(at: tapped, isWaiting: true) == .notSent)
@@ -42,7 +42,8 @@ struct ChannelWidgetTapsTests {
         #expect(!taps.sent(other), "Another message with the same words isn't this tap's")
         try FileManager.default.removeItem(at: outbox.appending(path: message.id.uuidString + ".json"))
         #expect(taps.sent(message, at: tapped.addingTimeInterval(5)))
-        #expect(taps.state(of: button, in: file, at: tapped.addingTimeInterval(10)) == .sent(until: tapped.addingTimeInterval(65)))
+        #expect(taps.state(of: button, in: file, at: tapped.addingTimeInterval(6)) == .sent(until: tapped.addingTimeInterval(8)),
+                "Sent counts from when the app sent it, not from the tap")
         #expect(!taps.sent(message), "Sent once is enough")
     }
 }
