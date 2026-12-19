@@ -260,16 +260,32 @@ extension InboxCards {
         public var channel: Channel
         /// The channel's agents, who sent its messages.
         public var agents: [ChannelAgent]
+        /// The channel's widget, its newest, which its card shows as a page of its own.
+        public var widget: ChannelWidgetFile?
 
-        public init(target: ChannelTarget, channel: Channel, agents: [ChannelAgent]) {
+        public init(target: ChannelTarget, channel: Channel, agents: [ChannelAgent], widget: ChannelWidgetFile? = nil) {
             self.target = target
             self.channel = channel
             self.agents = agents
+            self.widget = widget
         }
 
         public var id: ChannelTarget { target }
         /// Its open requests and its unread messages for the user, oldest first.
         public var messages: [ChannelMessage] { channel.inbox }
+
+        public enum Page: Hashable, Sendable {
+            case inbox, widget
+        }
+
+        /// Whether its row opens a card rather than the channel: it has something waiting or a widget.
+        public var opensCard: Bool { !messages.isEmpty || widget != nil }
+
+        /// The card's pages: its inbox while that has something or there's no widget, then its widget.
+        /// It opens on the first, and it switches between them only when it has both.
+        public var pages: [Page] {
+            (messages.isEmpty && widget != nil ? [] : [.inbox]) + (widget == nil ? [] : [.widget])
+        }
 
         /// The member who sent a message, or nil for the lead, the channel's usual voice, which the
         /// card doesn't name.

@@ -17,7 +17,8 @@ public enum MobileSharedContainer {
         get throws { try url().appending(path: "Sending", directoryHint: .isDirectory) }
     }
 
-    /// Where the widget keeps its last copy of each channel widget, for when its server can't be reached.
+    /// Where the widget and the app keep their last copy of each channel widget, for when its server
+    /// can't be reached, beside the list as `ChannelWidgets` keeps it.
     public static var widgetCopies: URL {
         get throws { try url().appending(path: "Widget copies", directoryHint: .isDirectory) }
     }
