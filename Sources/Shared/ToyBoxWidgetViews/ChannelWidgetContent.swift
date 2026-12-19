@@ -526,7 +526,7 @@ struct ChannelWidgetButtons<Action: View> {
     let action: (ChannelWidget.Button) -> Action
 }
 
-/// A button, then for a minute after its tap reaches the channel, ✓ Sent in the same capsule, or Not sent
+/// A button, then for a few seconds after its tap reaches the channel, ✓ Sent in the same capsule, or Not sent
 /// in gray while the tap waits for the app to send it. Neither is a button, so a tap on either opens the
 /// channel rather than sending again.
 private struct ChannelWidgetButton<Action: View>: View {
