@@ -64,10 +64,27 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
     }
 }
 
+/// Measures as the shortest of its columns, so columns keep their place in the lead's order while any of
+/// them can still show its first block.
+private struct ChannelWidgetShortestColumn: Layout {
+    let count: Int
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.map { ($0 - 16 * CGFloat(count - 1)) / CGFloat(count) }
+        let heights = subviews.map { $0.sizeThatFits(.init(width: width, height: proposal.height)).height }
+        return CGSize(width: proposal.width ?? 0, height: heights.min() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews { subview.place(at: bounds.origin, proposal: .init(bounds.size)) }
+    }
+}
+
 /// A widget's or a column's blocks, the first at the top, the last at the bottom and the rest spaced
 /// evenly between. They keep the lead's order of importance, so when the text is too large for them all,
-/// the last ones drop whole rather than truncate. A list's heading and first item keep its place in that
-/// order, and a closing button shares the bottom line with the text before it when both fit.
+/// the last ones drop whole rather than truncate, and when even the first can't fit, the first that can
+/// shows alone. A list, a figure and columns keep their place in that order by their first item, number
+/// or shortest column, and a closing button shares the bottom line with the text before it when both fit.
 private struct ChannelWidgetStack<Header: View, Action: View>: View {
     let blocks: [ChannelWidget.Block]
     let date: Date
@@ -94,16 +111,31 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
     var body: some View {
         let items = items
         ViewThatFits(in: .vertical) {
-            ForEach((0...items.count).reversed(), id: \.self) { count in
+            ForEach(Self.arrangements(of: items.count), id: \.self) { shown in
                 VStack(alignment: .leading, spacing: 0) {
-                    header()
-                    ForEach(0..<count, id: \.self) { index in
-                        if index > 0 || Header.self != EmptyView.self { Spacer(minLength: 8) }
-                        // Before the spacers, so only what's left over spaces the blocks.
-                        item(items[index]).layoutPriority(1)
+                    header().layoutPriority(Double(shown.count + 1))
+                    ForEach(shown.indices, id: \.self) { position in
+                        if position > 0 || Header.self != EmptyView.self { Spacer(minLength: 8) }
+                        // Earlier blocks are offered room first, and the spacers only what's left over.
+                        item(items[shown[position]]).layoutPriority(Double(shown.count - position))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    /// The blocks to try showing, in order: as many from the top as fit, then each later one alone,
+    /// then none.
+    private static func arrangements(of count: Int) -> [[Int]] {
+        stride(from: count, through: 1, by: -1).map { Array(0..<$0) } + (1..<max(count, 1)).map { [$0] } + [[]]
+    }
+
+    private func columns(_ columns: [[ChannelWidget.Block]]) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            ForEach(columns.indices, id: \.self) { column in
+                ChannelWidgetStack<EmptyView, Action>(blocks: columns[column], date: date, prominent: false,
+                                                      images: images, action: action) { EmptyView() }
             }
         }
     }
@@ -113,12 +145,18 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
         switch item {
         case .block(.list(let list)):
             ChannelWidgetList(list: list, date: date)
-        case .block(.columns(let columns)):
-            HStack(alignment: .top, spacing: 16) {
-                ForEach(columns.indices, id: \.self) { column in
-                    ChannelWidgetStack<EmptyView, Action>(blocks: columns[column], date: date, prominent: false,
-                                                          images: images, action: action) { EmptyView() }
+        case .block(.columns(let blocks)):
+            ZStack(alignment: .topLeading) {
+                ChannelWidgetShortestColumn(count: blocks.count) {
+                    ForEach(blocks.indices, id: \.self) { column in
+                        ChannelWidgetStack<EmptyView, Action>(blocks: Array(blocks[column].prefix(1)), date: date,
+                                                              prominent: false, images: images, action: action) {
+                            EmptyView()
+                        }
+                    }
                 }
+                .hidden()
+                columns(blocks).frame(minHeight: 0, idealHeight: 0)
             }
         case .block(.image(let image)):
             ChannelWidgetPicture(image: image, images: images)
@@ -146,21 +184,20 @@ private struct ChannelWidgetHeader<Mark: View>: View {
     let title: String
     let staleSince: Date?
     let mark: (CGFloat) -> Mark
-    @ScaledMetric(relativeTo: .footnote) private var markSize: CGFloat = 16
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 6) {
             // One color would flatten the avatar to a blank square, so the title carries the channel.
             if renderingMode != .accented {
-                mark(markSize)
-                    .frame(width: markSize, height: markSize)
-                    .clipShape(RoundedRectangle(cornerRadius: markSize * 0.26, style: .continuous))
-                    .accessibilityHidden(true)
+                ChannelWidgetMark(mark: mark)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
-            if staleSince == nil {
+            // At accessibility sizes the mark alone names the channel, leaving the room to the blocks.
+            if staleSince == nil, !typeSize.isAccessibilitySize {
                 Text(title).foregroundStyle(.tint).fixedSize(horizontal: false, vertical: true)
-            } else {
+            } else if staleSince != nil {
                 ViewThatFits(in: .horizontal) {
                     Text("May be out of date")
                     Text("Out of date")
@@ -178,6 +215,18 @@ private struct ChannelWidgetHeader<Mark: View>: View {
     private var spokenLabel: Text {
         guard let staleSince else { return Text(title) }
         return Text("\(title), may be out of date. Last update \(staleSince, format: .dateTime.hour().minute())")
+    }
+}
+
+private struct ChannelWidgetMark<Mark: View>: View {
+    let mark: (CGFloat) -> Mark
+    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 16
+
+    var body: some View {
+        mark(size)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
@@ -215,18 +264,6 @@ private struct ChannelWidgetText: View {
     }
 }
 
-/// A block whose one-line figure fits the width, or nothing, so it drops whole rather than truncate.
-private struct ChannelWidgetWhole<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            content()
-            Color.clear.frame(width: 0, height: 0)
-        }
-    }
-}
-
 /// A label under a figure, wrapping to the figure's width rather than widening the block.
 private struct ChannelWidgetLabel: View {
     let text: String
@@ -238,22 +275,49 @@ private struct ChannelWidgetLabel: View {
     }
 }
 
+/// A big figure with its label under it. The figure stops growing at the largest standard size, since
+/// it's already display text, and fits its width or drops whole. When there's no room for the label, the
+/// label drops first, the way a list item's time does, but it's still spoken.
+private struct ChannelWidgetFigure<Figure: View>: View {
+    let label: String?
+    let spokenLabel: String
+    @ViewBuilder let figure: () -> Figure
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ZStack(alignment: .topLeading) {
+                number.hidden()
+                ViewThatFits(in: .vertical) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        number
+                        if let label { ChannelWidgetLabel(text: label) }
+                    }
+                    number
+                }
+                .frame(minHeight: 0, idealHeight: 0)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenLabel)
+            Color.clear.frame(width: 0, height: 0)
+        }
+    }
+
+    private var number: some View {
+        figure().fixedSize().dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
 private struct ChannelWidgetValue: View {
     let value: String
     let label: String?
     let prominent: Bool
 
     var body: some View {
-        ChannelWidgetWhole {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(value)
-                    .font(prominent ? .largeTitle.bold() : .title.bold())
-                    .fontDesign(.rounded)
-                    .monospacedDigit()
-                    .fixedSize()
-                if let label { ChannelWidgetLabel(text: label) }
-            }
-            .accessibilityElement(children: .combine)
+        ChannelWidgetFigure(label: label, spokenLabel: label.map { "\(value), \($0)" } ?? value) {
+            Text(value)
+                .font(prominent ? .largeTitle.bold() : .title.bold())
+                .fontDesign(.rounded)
+                .monospacedDigit()
         }
     }
 }
@@ -265,22 +329,16 @@ private struct ChannelWidgetCountdown: View {
 
     var body: some View {
         if let remaining = countdown.remaining(at: date, calendar: calendar) {
-            ChannelWidgetWhole {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        switch remaining {
-                        case .days(let days):
-                            Text(days, format: .number).font(.largeTitle.bold()).fontDesign(.rounded).monospacedDigit()
-                            Text(days == 1 ? "day" : "days").font(.headline)
-                        case .today:
-                            Text("Today").font(.largeTitle.bold()).fontDesign(.rounded)
-                        }
+            ChannelWidgetFigure(label: countdown.label, spokenLabel: spokenLabel(remaining)) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    switch remaining {
+                    case .days(let days):
+                        Text(days, format: .number).font(.largeTitle.bold()).fontDesign(.rounded).monospacedDigit()
+                        Text(days == 1 ? "day" : "days").font(.headline)
+                    case .today:
+                        Text("Today").font(.largeTitle.bold()).fontDesign(.rounded)
                     }
-                    .fixedSize()
-                    ChannelWidgetLabel(text: countdown.label)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spokenLabel(remaining))
             }
         }
     }

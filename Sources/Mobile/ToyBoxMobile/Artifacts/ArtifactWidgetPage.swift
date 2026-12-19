@@ -100,7 +100,7 @@ struct ArtifactWidgetPage: View {
     private var addition: some View {
         VStack(spacing: 8) {
             Image(systemName: "widget.small.badge.plus").font(.title2).accessibilityHidden(true)
-            Text("Add the Toy Box Channel Widget to your Home Screen, then touch and hold it and choose “\(title)” in Edit Widget.")
+            Text("Add the Toy Box Channel Widget, then touch and hold it and choose “\(title)” in Edit Widget.")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
         }
