@@ -165,8 +165,8 @@ struct ChannelOutboxTests {
         }
         let outbox = outbox(folder, clock: clock)
         let catalog = try await catalog(mock, outbox: outbox)
-        var confirmed: [String] = []
-        catalog.onSendConfirmed = { confirmed.append($0) }
+        var confirmed: [UUID] = []
+        catalog.onSendConfirmed = { confirmed.append($0.id) }
 
         let id = await outbox.send(" Hello ", to: "test", on: catalog.api.baseURL)
         #expect(outbox.messages(in: "test", on: catalog.api.baseURL).map(\.text) == ["Hello"])
@@ -179,7 +179,7 @@ struct ChannelOutboxTests {
         catalog.setActive(true)
         try await eventually { outbox.messages(in: "test", on: catalog.api.baseURL).isEmpty }
         #expect(served.posted == Array(repeating: .init(channel: "test", id: id.uuidString, content: "Hello"), count: 2))
-        #expect(confirmed == ["test"])
+        #expect(confirmed == [id])
         #expect(!outbox.isDelivering)
         await outbox.settled()
         #expect(Self.files(folder).isEmpty)

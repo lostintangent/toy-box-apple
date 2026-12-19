@@ -281,16 +281,16 @@ final class AppModel {
     }
 
     /// The share extension reads every server from this history, and suggests the channels each
-    /// confirmed send went to.
+    /// confirmed send went to. A confirmed send also completes a widget button's tap that left it waiting.
     private func configureShareHistory() {
-        guard let shareHistory else { return }
-        shareHistory.select(servers: catalogs.map { .init(url: $0.api.baseURL.absoluteString, name: $0.name) })
+        shareHistory?.select(servers: catalogs.map { .init(url: $0.api.baseURL.absoluteString, name: $0.name) })
         for catalog in catalogs {
             let serverURL = catalog.api.baseURL.absoluteString
-            catalog.onSendConfirmed = { [weak shareHistory, weak catalog] id in
-                guard let channel = catalog?.channels.first(where: { $0.id == id }) else { return }
-                shareHistory?.recordSend(serverURL: serverURL, channelID: id, name: channel.name,
-                                         avatar: channel.avatar)
+            catalog.onSendConfirmed = { [weak self, weak catalog] message in
+                self?.channelWidgets?.sent(message)
+                guard let channel = catalog?.channels.first(where: { $0.id == message.channelID }) else { return }
+                self?.shareHistory?.recordSend(serverURL: serverURL, channelID: message.channelID, name: channel.name,
+                                               avatar: channel.avatar)
             }
         }
     }

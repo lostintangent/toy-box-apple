@@ -208,7 +208,46 @@ extension ChannelWidget {
             self.send = send
         }
     }
+}
 
+extension ChannelWidget.Button {
+    /// A widget button's last tap: the message it put in the outbox, and when the server took it.
+    public struct Tap: Codable, Equatable, Sendable {
+        public var message: UUID
+        /// Nil while the message waits in the outbox for the app to send it.
+        public var sentAt: Date?
+
+        public init(message: UUID, sentAt: Date? = nil) {
+            self.message = message
+            self.sentAt = sentAt
+        }
+
+        public enum State: Equatable, Sendable {
+            /// The button sends its message.
+            case ready
+            /// The server took it, which the button says until then.
+            case sent(until: Date)
+            /// The message waits in the outbox for the app to send it.
+            case notSent
+        }
+
+        /// How long a button says it sent, which covers someone tapping again to be sure.
+        public static let sentFor: TimeInterval = 60
+
+        /// What the button shows at `date`, while the outbox still holds its message or not. A waiting
+        /// message that leaves the outbox unsent, as when the person deletes it in the app, leaves the
+        /// button ready again, so it never stays Not sent.
+        public func state(at date: Date, isWaiting: Bool) -> State {
+            if let sentAt {
+                let until = sentAt.addingTimeInterval(Self.sentFor)
+                return date < until ? .sent(until: until) : .ready
+            }
+            return isWaiting ? .notSent : .ready
+        }
+    }
+}
+
+extension ChannelWidget {
     /// An image file beside the widget's own, drawn edge to edge in whatever holds it alone.
     public struct Image: Equatable, Sendable {
         /// Relative to the widget's own file.

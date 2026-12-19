@@ -97,8 +97,8 @@ public final class ChannelCatalogStore {
     @ObservationIgnored private var pathWatch: Task<Void, Never>?
     @ObservationIgnored private let networkPath: NetworkPathSource
     @ObservationIgnored private var detailStores: [String: ChannelStore] = [:]
-    /// Called with the channel's ID after the server accepts each send, retries included.
-    @ObservationIgnored public var onSendConfirmed: (@MainActor (String) -> Void)?
+    /// Called with each message the server accepts from the outbox, retries included.
+    @ObservationIgnored public var onSendConfirmed: (@MainActor (ChannelOutbox.Message) -> Void)?
     /// The app's outbox. Setting it makes this catalog deliver its server's messages.
     @ObservationIgnored public var outbox: ChannelOutbox? {
         didSet {

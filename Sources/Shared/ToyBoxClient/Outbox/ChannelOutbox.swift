@@ -128,6 +128,11 @@ public final class ChannelOutbox {
         return message.id
     }
 
+    /// Whether `folder` still holds message `id`, waiting to send, as another process sees it.
+    public nonisolated static func holds(_ id: UUID, in folder: URL) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appending(path: id.uuidString + ".json").path)
+    }
+
     /// The transcript's own rows for a channel: Sending or Not sent, in order.
     public func messages(in channelID: String, on server: URL) -> [Message] {
         let server = ChannelTarget.normalizedServer(server)
@@ -343,7 +348,7 @@ public final class ChannelOutbox {
                 ChannelAttachmentCache.handOff(message.attachments, to: sent.attachments ?? [], api: catalog.api)
                 catalog.existingChannel(id: message.channelID)?.mergeSent(sent)
             }
-            catalog.onSendConfirmed?(message.channelID)
+            catalog.onSendConfirmed?(message)
         }
         changed()
     }
