@@ -264,7 +264,7 @@ struct ChannelSidebar: View {
             attention: listing.attention(channel),
             folder: folderAvailability(current, api: catalog.api),
             api: catalog.api, isSelected: .channel(listed.target) == listSelection,
-            inbox: showsInbox ? inbox(listed.target, catalog: catalog) : nil, check: checks[listed.target],
+            inbox: showsInbox ? listing.inbox(channel).map(inbox) : nil, check: checks[listed.target],
             talk: talk.target == listed.target ? talk : nil,
             startTalk: offersTalk ? { talk(to: listed) } : nil,
             openFolder: { if let path = current.directory { model.folders.open(path) } },
@@ -323,9 +323,9 @@ struct ChannelSidebar: View {
 
     /// One row's popover. Hovering opens no other while the open one is pinned. Its reply is the
     /// channel's draft, so closing it keeps what was typed.
-    private func inbox(_ target: ChannelTarget, catalog: ChannelCatalogStore) -> SidebarInbox {
-        SidebarInbox(target: target, catalog: catalog, widget: model.widgets.file(for: target),
-                     isOpen: Binding(get: { answering == target }, set: { open in
+    private func inbox(_ inbox: Inbox) -> SidebarInbox {
+        let target = inbox.target
+        return SidebarInbox(inbox: inbox, isOpen: Binding(get: { answering == target }, set: { open in
             if open {
                 if answering == nil || !answeringIsPinned { answering = target }
             } else if answering == target {

@@ -45,12 +45,13 @@ struct ChannelSidebar: View {
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// A listed channel on its server, as the list shows it.
+    /// A listed channel on its server, as the list shows it, with its inbox.
     private struct Listed {
-        var channel: Channel
-        var target: ChannelTarget
-        var catalog: ChannelCatalogStore
+        var inbox: Inbox
         var listing: ChannelListing
+        var channel: Channel { inbox.channel }
+        var target: ChannelTarget { inbox.target }
+        var catalog: ChannelCatalogStore { inbox.catalog }
     }
 
     private func isExpanded(_ catalog: ChannelCatalogStore) -> Bool {
@@ -79,7 +80,7 @@ struct ChannelSidebar: View {
         let listing = model.listing(for: catalog)
         let server = catalog.api.baseURL
         return talk.ordered(cards.ordered(channels.filter { $0.matches(trimmedQuery) }, on: server), on: server).compactMap { channel in
-            catalog.target(channel.id).map { Listed(channel: listing.channel(channel), target: $0, catalog: catalog, listing: listing) }
+            listing.inbox(channel).map { Listed(inbox: $0, listing: listing) }
         }
     }
 
@@ -94,15 +95,9 @@ struct ChannelSidebar: View {
         min(max(listBounds.width - (cardRow?.maxX ?? listBounds.width), 0), InboxCard.margin)
     }
 
-    /// A channel's inbox and widget, as its row and card read them.
-    private func inbox(_ item: Listed) -> InboxCards.Inbox {
-        InboxCards.Inbox(target: item.target, channel: item.channel, agents: item.listing.agents(item.channel),
-                         widget: model.widgets?.file(for: item.target))
-    }
-
     /// Whether a row opens its inbox card rather than its channel: it has something for you or a widget,
     /// and the unfolded detail column isn't already showing it.
-    private func isMarked(_ inbox: InboxCards.Inbox) -> Bool {
+    private func isMarked(_ inbox: Inbox) -> Bool {
         !model.openChannels.contains(inbox.target) && inbox.opensCard
     }
 
@@ -174,7 +169,7 @@ struct ChannelSidebar: View {
     }
 
     private func card(_ item: Listed, now: Date, maxHeight: CGFloat) -> InboxCard {
-        InboxCard(inbox: inbox(item), catalog: item.catalog, cards: cards, now: now, maxHeight: maxHeight)
+        InboxCard(inbox: item.inbox, cards: cards, now: now, maxHeight: maxHeight)
     }
 
     /// A server's placeholders while it first connects, then its channels, then its Archived row
@@ -213,7 +208,7 @@ struct ChannelSidebar: View {
 
     private func listRow(_ item: Listed, rows: Rows) -> some View {
         let target = item.target
-        let marked = isMarked(inbox(item))
+        let marked = isMarked(item.inbox)
         let isOpen = cards.opened == target
         let isCardOut = cards.opened != nil
         // A card folds back into the button that opened it, even once read through, so its row
@@ -352,8 +347,7 @@ struct ChannelSidebar: View {
     }
 
     private func row(_ item: Listed, now: Date, openChannel: (() -> Void)? = nil) -> some View {
-        let (channel, listing) = (item.channel, item.listing)
-        let agents = listing.agents(channel)
+        let (channel, listing, agents) = (item.channel, item.listing, item.inbox.agents)
         return ChannelSidebarRow(
             channel: channel, agents: agents,
             working: listing.working(channel, agents: agents),
@@ -367,7 +361,7 @@ struct ChannelSidebar: View {
 
     private func talk(to item: Listed) {
         talk.start(item.catalog.channel(id: item.channel.id), name: item.channel.name,
-                   contextualNames: item.listing.agents(item.channel).map(\.name), catalog: item.catalog,
+                   contextualNames: item.inbox.agents.map(\.name), catalog: item.catalog,
                    order: listed.map(\.target))
     }
 

@@ -6,10 +6,12 @@ import ToyBoxKit
 public struct ChannelListing {
     private let catalog: ChannelCatalogStore?
     private let openChannelIDs: Set<String>
+    private let widgets: ChannelWidgets?
 
-    public init(catalog: ChannelCatalogStore?, openChannelIDs: Set<String>) {
+    public init(catalog: ChannelCatalogStore?, openChannelIDs: Set<String>, widgets: ChannelWidgets? = nil) {
         self.catalog = catalog
         self.openChannelIDs = openChannelIDs
+        self.widgets = widgets
     }
 
     /// An open channel's folder and preview come from its own stream, which can deliver them before the
@@ -36,6 +38,13 @@ public struct ChannelListing {
             return (rank: target.flatMap { ranks[$0] } ?? order.count + offset, offset: offset, channel: channel)
         }
         return ranked.sorted { ($0.rank, $0.offset) < ($1.rank, $1.offset) }.map(\.channel)
+    }
+
+    /// A channel's inbox as the list shows it, with its team and its widget once that can be drawn.
+    public func inbox(_ channel: Channel) -> Inbox? {
+        guard let catalog, let target = catalog.target(channel.id) else { return nil }
+        return Inbox(target: target, catalog: catalog, channel: self.channel(channel), agents: agents(channel),
+                     widget: widgets?.drawable(for: target))
     }
 
     public func attention(_ channel: Channel) -> Channel.Attention? {

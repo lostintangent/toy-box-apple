@@ -12,10 +12,11 @@ import UniformTypeIdentifiers
 /// channel's reply. The card is never taller than `maxHeight`, so its messages scroll above the reply,
 /// which stays in thumb reach, showing fewer lines when larger text leaves it short. Tapping the reply
 /// raises the keyboard, and the card rises above it. Once you've read through a card you tapped open,
-/// with nothing typed, it folds back into its row at once, as a sent one does. One from Message shows
-/// only what's for you. A channel with a widget has it as a page of its own, under a switch while the
-/// inbox has something too, and its card opens on the inbox when that has something and on the widget
-/// otherwise. The widget's buttons send as the reply does.
+/// with nothing typed, it folds back into its row at once, as a sent one does, and one emptied anywhere
+/// else stays where it is, saying you're caught up. One from Message shows only what's for you. A
+/// channel with a widget has it as a page of its own, under a switch once the inbox has had something
+/// too, and its card opens on the inbox when that has something and on the widget otherwise. The
+/// widget's buttons send as the reply does.
 struct InboxCard: View {
     /// How far the card's sides sit outside the row's content.
     static let margin: CGFloat = 12
@@ -27,8 +28,7 @@ struct InboxCard: View {
     /// up over it shows only a faint ghost of it.
     static let messageLeave = Animation.easeOut(duration: 0.1)
 
-    let inbox: InboxCards.Inbox
-    let catalog: ChannelCatalogStore
+    let inbox: Inbox
     let cards: InboxCards
     let now: Date
     /// The tallest the card can be and still fit in the list's visible area.
@@ -38,18 +38,18 @@ struct InboxCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var headingFocused: Bool
     /// The inbox the card last showed before it began to fold.
-    @ViewState private var held: InboxCards.Inbox?
-    /// The page the card opened on or was switched to, which it shows while it has it, so a message
-    /// arriving never turns it away from the widget.
-    @ViewState private var page: InboxCards.Inbox.Page
+    @ViewState private var held: Inbox?
+    /// The card's look at the inbox, which picks its page.
+    @ViewState private var visit: Inbox.Visit
+    /// The messages' height as last laid out, which the card keeps once they're read elsewhere.
+    @ViewState private var messagesHeight: CGFloat?
 
-    init(inbox: InboxCards.Inbox, catalog: ChannelCatalogStore, cards: InboxCards, now: Date, maxHeight: CGFloat) {
+    init(inbox: Inbox, cards: InboxCards, now: Date, maxHeight: CGFloat) {
         self.inbox = inbox
-        self.catalog = catalog
         self.cards = cards
         self.now = now
         self.maxHeight = maxHeight
-        _page = ViewState(initialValue: inbox.pages.first ?? .inbox)
+        _visit = ViewState(initialValue: .init(inbox))
     }
 
     var body: some View {
@@ -61,35 +61,33 @@ struct InboxCard: View {
     }
 
     @ViewBuilder private var content: some View {
-        let isFolding = cards.isFolding(inbox, on: catalog)
+        let isFolding = cards.isFolding(inbox)
         let shown = isFolding ? held ?? inbox : inbox
         let messages = shown.messages
-        let pages = shown.pages
-        let current = pages.contains(page) ? page : pages.first ?? .inbox
         // A card with a widget spaces its switch and pages apart, which a card of messages alone keeps close.
         let gap = shown.widget == nil ? Self.gap : Self.pageGap
-        let composer = cards.composer(for: inbox, on: catalog)
+        let composer = cards.composer(for: inbox)
         InboxCardColumn(maxHeight: maxHeight - Self.margin * 2, least: Self.fade * 2 + gap) {
             VStack(alignment: .leading, spacing: 12) {
                 heading(shown.channel)
-                if pages.count > 1 {
+                if shown.switches(visit) {
                     InboxPagePicker(inbox: shown, page: Binding {
-                        page
+                        visit.page
                     } set: { page in
                         hold?.switchPage(of: inbox.target)
-                        self.page = page
+                        visit.page = page
                     }
                     .animation(reduceMotion ? nil : Self.messageFade))
                         .padding(.leading, Self.column)
                 }
             }
             Group {
-                switch current {
+                switch shown.shown(visit) {
                 case .inbox where !messages.isEmpty:
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             ForEach(messages) { message in
-                                InboxCardMessage(message: message, inbox: shown, catalog: catalog, cards: cards, now: now)
+                                InboxCardMessage(message: message, inbox: shown, cards: cards, now: now)
                                     .transition(.asymmetric(insertion: .opacity, removal: leaving))
                             }
                         }
@@ -99,14 +97,21 @@ struct InboxCard: View {
                     // Lifted over the keyboard, the newest message stays above the reply.
                     .defaultScrollAnchor(isUp ? .bottom : .top)
                     .accessibilityIdentifier("inbox-card-messages")
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { messagesHeight = $0 }
                     .padding(.top, gap)
                 case .widget:
                     if let widget = shown.widget {
-                        InboxCardWidget(file: widget, inbox: shown, catalog: catalog, cards: cards, fade: Self.fade)
+                        InboxCardWidget(file: widget, inbox: shown, cards: cards, fade: Self.fade)
                             .padding(.top, gap)
                     }
                 default:
-                    EmptyView()
+                    if shown.isCaughtUp(visit) {
+                        Label("You’re caught up", systemImage: "checkmark.circle")
+                            .foregroundStyle(ChannelInk.secondary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: messagesHeight)
+                            .padding(.top, gap)
+                    }
                 }
             }
             // Messages fade as they leave, so you see what a tap read.
@@ -129,15 +134,6 @@ struct InboxCard: View {
         .accessibilityAction(.escape, cards.back)
         .onChange(of: inbox, initial: true) { _, inbox in
             if !isFolding { held = inbox }
-        }
-        // An inbox read elsewhere leaves the card on its widget, where a message arriving later keeps it.
-        .onChange(of: inbox.pages) { _, pages in
-            if !pages.contains(page), let first = pages.first { page = first }
-        }
-        // A read here folds the card as it reads, so this folds one read anywhere else. One already
-        // folding isn't open, so folding it again does nothing.
-        .onChange(of: isFolding, initial: true) { _, isFolding in
-            if isFolding { cards.fold(inbox.target) }
         }
         // A card tapped open starts VoiceOver at its heading. Message's starts at its reply.
         .onChange(of: cards.opened == inbox.target, initial: true) { _, isOpen in
@@ -164,7 +160,7 @@ struct InboxCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Button(action: cards.back) {
                 HStack(spacing: 12) {
-                    ChannelMark(channel.avatar, api: catalog.api, size: 28)
+                    ChannelMark(channel.avatar, api: inbox.catalog.api, size: 28)
                     Text(channel.name)
                         .font(.headline)
                         .lineLimit(1)
@@ -205,20 +201,19 @@ private struct InboxCardHeadingTarget: Shape {
 /// it, and it leaves with every message before it. Its own view, so typing a reply redraws none of them.
 private struct InboxCardMessage: View {
     let message: ChannelMessage
-    let inbox: InboxCards.Inbox
-    let catalog: ChannelCatalogStore
+    let inbox: Inbox
     let cards: InboxCards
     let now: Date
 
     var body: some View {
         InboxMessageRow(
-            message: message, inbox: inbox, catalog: catalog, style: Self.style, now: now,
-            onRead: { cards.read(through: message.sequence, in: inbox, on: catalog) },
-            onChoose: { choice in Task { await cards.choose(choice, answering: message.sequence, in: inbox, on: catalog) } }
+            message: message, inbox: inbox, style: Self.style, now: now,
+            onRead: { cards.read(through: message.sequence, in: inbox) },
+            onChoose: { choice in Task { await cards.choose(choice, answering: message.sequence, in: inbox) } }
         ) { surface in
-            TranscriptBody(text: message.text, agents: inbox.agents, baseURL: catalog.api.baseURL, surface: surface)
+            TranscriptBody(text: message.text, agents: inbox.agents, baseURL: inbox.catalog.api.baseURL, surface: surface)
         } attachments: {
-            TranscriptRequestAttachments(message: message, agents: inbox.agents, api: catalog.api)
+            TranscriptRequestAttachments(message: message, agents: inbox.agents, api: inbox.catalog.api)
         }
     }
 
@@ -267,8 +262,7 @@ private struct InboxCardColumn: Layout {
 /// and its buttons send as the reply does.
 private struct InboxCardWidget: View {
     let file: ChannelWidgetFile
-    let inbox: InboxCards.Inbox
-    let catalog: ChannelCatalogStore
+    let inbox: Inbox
     let cards: InboxCards
     let fade: CGFloat
     @Environment(AppModel.self) private var model
@@ -282,7 +276,7 @@ private struct InboxCardWidget: View {
                 ScrollView {
                     ChannelWidgetPage(widget, staleSince: loaded?.isStale == true ? loaded?.fetchedAt : nil,
                                       images: loaded?.images ?? [:]) { button in
-                        Button(button.title) { Task { await cards.send(button, in: inbox, on: catalog) } }
+                        Button(button.title) { Task { await cards.send(button, in: inbox) } }
                     }
                     .padding(.leading, InboxCard.column)
                 }
@@ -344,24 +338,6 @@ private struct InboxCardScroll: ViewModifier {
     }
 }
 
-/// The reply's prompt, to the lead while the channel asks you something.
-private struct InboxReplyPrompt: View {
-    let inbox: InboxCards.Inbox
-
-    static func prompt(for inbox: InboxCards.Inbox) -> String {
-        inbox.channel.requests.isEmpty ? "Message your team" : "Reply to \(lead(of: inbox))"
-    }
-
-    private static func lead(of inbox: InboxCards.Inbox) -> String {
-        inbox.agents.first { $0.id == inbox.channel.id }?.name ?? "Lead"
-    }
-
-    var body: some View {
-        ComposerPlaceholder(isListening: false, prompt: Self.prompt(for: inbox),
-                            shortPrompt: inbox.channel.requests.isEmpty ? "Message" : "Reply")
-    }
-}
-
 /// The card's reply on the channel's own draft, so leaving keeps what you typed. Lifting it changes only
 /// the keyboard. At rest, the words lift it, so reading never raises the keyboard, and the photo button
 /// lifts it with Photos open. Lifted, it takes the focus, and a choice that joins the reply goes in
@@ -369,7 +345,7 @@ private struct InboxReplyPrompt: View {
 /// on the dimmed list folds the card. Send works either way and waits for the channel list's
 /// connection, as the choices do.
 struct InboxReplyField: View {
-    let inbox: InboxCards.Inbox
+    let inbox: Inbox
     let composer: ChannelComposerSession
     let cards: InboxCards
     /// Whether the card is lifted for its reply, with the keyboard up for it.
@@ -469,7 +445,7 @@ struct InboxReplyField: View {
     }
 
     private var prompt: some View {
-        InboxReplyPrompt(inbox: inbox)
+        ComposerPlaceholder(isListening: false, prompt: inbox.prompt, shortPrompt: inbox.shortPrompt)
             .padding(.leading, Self.insets.left)
             .padding(.top, Self.insets.top)
     }
@@ -487,7 +463,7 @@ struct InboxReplyField: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(draft.text.isEmpty ? InboxReplyPrompt.prompt(for: inbox) : "Reply")
+        .accessibilityLabel(draft.text.isEmpty ? inbox.prompt : "Reply")
         .accessibilityValue(draft.text)
         .accessibilityHint("Edits your reply")
         .accessibilityIdentifier("inbox-reply")

@@ -147,7 +147,7 @@ final class AppModel {
     /// How the list shows a server's channels, given which of them is on screen.
     func listing(for catalog: ChannelCatalogStore?) -> ChannelListing {
         let open = openChannels.compactMap { catalog?.target($0.channelID) == $0 ? $0.channelID : nil }
-        return ChannelListing(catalog: catalog, openChannelIDs: Set(open))
+        return ChannelListing(catalog: catalog, openChannelIDs: Set(open), widgets: widgets)
     }
 
     /// The channel on screen, whose live state the list and its requests read.

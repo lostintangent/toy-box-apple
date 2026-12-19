@@ -1354,8 +1354,7 @@ struct ComposerTests {
 /// the reply the list holds.
 private struct InboxReplyHarness: View {
     let cards: InboxCards
-    let inbox: InboxCards.Inbox
-    let catalog: ChannelCatalogStore
+    let inbox: Inbox
     /// The whole card, in place of only its reply.
     var card: Card?
 
@@ -1379,11 +1378,11 @@ private struct InboxReplyHarness: View {
         .listStyle(.plain)
         .inboxCardList(cards, targets: [inbox.target], bounds: .constant(.zero), endsWhenChanging: []) { _, _ in
             if let card {
-                InboxCard(inbox: inbox, catalog: catalog, cards: cards, now: .now, maxHeight: card.maxHeight)
+                InboxCard(inbox: inbox, cards: cards, now: .now, maxHeight: card.maxHeight)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { card.measured.frame = $0 }
                     .environment(card.model)
             } else {
-                InboxReplyField(inbox: inbox, composer: cards.composer(for: inbox, on: catalog), cards: cards,
+                InboxReplyField(inbox: inbox, composer: cards.composer(for: inbox), cards: cards,
                                 isEditing: false)
             }
         } row: { _ in
@@ -1395,8 +1394,7 @@ private struct InboxReplyHarness: View {
     @MainActor struct Hosted {
         let draft = ComposerDraft(imageIsReadable: { _ in true })
         let cards: InboxCards
-        let inbox: InboxCards.Inbox
-        let catalog: ChannelCatalogStore
+        let inbox: Inbox
         let host: UIHostingController<InboxReplyHarness>
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 600))
 
@@ -1408,15 +1406,14 @@ private struct InboxReplyHarness: View {
             let channel = Channel(id: "workshop", name: "Workshop", model: .init(provider: "test", name: "test"),
                                   inbox: messages, updatedAt: "2026-10-26T12:00:00Z")
             inbox = .init(target: try #require(ChannelTarget(serverURL: server, channelID: channel.id)),
-                          channel: channel, agents: [])
-            catalog = ChannelCatalogStore(api: try ChannelAPI(serverURL: server))
-            host = UIHostingController(rootView: InboxReplyHarness(cards: cards, inbox: inbox, catalog: catalog))
+                          catalog: ChannelCatalogStore(api: try ChannelAPI(serverURL: server)), channel: channel, agents: [])
+            host = UIHostingController(rootView: InboxReplyHarness(cards: cards, inbox: inbox))
             window.rootViewController = host
             window.isHidden = false
         }
 
         func show(_ card: Card) {
-            host.rootView = InboxReplyHarness(cards: cards, inbox: inbox, catalog: catalog, card: card)
+            host.rootView = InboxReplyHarness(cards: cards, inbox: inbox, card: card)
         }
 
         /// The card's words at rest.

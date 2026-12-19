@@ -8,16 +8,15 @@ import ToyBoxWidgetViews
 
 /// A channel's inbox, beside its row and on the Inbox page: each message for you, oldest first, an
 /// open request on the transcript's wash with its choices, then the channel's own reply, which is
-/// always there. A quiet channel shows the reply alone. One you've just emptied closes a host that
-/// asks it to, and otherwise says you're caught up above the reply, offering the next channel where
+/// always there. A quiet channel shows the reply alone. One you empty here closes a host that asks it
+/// to, and one emptied otherwise says you're caught up above the reply, offering the next channel where
 /// there is one. A channel's widget is a page of its own above the same reply, which its host
 /// switches to. Its host names the channel, so it draws no header, and it fills the width it's given.
 struct ChannelInbox: View {
     /// The inbox as the list shows it, with the requests the outbox is answering already gone.
-    let inbox: InboxCards.Inbox
-    let catalog: ChannelCatalogStore
-    /// The page its host shows, from `inbox.shown(_:)`.
-    var page: InboxCards.Inbox.Page = .inbox
+    let inbox: Inbox
+    /// The host's look at it, which picks its page.
+    let visit: Inbox.Visit
     /// How tall the messages grow before they scroll, where the host doesn't scroll them itself.
     var maxHeight: CGFloat? = nil
     /// Shows the channel in this window, so an image opens over its conversation.
@@ -30,21 +29,21 @@ struct ChannelInbox: View {
     /// in the update that shows it. False sends nothing, as once the popover has closed, so a click or
     /// Return already on its way can't send again. The page and menu bar stay open and take every one.
     var sent: () -> Bool = { true }
-    /// The inbox emptied with nothing typed, which the popover closes on instead of saying you're caught up.
-    var emptied: (() -> Void)? = nil
+    /// You read its last message here with nothing typed, which the popover closes on.
+    var emptied: () -> Void = {}
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isReplying: Bool
     /// The messages' height when the popover first showed, which it keeps while it's open, so new
     /// ones scroll inside and the reply never moves.
     @ViewState private var heldHeight: CGFloat?
-    /// Set once it empties here, so it says you're caught up rather than showing the reply alone.
-    @ViewState private var wasEmptied = false
 
     /// A popover draws `.primary` and `.secondary` vibrant, dimmer than the window's own text.
     static let label = Color(nsColor: .labelColor)
     /// The popover's glass is lighter than `secondaryLabelColor` assumes, which leaves its text under 4.5:1.
     static let secondaryText = label.opacity(0.7)
+
+    private var catalog: ChannelCatalogStore { inbox.catalog }
 
     var body: some View {
         let store = catalog.channel(id: inbox.channel.id)
@@ -54,29 +53,20 @@ struct ChannelInbox: View {
         }
         let messages = inbox.messages
         VStack(alignment: .leading, spacing: 12) {
-            if page == .widget, let widget = inbox.widget {
+            if inbox.shown(visit) == .widget, let widget = inbox.widget {
                 ChannelInboxWidget(file: widget, maxHeight: maxHeight, press: press)
             } else if !messages.isEmpty {
                 list(messages, session: session)
-            } else if emptied == nil, wasEmptied || next != nil {
+            } else if inbox.isCaughtUp(visit) {
                 ChannelInboxCaughtUp(next: next, replying: $isReplying).frame(height: heldHeight)
             }
-            ChannelInboxReply(session: session,
-                              prompt: inbox.channel.attention == .waiting
-                                  ? "Reply to \(ChannelAgent(id: inbox.channel.id, in: inbox.agents).name)"
-                                  : "Message the team",
-                              isFocused: $isReplying, engaged: engaged, sent: sent)
+            ChannelInboxReply(session: session, prompt: inbox.prompt, isFocused: $isReplying, engaged: engaged,
+                              sent: sent)
         }
         // The sidebar's rows keep to one line, which a popover beside one would inherit.
         .lineLimit(nil)
         // Messages fade as they leave, so you see what a click read.
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: messages.map(\.id))
-        .onChange(of: messages.isEmpty) { _, isEmpty in
-            guard isEmpty else { return }
-            wasEmptied = true
-            // An inbox read elsewhere leaves the widget showing.
-            if page == .inbox, !session.draft.hasContent { emptied?() }
-        }
     }
 
     @ViewBuilder
@@ -84,10 +74,10 @@ struct ChannelInbox: View {
         let items = VStack(alignment: .leading, spacing: 14) {
             ForEach(messages) { message in
                 ChannelInboxMessage(
-                    message: message, inbox: inbox, catalog: catalog,
+                    message: message, inbox: inbox,
                     select: select.map { .init(target: inbox.target, select: $0) },
                     onChoose: { choose($0, answering: message.sequence, session: session) },
-                    onRead: { read(through: message.sequence) })
+                    onRead: { read(through: message.sequence, session: session) })
                 .transition(.opacity)
             }
         }
@@ -112,10 +102,11 @@ struct ChannelInbox: View {
     }
 
     /// Reads the channel through a message, which leaves with every message before it.
-    private func read(through sequence: Int) {
+    private func read(through sequence: Int, session: ChannelComposerSession) {
         engaged()
         let channelID = inbox.channel.id
         Task { await catalog.markRead(channelID, through: sequence) }
+        if inbox.reading(through: sequence).messages.isEmpty, !session.draft.hasContent { emptied() }
     }
 
     /// A widget's button sends its message as a reply does, which the popover closes on with the check.
@@ -135,21 +126,6 @@ struct ChannelInbox: View {
             session.addToReply(label)
             isReplying = true
         }
-    }
-}
-
-extension InboxCards.Inbox {
-    /// The page a host shows, given the one it opened on or was switched to: that page while the
-    /// channel has a widget, so a message arriving never turns it from the widget, and an inbox
-    /// emptied here keeps its page, caught up, until you leave.
-    func shown(_ page: Page) -> Page {
-        widget == nil ? .inbox : page
-    }
-
-    /// Whether the host shows the switch over `page`: while both pages have something, and over an
-    /// inbox emptied here, so the switch never leaves from under the pointer.
-    func switches(on page: Page) -> Bool {
-        widget != nil && (!messages.isEmpty || shown(page) == .inbox)
     }
 }
 
@@ -210,8 +186,7 @@ private struct ChannelInboxWidget: View {
 /// pointer. Clicking it reads it, so only a request's words select.
 private struct ChannelInboxMessage: View {
     let message: ChannelMessage
-    let inbox: InboxCards.Inbox
-    let catalog: ChannelCatalogStore
+    let inbox: Inbox
     let select: TranscriptRequestAttachments.ChannelSelection?
     let onChoose: (String) -> Void
     let onRead: () -> Void
@@ -219,15 +194,15 @@ private struct ChannelInboxMessage: View {
     @Environment(\.channelTextScale) private var scale
 
     var body: some View {
-        InboxMessageRow(message: message, inbox: inbox, catalog: catalog, style: style, now: .now,
+        InboxMessageRow(message: message, inbox: inbox, style: style, now: .now,
                         onRead: onRead, onChoose: onChoose) { surface in
-            TranscriptMarkdown(content: message.text, agents: inbox.agents, baseURL: catalog.api.baseURL,
+            TranscriptMarkdown(content: message.text, agents: inbox.agents, baseURL: inbox.catalog.api.baseURL,
                                selectable: surface == .pendingAgent)
                 .environment(\.transcriptSurface, surface)
                 .foregroundStyle(ChannelInbox.label)
                 .fixedSize(horizontal: false, vertical: true)
         } attachments: {
-            TranscriptRequestAttachments(message: message, agents: inbox.agents, api: catalog.api, channel: select)
+            TranscriptRequestAttachments(message: message, agents: inbox.agents, api: inbox.catalog.api, channel: select)
         }
         .background {
             if isHovered, message.request != true {
