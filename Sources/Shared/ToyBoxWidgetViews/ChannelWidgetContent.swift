@@ -219,7 +219,6 @@ struct ChannelWidgetStack<Header: View, Action: View>: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ChannelWidgetText(text: note)
                     ChannelWidgetButton(button: button, buttons: buttons)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
         }
@@ -326,10 +325,11 @@ private struct ChannelWidgetLabel: View {
     }
 }
 
-/// A big figure with its label under it. The figure stops growing at the largest standard size, since
-/// it's already display text, and fits its width or drops whole. When there's no room for the label, the
-/// widget's lead figure drops its label first, the way a list item's time does, though it's still spoken,
-/// and any other figure drops whole, since a bare number says nothing.
+/// A big figure with its label under it. Its numeral stops growing at the largest standard size, since
+/// it's already display text, while in the app a unit scales with the label. The figure fits its width
+/// or drops whole. When there's no room for the label, the widget's lead figure drops its label first,
+/// the way a list item's time does, though it's still spoken, and any other figure drops whole, since a
+/// bare number says nothing.
 private struct ChannelWidgetFigure<Figure: View>: View {
     let label: String?
     let spokenLabel: String
@@ -371,7 +371,8 @@ private struct ChannelWidgetFigure<Figure: View>: View {
     }
 
     private var number: some View {
-        figure().fixedSize().dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // On the Home Screen the whole figure stops growing, so a long countdown still fits a small widget.
+        figure().fixedSize().dynamicTypeSize(grows ? ...DynamicTypeSize.accessibility5 : ...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -387,6 +388,7 @@ private struct ChannelWidgetValue: View {
                 .font(prominent ? .largeTitle.bold() : .title.bold())
                 .fontDesign(.rounded)
                 .monospacedDigit()
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
     }
 }
@@ -404,9 +406,11 @@ private struct ChannelWidgetCountdown: View {
                     switch remaining {
                     case .days(let days):
                         Text(days, format: .number).font(.largeTitle.bold()).fontDesign(.rounded).monospacedDigit()
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         Text(days == 1 ? "day" : "days").font(.headline)
                     case .today:
                         Text("Today").font(.largeTitle.bold()).fontDesign(.rounded)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                 }
             }
