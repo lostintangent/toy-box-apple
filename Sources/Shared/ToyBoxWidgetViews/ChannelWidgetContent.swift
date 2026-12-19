@@ -326,9 +326,10 @@ private struct ChannelWidgetLabel: View {
 }
 
 /// A big figure with its label under it. Its numeral stops growing at the largest standard size, since
-/// it's already display text, while a unit scales with the label. The figure fits its width or drops whole. When there's no room for the label, the
-/// widget's lead figure drops its label first, the way a list item's time does, though it's still spoken,
-/// and any other figure drops whole, since a bare number says nothing.
+/// it's already display text, while in the app a unit scales with the label. The figure fits its width
+/// or drops whole. When there's no room for the label, the widget's lead figure drops its label first,
+/// the way a list item's time does, though it's still spoken, and any other figure drops whole, since a
+/// bare number says nothing.
 private struct ChannelWidgetFigure<Figure: View>: View {
     let label: String?
     let spokenLabel: String
@@ -370,7 +371,8 @@ private struct ChannelWidgetFigure<Figure: View>: View {
     }
 
     private var number: some View {
-        figure().fixedSize()
+        // On the Home Screen the whole figure stops growing, so a long countdown still fits a small widget.
+        figure().fixedSize().dynamicTypeSize(grows ? ...DynamicTypeSize.accessibility5 : ...DynamicTypeSize.xxxLarge)
     }
 }
 
