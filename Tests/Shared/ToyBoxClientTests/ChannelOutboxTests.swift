@@ -444,6 +444,7 @@ struct ChannelOutboxTests {
         store.connect()
         defer { store.disconnect() }
         try await eventually { store.requestSequence == 5 }
+        #expect(store.prompt.text == "Reply to \(testLeadProfile.name)")
 
         let id = await outbox.send("The first", to: "test", on: catalog.api.baseURL)
         try await eventually { outbox.message(id) == nil && store.messages.contains { $0.sequence == 6 } }
@@ -451,6 +452,7 @@ struct ChannelOutboxTests {
         await catalog.refresh()
         #expect(store.repliedThrough == 0 && store.openRequestSequence == 5, "Only the stream's echo is left to come")
         #expect(store.requests.isEmpty && store.requestSequence == nil && store.answers(5))
+        #expect(store.prompt.text == "Message the team")
     }
 
     @Test func aReplyAnswersEveryRequestThroughTheNewestItSawUntilItIsNotSentOrTheCatalogMovesOn() async throws {

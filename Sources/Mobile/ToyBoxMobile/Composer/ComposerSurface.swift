@@ -143,7 +143,7 @@ struct ComposerSurface: View {
             }
             ZStack(alignment: .topLeading) {
                 if draft.text.isEmpty && !dictation.hasWords {
-                    ComposerPlaceholder(isListening: dictation.isListening)
+                    ComposerPlaceholder(prompt: store.prompt, isListening: dictation.isListening)
                         .padding(.horizontal, NativeComposerInput.textInsets.left)
                         .padding(.top, NativeComposerInput.textInsets.top)
                         .accessibilityHidden(true)
@@ -391,16 +391,14 @@ struct ComposerMentionList: View {
 }
 
 struct ComposerPlaceholder: View {
+    let prompt: ComposerPrompt
     let isListening: Bool
-    var prompt = "Message your team"
-    /// What the prompt drops to where it doesn't fit.
-    var shortPrompt = "Message"
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            Text(isListening ? "Listening\u{2026}" : prompt)
+            Text(isListening ? "Listening\u{2026}" : prompt.text)
                 .fixedSize(horizontal: true, vertical: false)
-            Text(isListening ? "Listening" : shortPrompt)
+            Text(isListening ? "Listening" : prompt.short)
                 .fixedSize(horizontal: true, vertical: false)
         }
         .font(.body)

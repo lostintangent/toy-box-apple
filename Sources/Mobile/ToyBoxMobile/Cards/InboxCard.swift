@@ -445,7 +445,7 @@ struct InboxReplyField: View {
     }
 
     private var prompt: some View {
-        ComposerPlaceholder(isListening: false, prompt: inbox.prompt, shortPrompt: inbox.shortPrompt)
+        ComposerPlaceholder(prompt: inbox.prompt, isListening: false)
             .padding(.leading, Self.insets.left)
             .padding(.top, Self.insets.top)
     }
@@ -463,7 +463,7 @@ struct InboxReplyField: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(draft.text.isEmpty ? inbox.prompt : "Reply")
+        .accessibilityLabel(draft.text.isEmpty ? inbox.prompt.text : "Reply")
         .accessibilityValue(draft.text)
         .accessibilityHint("Edits your reply")
         .accessibilityIdentifier("inbox-reply")

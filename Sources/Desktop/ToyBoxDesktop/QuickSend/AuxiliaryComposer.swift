@@ -102,7 +102,7 @@ struct AuxiliaryComposer: View {
         @Bindable var draft = draft
         return ZStack(alignment: .topLeading) {
             if draft.text.isEmpty && !dictation.hasWords {
-                Text(dictation.isListening ? "Listening…" : "Message this channel, or @mention an agent")
+                ComposerPlaceholder(prompt: store.prompt, isListening: dictation.isListening)
                     .font(.system(size: 16 * textScale))
                     .foregroundStyle(.secondary)
                     .padding(12)

@@ -146,13 +146,6 @@ private struct ChannelComposer: View {
         session.canSend(hasAdditionalContent: dictation.hasWords)
     }
 
-    private var placeholder: String {
-        if store.requestSequence != nil {
-            return "Reply to Lead, or @mention an agent"
-        }
-        return "Message the team, or @mention an agent"
-    }
-
     private var hasNotices: Bool {
         draft.error != nil || draft.isOverLimit || dictation.notice != nil
     }
@@ -334,7 +327,7 @@ private struct ChannelComposer: View {
             if !draft.attachments.isEmpty { ComposerImageStrip(draft: draft) }
             ZStack(alignment: .topLeading) {
                 if draft.text.isEmpty && !dictation.hasWords {
-                    Text(dictation.isListening ? "Listening…" : placeholder)
+                    ComposerPlaceholder(prompt: store.prompt, isListening: dictation.isListening)
                         .font(.system(size: 14 * textScale))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 12)

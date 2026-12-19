@@ -265,7 +265,7 @@ struct ComposerTests {
     func placeholderUsesReadableSecondaryInkEvenUnderAnInheritedPrimaryStyle(
         scheme: ColorScheme, listening: Bool
     ) throws {
-        let image = try render(ComposerPlaceholder(isListening: listening)
+        let image = try render(ComposerPlaceholder(prompt: .init(asking: false, lead: nil), isListening: listening)
             .foregroundStyle(Color.primary)
             .environment(\.colorScheme, scheme)
             .dynamicTypeSize(.large))
@@ -308,9 +308,9 @@ struct ComposerTests {
 
     @Test(arguments: [DynamicTypeSize.large, .accessibility5])
     func hintFitsAtItsNativeFontWithoutEllipsis(size: DynamicTypeSize) throws {
-        let actual = try render(ComposerPlaceholder(isListening: false)
+        let actual = try render(ComposerPlaceholder(prompt: .init(asking: false, lead: nil), isListening: false)
             .frame(width: 340, alignment: .leading).dynamicTypeSize(size), width: 340)
-        let expected = try render(Text(size == .accessibility5 ? "Message" : "Message your team")
+        let expected = try render(Text(size == .accessibility5 ? "Message" : "Message the team")
             .font(.body).foregroundStyle(ChannelInk.secondary)
             .frame(width: 340, alignment: .leading).dynamicTypeSize(size), width: 340)
         #expect(actual.width == expected.width)

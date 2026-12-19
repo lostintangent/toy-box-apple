@@ -60,7 +60,7 @@ struct ChannelInbox: View {
             } else if inbox.isCaughtUp(visit) {
                 ChannelInboxCaughtUp(next: next, replying: $isReplying).frame(height: heldHeight)
             }
-            ChannelInboxReply(session: session, prompt: inbox.prompt, isFocused: $isReplying, engaged: engaged,
+            ChannelInboxReply(session: session, prompt: inbox.prompt.text, isFocused: $isReplying, engaged: engaged,
                               sent: sent)
         }
         // The sidebar's rows keep to one line, which a popover beside one would inherit.

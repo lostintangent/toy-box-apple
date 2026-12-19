@@ -92,6 +92,8 @@ public final class ChannelStore {
     public private(set) var openRequestSequence: Int?
     /// The newest open request the user hasn't answered.
     public var requestSequence: Int? { openRequestSequence.flatMap { answers($0) ? nil : $0 } }
+    /// What its empty composer says.
+    public var prompt: ComposerPrompt { ComposerPrompt(asking: requestSequence != nil, lead: roster.first?.name) }
     public private(set) var tasks: [ChannelTask] = []
     public private(set) var artifacts: [ChannelArtifact] = []
     /// Who shared each artifact and when, by file ID, from the loaded messages.
