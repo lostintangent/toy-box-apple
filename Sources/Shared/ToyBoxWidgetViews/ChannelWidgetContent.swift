@@ -38,14 +38,19 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
                 ChannelWidgetPicture(image: image, images: images)
             } else if case .columns(let columns)? = blocks.first,
                       let index = columns.firstIndex(where: \.isPicture), case .image(let image) = columns[index][0] {
-                // A picture takes its whole column edge to edge, so the header moves over the others.
+                // A picture takes its whole column edge to edge, so the header moves over the others. It
+                // keeps company while the others can show a block, and otherwise fills the widget alone.
                 let others = columns.indices.filter { $0 != index }.map { columns[$0] }
                 let rest = (others.count == 1 ? others[0] : [.columns(others)]) + blocks.dropFirst()
-                HStack(spacing: 0) {
-                    if index > 0 { panel(rest) }
-                    ChannelWidgetPicture(image: image, images: images)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if index == 0 { panel(rest) }
+                let picture = ChannelWidgetPicture(image: image, images: images)
+                ViewThatFits(in: .vertical) {
+                    HStack(spacing: 0) {
+                        if index > 0 { companion(rest) }
+                        picture.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity,
+                                      minHeight: 0, idealHeight: 0, maxHeight: .infinity)
+                        if index == 0 { companion(rest) }
+                    }
+                    picture
                 }
             } else {
                 panel(blocks)
@@ -54,23 +59,43 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
         .tint(widget.tint?.color ?? .accentColor)
     }
 
-    private func panel(_ blocks: [ChannelWidget.Block]) -> some View {
+    private func panel(_ blocks: [ChannelWidget.Block], requiresBlock: Bool = false) -> some View {
         ChannelWidgetStack(blocks: blocks, date: date, prominent: size == .small && blocks.count(where: \.isValue) == 1,
-                           images: images, action: action) {
+                           lead: widget.blocks(for: size).flatMap(\.figures).first, images: images, action: action,
+                           requiresBlock: requiresBlock) {
             ChannelWidgetHeader(title: widget.title, staleSince: staleSince, mark: mark)
         }
         .padding(margins)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+
+    /// The panel beside a picture, measured by its header and its shortest block.
+    private func companion(_ blocks: [ChannelWidget.Block]) -> some View {
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 8) {
+                ChannelWidgetHeader(title: widget.title, staleSince: staleSince, mark: mark)
+                ChannelWidgetShortest(sharing: 1) {
+                    ForEach(blocks.indices, id: \.self) { index in
+                        ChannelWidgetStack<EmptyView, Action>(blocks: [blocks[index]], date: date, prominent: false,
+                                                              lead: nil, images: images, action: action) { EmptyView() }
+                    }
+                }
+            }
+            .padding(margins)
+            .hidden()
+            panel(blocks, requiresBlock: true).frame(minHeight: 0, idealHeight: 0)
+        }
+    }
 }
 
-/// Measures as the shortest of its columns, so columns keep their place in the lead's order while any of
-/// them can still show its first block.
-private struct ChannelWidgetShortestColumn: Layout {
-    let count: Int
+/// Measures as the shortest of its subviews, each as wide as one of `sharing` columns, to hold a place for
+/// the least they can show: columns keep their place in the lead's order while any of them can show its
+/// first block.
+private struct ChannelWidgetShortest: Layout {
+    let sharing: Int
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width.map { ($0 - 16 * CGFloat(count - 1)) / CGFloat(count) }
+        let width = proposal.width.map { ($0 - 16 * CGFloat(sharing - 1)) / CGFloat(sharing) }
         let heights = subviews.map { $0.sizeThatFits(.init(width: width, height: proposal.height)).height }
         return CGSize(width: proposal.width ?? 0, height: heights.min() ?? 0)
     }
@@ -90,8 +115,12 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
     let date: Date
     /// A big value alone in a small widget, drawn larger.
     let prominent: Bool
+    /// The widget's first figure, the only one that can stand without its label.
+    let lead: ChannelWidget.Block?
     let images: [String: CGImage]
     let action: (ChannelWidget.Button) -> Action
+    /// Shows at least one block, for a panel that otherwise gives its room to a picture.
+    var requiresBlock = false
     @ViewBuilder let header: () -> Header
 
     private enum Item {
@@ -111,7 +140,7 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
     var body: some View {
         let items = items
         ViewThatFits(in: .vertical) {
-            ForEach(Self.arrangements(of: items.count), id: \.self) { shown in
+            ForEach(Self.arrangements(of: items.count, requiringOne: requiresBlock), id: \.self) { shown in
                 VStack(alignment: .leading, spacing: 0) {
                     header().layoutPriority(Double(shown.count + 1))
                     ForEach(shown.indices, id: \.self) { position in
@@ -127,15 +156,16 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
 
     /// The blocks to try showing, in order: as many from the top as fit, then each later one alone,
     /// then none.
-    private static func arrangements(of count: Int) -> [[Int]] {
-        stride(from: count, through: 1, by: -1).map { Array(0..<$0) } + (1..<max(count, 1)).map { [$0] } + [[]]
+    private static func arrangements(of count: Int, requiringOne: Bool) -> [[Int]] {
+        stride(from: count, through: 1, by: -1).map { Array(0..<$0) } + (1..<max(count, 1)).map { [$0] }
+            + (requiringOne ? [] : [[]])
     }
 
     private func columns(_ columns: [[ChannelWidget.Block]]) -> some View {
         HStack(alignment: .top, spacing: 16) {
             ForEach(columns.indices, id: \.self) { column in
                 ChannelWidgetStack<EmptyView, Action>(blocks: columns[column], date: date, prominent: false,
-                                                      images: images, action: action) { EmptyView() }
+                                                      lead: lead, images: images, action: action) { EmptyView() }
             }
         }
     }
@@ -147,12 +177,11 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
             ChannelWidgetList(list: list, date: date)
         case .block(.columns(let blocks)):
             ZStack(alignment: .topLeading) {
-                ChannelWidgetShortestColumn(count: blocks.count) {
+                ChannelWidgetShortest(sharing: blocks.count) {
                     ForEach(blocks.indices, id: \.self) { column in
                         ChannelWidgetStack<EmptyView, Action>(blocks: Array(blocks[column].prefix(1)), date: date,
-                                                              prominent: false, images: images, action: action) {
-                            EmptyView()
-                        }
+                                                              prominent: false, lead: lead, images: images,
+                                                              action: action) { EmptyView() }
                     }
                 }
                 .hidden()
@@ -162,7 +191,7 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
             ChannelWidgetPicture(image: image, images: images)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         case .block(let block):
-            ChannelWidgetBlock(block: block, date: date, prominent: prominent, action: action)
+            ChannelWidgetBlock(block: block, date: date, prominent: prominent, leads: block == lead, action: action)
         case .closing(let note, let button):
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: 8) {
@@ -234,6 +263,8 @@ private struct ChannelWidgetBlock<Action: View>: View {
     let block: ChannelWidget.Block
     let date: Date
     let prominent: Bool
+    /// The widget's first figure, which can stand without its label.
+    let leads: Bool
     let action: (ChannelWidget.Button) -> Action
 
     var body: some View {
@@ -241,9 +272,9 @@ private struct ChannelWidgetBlock<Action: View>: View {
         case .text(let text):
             ChannelWidgetText(text: text)
         case .value(let value, let label):
-            ChannelWidgetValue(value: value, label: label, prominent: prominent)
+            ChannelWidgetValue(value: value, label: label, prominent: prominent, leads: leads)
         case .countdown(let countdown):
-            ChannelWidgetCountdown(countdown: countdown, date: date)
+            ChannelWidgetCountdown(countdown: countdown, date: date, leads: leads)
         case .progress(let progress):
             ChannelWidgetProgress(progress: progress)
         case .button(let button):
@@ -277,28 +308,34 @@ private struct ChannelWidgetLabel: View {
 
 /// A big figure with its label under it. The figure stops growing at the largest standard size, since
 /// it's already display text, and fits its width or drops whole. When there's no room for the label, the
-/// label drops first, the way a list item's time does, but it's still spoken.
+/// widget's lead figure drops its label first, the way a list item's time does, though it's still spoken,
+/// and any other figure drops whole, since a bare number says nothing.
 private struct ChannelWidgetFigure<Figure: View>: View {
     let label: String?
     let spokenLabel: String
+    let leads: Bool
     @ViewBuilder let figure: () -> Figure
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             ZStack(alignment: .topLeading) {
-                number.hidden()
+                if leads { number.hidden() } else { labeled.hidden() }
                 ViewThatFits(in: .vertical) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        number
-                        if let label { ChannelWidgetLabel(text: label) }
-                    }
-                    number
+                    labeled
+                    if leads { number }
                 }
                 .frame(minHeight: 0, idealHeight: 0)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenLabel)
-            Color.clear.frame(width: 0, height: 0)
+            ChannelWidgetTooWide()
+        }
+    }
+
+    private var labeled: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            number
+            if let label { ChannelWidgetLabel(text: label) }
         }
     }
 
@@ -311,9 +348,10 @@ private struct ChannelWidgetValue: View {
     let value: String
     let label: String?
     let prominent: Bool
+    let leads: Bool
 
     var body: some View {
-        ChannelWidgetFigure(label: label, spokenLabel: label.map { "\(value), \($0)" } ?? value) {
+        ChannelWidgetFigure(label: label, spokenLabel: label.map { "\(value), \($0)" } ?? value, leads: leads) {
             Text(value)
                 .font(prominent ? .largeTitle.bold() : .title.bold())
                 .fontDesign(.rounded)
@@ -325,11 +363,12 @@ private struct ChannelWidgetValue: View {
 private struct ChannelWidgetCountdown: View {
     let countdown: ChannelWidget.Countdown
     let date: Date
+    let leads: Bool
     @Environment(\.calendar) private var calendar
 
     var body: some View {
         if let remaining = countdown.remaining(at: date, calendar: calendar) {
-            ChannelWidgetFigure(label: countdown.label, spokenLabel: spokenLabel(remaining)) {
+            ChannelWidgetFigure(label: countdown.label, spokenLabel: spokenLabel(remaining), leads: leads) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     switch remaining {
                     case .days(let days):
@@ -381,16 +420,17 @@ private struct ChannelWidgetList: View {
     var body: some View {
         let shown = list.shown(at: date, calendar: calendar)
         if shown.items.isEmpty {
-            content(heading: shown.heading, items: [], showsTimes: false)
+            content(heading: shown.heading, items: [], showsTimes: false, spokenHeading: nil)
         } else {
-            // Its heading and first item hold their place like any block, so later blocks drop first, and
-            // more items, with their times while one still fits, take whatever room is left.
+            // Its first item holds its place like any block, so later blocks drop first, and its heading,
+            // its times and more items take whatever room is left. The heading and times drop first.
             ZStack(alignment: .topLeading) {
-                content(heading: shown.heading, items: [shown.items[0]], showsTimes: false).hidden()
+                content(heading: nil, items: [shown.items[0]], showsTimes: false, spokenHeading: nil).hidden()
                 ViewThatFits(in: .vertical) {
                     ForEach(Self.layouts(count: shown.items.count, timed: list.isTimed), id: \.self) { layout in
-                        content(heading: shown.heading, items: Array(shown.items.prefix(layout.count)),
-                                showsTimes: layout.showsTimes)
+                        content(heading: layout.showsHeading ? shown.heading : nil,
+                                items: Array(shown.items.prefix(layout.count)), showsTimes: layout.showsTimes,
+                                spokenHeading: layout.showsHeading ? nil : shown.heading)
                     }
                 }
                 .frame(minHeight: 0, idealHeight: 0)
@@ -401,15 +441,19 @@ private struct ChannelWidgetList: View {
     private struct Layout: Hashable {
         let count: Int
         let showsTimes: Bool
+        var showsHeading = true
     }
 
     private static func layouts(count: Int, timed: Bool) -> [Layout] {
         let counts = (1...count).reversed()
         return (timed ? counts.map { Layout(count: $0, showsTimes: true) } : [])
             + counts.map { Layout(count: $0, showsTimes: false) }
+            + counts.map { Layout(count: $0, showsTimes: false, showsHeading: false) }
     }
 
-    private func content(heading: String?, items: [ChannelWidget.List.Item], showsTimes: Bool) -> some View {
+    /// `spokenHeading` is a heading with no room to show, which its first item says instead.
+    private func content(heading: String?, items: [ChannelWidget.List.Item], showsTimes: Bool,
+                         spokenHeading: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if let heading {
                 Text(heading).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
@@ -421,7 +465,8 @@ private struct ChannelWidgetList: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(items.indices, id: \.self) { index in
-                ChannelWidgetListItem(item: items[index], showsTime: showsTimes)
+                ChannelWidgetListItem(item: items[index], showsTime: showsTimes,
+                                      spokenHeading: index == 0 ? spokenHeading : nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -431,6 +476,7 @@ private struct ChannelWidgetList: View {
 private struct ChannelWidgetListItem: View {
     let item: ChannelWidget.List.Item
     let showsTime: Bool
+    let spokenHeading: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -445,14 +491,27 @@ private struct ChannelWidgetListItem: View {
             Capsule().fill(.tint).frame(width: 3).widgetAccentable()
         }
         .accessibilityElement(children: .ignore)
-        // Its time is spoken even when there's no room to show it.
-        .accessibilityLabel(time.map { Text("\(item.title), \($0)") } ?? Text(item.title))
+        // Its time and its list's heading are spoken even when there's no room to show them.
+        .accessibilityLabel(spokenLabel)
+    }
+
+    private var spokenLabel: Text {
+        let label = time.map { Text("\(item.title), \($0)") } ?? Text(item.title)
+        return spokenHeading.map { Text("\($0): \(label)") } ?? label
     }
 
     private var time: Text? {
         guard let start = item.start else { return nil }
         guard let end = item.end else { return Text(start, format: .dateTime.hour().minute()) }
         return Text(start..<end, format: .interval.hour().minute())
+    }
+}
+
+/// Stands in for a block too wide to show whole. It's measured taller than any widget, so the block counts
+/// as not fitting and the blocks around it are arranged without it.
+private struct ChannelWidgetTooWide: View {
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0).frame(idealHeight: 10_000)
     }
 }
 
@@ -469,7 +528,7 @@ private struct ChannelWidgetButton<Action: View>: View {
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .widgetAccentable()
-            Color.clear.frame(width: 0, height: 0)
+            ChannelWidgetTooWide()
         }
     }
 }
@@ -516,6 +575,14 @@ extension ChannelWidget.Tint {
 }
 
 private extension ChannelWidget.Block {
+    /// Its values and countdowns, in the lead's order.
+    var figures: [ChannelWidget.Block] {
+        switch self {
+        case .value, .countdown: [self]
+        case .columns(let columns): columns.flatMap { $0.flatMap(\.figures) }
+        default: []
+        }
+    }
     var isPicture: Bool { if case .image = self { true } else { false } }
     var isValue: Bool { if case .value = self { true } else { false } }
 }
