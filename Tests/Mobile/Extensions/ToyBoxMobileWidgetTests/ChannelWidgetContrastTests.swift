@@ -35,4 +35,16 @@ struct ChannelWidgetContrastTests {
                     == Color.orange.resolve(in: environment))
         }
     }
+
+    @Test(arguments: [ColorScheme.dark, .light])
+    func theAppsAccentLabelReadsOnEveryCardAndPopoverInTheApp(in scheme: ColorScheme) {
+        var environment = EnvironmentValues()
+        environment.colorScheme = scheme
+        environment.channelWidgetGrows = true
+        let ink = ChannelWidgetCapsule.ink(.accentColor, in: environment).resolve(in: environment)
+        let fill = ChannelWidgetCapsule.fill(.accentColor).resolve(in: environment)
+        for surface in ChannelWidgetSurface.all(in: scheme, inApp: true) {
+            #expect(ink.contrast(with: fill.over(surface)) >= 4.5, "\(surface) in \(scheme)")
+        }
+    }
 }
