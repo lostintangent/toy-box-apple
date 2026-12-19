@@ -3,7 +3,6 @@ import ToyBoxKit
 import PhotosUI
 import SwiftUI
 import ToyBoxUI
-import ToyBoxWidgetViews
 import UIKit
 import UniformTypeIdentifiers
 
@@ -101,8 +100,15 @@ struct InboxCard: View {
                     .padding(.top, gap)
                 case .widget:
                     if let widget = shown.widget {
-                        InboxCardWidget(file: widget, inbox: shown, cards: cards, fade: Self.fade)
-                            .padding(.top, gap)
+                        ScrollView {
+                            InboxWidgetPage(widget, widgets: model.widgets) { button in
+                                Task { await cards.send(button, in: shown) }
+                            }
+                            .padding(.leading, Self.column)
+                        }
+                        .modifier(InboxCardScroll(fade: Self.fade))
+                        .accessibilityIdentifier("inbox-card-widget")
+                        .padding(.top, gap)
                     }
                 default:
                     if shown.isCaughtUp(visit) {
@@ -254,57 +260,6 @@ private struct InboxCardColumn: Layout {
         let room = maxHeight - heading - wanted
         let shown = room < 0 ? reply.sizeThatFits(.init(width: width, height: max(0, wanted + room))).height : wanted
         return [heading] + messages.map { min($0, max(0, room)) } + [shown]
-    }
-}
-
-/// The channel's widget as its card's page, every block whole, scrolling with the card when larger text
-/// makes it taller than the room. The card loads it again as it opens, drawing its last load at once,
-/// and its buttons send as the reply does.
-private struct InboxCardWidget: View {
-    let file: ChannelWidgetFile
-    let inbox: Inbox
-    let cards: InboxCards
-    let fade: CGFloat
-    @Environment(AppModel.self) private var model
-    @ViewState private var isLoading = true
-
-    var body: some View {
-        let loaded = model.widgets?.loaded(file)
-        Group {
-            switch loaded?.widget {
-            case .success(let widget)?:
-                ScrollView {
-                    ChannelWidgetPage(widget, staleSince: loaded?.isStale == true ? loaded?.fetchedAt : nil,
-                                      images: loaded?.images ?? [:]) { button in
-                        Button(button.title) { Task { await cards.send(button, in: inbox) } }
-                    }
-                    .padding(.leading, InboxCard.column)
-                }
-                .modifier(InboxCardScroll(fade: fade))
-            case .failure(let problem)?:
-                status("This widget can't be shown", detail: problem.description)
-            case nil:
-                if isLoading {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else {
-                    status("Can't connect", detail: file.title)
-                }
-            }
-        }
-        .accessibilityIdentifier("inbox-card-widget")
-        .task(id: file) {
-            await model.widgets?.load(file)
-            isLoading = false
-        }
-    }
-
-    private func status(_ title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.subheadline.weight(.semibold))
-            Text(detail).font(.footnote).foregroundStyle(ChannelInk.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, InboxCard.column)
     }
 }
 
