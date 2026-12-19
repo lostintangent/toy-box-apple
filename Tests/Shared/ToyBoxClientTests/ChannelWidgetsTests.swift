@@ -33,6 +33,9 @@ struct ChannelWidgetsTests {
         #expect(widgets.files.first?.channelName == "a" && widgets.files.first?.avatar == avatar)
         #expect(widgets.files.first?.url.absoluteString == transport.address() + "/api/serve/a/Packing.widget")
         #expect(ChannelWidgets.saved(in: folder) == widgets.files && reloads == 1)
+        #expect(widgets.file(for: try #require(catalog.channel(id: "a").target))?.title == "Packing",
+                "A channel's widget is its newest")
+        #expect(widgets.file(for: try #require(catalog.channel(id: "b").target)) == nil)
         widgets.update(catalogs: [catalog])
         #expect(reloads == 1, "Nothing changed, so the widget doesn't reload")
 
@@ -84,6 +87,54 @@ struct ChannelWidgetsTests {
         unseen.artifactID = "Other.widget"
         #expect(await unseen.load(maxPixelSize: 64, cache: folder, session: MockTransport.session()) == nil,
                 "With no copy yet, there's nothing to show")
+    }
+
+    @Test func theListLoadsEachChannelsNewestWidgetOnceSoRowsAndCardsOnlyRead() async throws {
+        let fetches = Mutex<[String]>([])
+        let list = ChannelCatalog(lead: testLeadProfile, channels: [channel("a")])
+        let transport = MockTransport(catalogOnly: true) { request, _ in
+            guard let path = request.url?.path, path.hasPrefix("/api/serve/") else { return try .json(list) }
+            fetches.withLock { $0.append((path as NSString).lastPathComponent) }
+            return MockResponse(body: Data(#"{ "small": [{ "text": "Hi" }], "medium": [{ "value": "0.1.80" }] }"#.utf8))
+        }
+        let catalog = ChannelCatalogStore(api: try transport.api())
+        await catalog.refresh()
+        _ = try catalog.channel(id: "a").apply(.snapshot(state(try #require(catalog.channels.first), artifacts: [
+            artifact("Holiday.widget", shared: "2026-12-18T21:00:00Z"),
+            artifact("Packing.widget", shared: "2026-12-18T23:00:00Z"),
+        ])))
+        let widgets = ChannelWidgets(folder: folder, session: MockTransport.session())
+
+        widgets.update(catalogs: [catalog])
+        let target = try #require(catalog.channel(id: "a").target)
+        let packing = try #require(widgets.file(for: target))
+        try await eventually { widgets.loaded(packing) != nil }
+        widgets.update(catalogs: [catalog])
+        await widgets.load(packing)
+        #expect(fetches.withLock { $0 } == ["Packing.widget", "Packing.widget"],
+                "The list fetched the channel's widget once by itself, and a card's open fetched it again")
+    }
+
+    @Test func theAppKeepsEachWidgetsLastLoadAndItsCopyWhileTheServerIsAway() async throws {
+        let reachable = Mutex(true)
+        let transport = MockTransport { _, _ in
+            guard reachable.withLock({ $0 }) else { throw URLError(.cannotConnectToHost) }
+            return MockResponse(body: Data(#"{ "small": [{ "text": "Hi" }], "medium": [{ "value": "0.1.80" }] }"#.utf8))
+        }
+        let server = try #require(URL(string: transport.address()))
+        let file = ChannelWidgetFile(server: server, channelID: "a", channelName: "a", artifactID: "Shipping.widget",
+                                     title: "Shipping", url: server.appending(path: "api/serve/a/Shipping.widget"))
+        let widgets = ChannelWidgets(folder: folder, session: MockTransport.session())
+        #expect(widgets.loaded(file) == nil)
+
+        await widgets.load(file)
+        let loaded = try #require(widgets.loaded(file))
+        #expect(try loaded.widget.get().medium == [.value("0.1.80", label: nil)] && !loaded.isStale)
+
+        reachable.withLock { $0 = false }
+        let away = ChannelWidgets(folder: folder, session: MockTransport.session())
+        await away.load(file)
+        #expect(away.loaded(file)?.isStale == true, "A fresh launch with the server away draws the copy, out of date")
     }
 
     @Test func aFileWithAProblemLoadsItsProblem() async throws {

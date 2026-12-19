@@ -419,6 +419,22 @@ struct InboxCardsTests {
         #expect(listed() == ["c", "a", "b"], "Once the check settles, the list takes its own order")
     }
 
+    @Test func aCardOpensOnItsInboxWhenThatHasSomethingAndOtherwiseOnItsWidget() async throws {
+        let server = try await CardServer.start(waiting: [("a", 12)], channels: ["c"])
+        defer { server.end() }
+        let widget = ChannelWidgetFile(server: server.catalog.api.baseURL, channelID: "a", channelName: "a",
+                                       artifactID: "Shipping.widget", title: "Shipping",
+                                       url: server.catalog.api.baseURL.appending(path: "api/serve/a/Shipping.widget"))
+        var waiting = server.inbox("a")
+        #expect(waiting.pages == [.inbox] && waiting.opensCard, "Without a widget, a card is its inbox")
+        waiting.widget = widget
+        #expect(waiting.pages == [.inbox, .widget], "With both, it opens on what waits and switches to the widget")
+        var quiet = server.inbox("c")
+        #expect(quiet.pages == [.inbox] && !quiet.opensCard, "A quiet row without a widget opens its channel")
+        quiet.widget = widget
+        #expect(quiet.pages == [.widget] && quiet.opensCard, "With one, it opens a card on its widget, with no switch")
+    }
+
     private func cards(checks: CardChecks? = nil,
                        announce: @escaping @MainActor (String) -> Void = { _ in }) -> InboxCards {
         let draft = draft
