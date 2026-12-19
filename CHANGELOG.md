@@ -2,6 +2,10 @@
 
 ## iPhone 0.1.79
 
+### Features
+
+- Ask a channel's lead for a widget, and it shows up on your Home Screen with what matters to that channel, like a countdown, today's plan, progress, a picture or a button you can tap to send it a message, and it keeps itself current through the day.
+
 ### Bugs/Polish
 
 - A long channel purpose now grows its field as you type and stays above the keyboard, so you can see everything you've written instead of a few lines scrolling over empty space.

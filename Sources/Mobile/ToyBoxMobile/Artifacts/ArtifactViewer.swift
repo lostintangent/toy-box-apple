@@ -15,6 +15,7 @@ struct ArtifactViewer: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
     @ViewState private var reader = ArtifactReader()
+    @ViewState private var isShowingSource = false
     @AccessibilityFocusState private var titleFocused: Bool
 
     private var hasNavigation: Bool { (session.pages?.artifacts.count ?? 0) > 1 }
@@ -26,10 +27,14 @@ struct ArtifactViewer: View {
         _ = reader.imageRevision
         return reader.imageView != nil
     }
+    private var channel: ChannelStore? {
+        guard let store = app.selectedStore, store.id == session.channelID,
+              store.api.baseURL == session.server else { return nil }
+        return store
+    }
     private var source: ChannelArtifact.Share? {
-        guard let artifact = session.artifact, let store = app.selectedStore,
-              store.id == session.channelID, store.api.baseURL == session.server else { return nil }
-        return store.artifactShares[artifact.file.id]
+        guard let artifact = session.artifact else { return nil }
+        return channel?.artifactShares[artifact.file.id]
     }
 
     var body: some View {
@@ -56,6 +61,11 @@ struct ArtifactViewer: View {
         .quickLookPreview(Bindable(reader.original).preview)
         .sheet(item: Bindable(reader.original).sharing) { share in
             ArtifactShareSheet(file: share.file) { session.actionError = $0 }
+        }
+        .sheet(isPresented: $isShowingSource) {
+            if let content = session.content, let text = content.text {
+                ArtifactWidgetSource(title: session.artifact?.title ?? content.artifact.title, source: text)
+            }
         }
         .alert("Couldn't Complete Action", item: $session.actionError) { _ in
         } message: {
@@ -103,6 +113,10 @@ struct ArtifactViewer: View {
                     .padding(.top, 16)
                     .padding(.bottom, bottomClearance)
                     .background(Color(uiColor: .secondarySystemBackground))
+            case .widget(let text):
+                ArtifactWidgetPage(title: session.artifact?.title ?? content.artifact.title, source: text,
+                                   resource: content.resource, avatar: channel?.state?.channel.avatar,
+                                   api: channel?.api, bottomInset: bottomClearance) { isShowingSource = true }
             case .file:
                 unsupported(content)
             }
@@ -196,6 +210,10 @@ struct ArtifactViewer: View {
                     .disabled(session.resource == nil)
                 Button("Quick Look", systemImage: "eye") { prepareOriginal(sharing: false) }
                     .disabled(!canPrepareOriginal)
+                if session.kind == .widget {
+                    Button("View Source", systemImage: "curlybraces") { isShowingSource = true }
+                        .disabled(session.content?.kind != .widget)
+                }
                 if session.kind == .image || session.kind == .svg {
                     Divider()
                     Button("Fit Image", systemImage: "arrow.down.right.and.arrow.up.left") { reader.imageView?.fit() }

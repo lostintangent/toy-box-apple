@@ -18,7 +18,7 @@ public struct ArtifactContent: Sendable {
 
     /// What the file decoded to, one case per `ArtifactContentKind`.
     public enum Payload: Sendable {
-        case markdown(String), html(String), image(ArtifactDecodedImage), svg(ArtifactDecodedImage), file
+        case markdown(String), html(String), image(ArtifactDecodedImage), svg(ArtifactDecodedImage), widget(String), file
     }
 
     public let artifact: ChannelArtifact
@@ -33,13 +33,14 @@ public struct ArtifactContent: Sendable {
         case .html: .html
         case .image: .image
         case .svg: .svg
+        case .widget: .widget
         case .file: .file
         }
     }
 
     public var text: String? {
         switch payload {
-        case .markdown(let text), .html(let text): text
+        case .markdown(let text), .html(let text), .widget(let text): text
         case .image, .svg, .file: nil
         }
     }
@@ -62,6 +63,7 @@ public struct ArtifactContent: Sendable {
         case .html: payload = .html(try await text(of: file))
         case .image: payload = .image(try await decodeImage(file, kind, nil))
         case .svg: payload = .svg(try await decodeImage(file, kind, nil))
+        case .widget: payload = .widget(try await text(of: file))
         case .file: payload = .file
         }
         try Task.checkCancellation()

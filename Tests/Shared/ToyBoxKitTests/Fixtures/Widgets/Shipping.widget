@@ -1,0 +1,18 @@
+{
+  "title": "Shipping",
+  "tint": "cyan",
+  "asOf": "2026-12-18T13:50:00-08:00",
+  "small": [
+    { "text": "Next TestFlight" },
+    { "value": "0.1.79" },
+    { "text": "Purpose field grows as you type" }
+  ],
+  "medium": [
+    { "columns": [
+      [{ "value": "0.1.79", "label": "iPhone, ready for TestFlight" }],
+      [{ "value": "2", "label": "waiting on you" }]
+    ] },
+    { "text": "Purpose field grows as you type" },
+    { "button": "Ship 0.1.79", "send": "Ship iPhone 0.1.79 to TestFlight" }
+  ]
+}

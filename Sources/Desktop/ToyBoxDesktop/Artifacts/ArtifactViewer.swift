@@ -150,7 +150,7 @@ struct ArtifactViewerStage: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 16)
                     .padding(.bottom, hasStrip ? 0 : 24)
-            case .file:
+            case .widget, .file:
                 unsupported
             }
         } else {

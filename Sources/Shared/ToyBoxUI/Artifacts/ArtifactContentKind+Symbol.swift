@@ -7,6 +7,7 @@ extension ArtifactContentKind {
         case .html: "chevron.left.forwardslash.chevron.right"
         case .svg: "square.on.circle"
         case .image: "photo"
+        case .widget: "widget.small"
         }
     }
 }

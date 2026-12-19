@@ -1,0 +1,31 @@
+{
+  "title": "Holiday",
+  "tint": "green",
+  "asOf": "2026-12-18T11:50:00-10:00",
+  "small": [
+    { "countdown": "2026-12-25T00:00:00-10:00", "label": "to Christmas" },
+    { "list": [
+      { "title": "Diamond Head", "start": "2026-12-18T12:00:00-10:00", "end": "2026-12-18T14:00:00-10:00" },
+      { "title": "ʻAMAʻAMA dinner", "start": "2026-12-18T19:00:00-10:00" },
+      { "title": "Snorkel at Ko Olina", "start": "2026-12-19T09:00:00-10:00", "end": "2026-12-19T11:00:00-10:00" },
+      { "title": "Lūʻau", "start": "2026-12-19T17:30:00-10:00" }
+    ] }
+  ],
+  "medium": [
+    { "columns": [
+      [
+        { "countdown": "2026-12-25T00:00:00-10:00", "label": "to Christmas" },
+        { "progress": 6, "total": 10, "label": "Days at Aulani" }
+      ],
+      [
+        { "list": [
+          { "title": "Diamond Head", "start": "2026-12-18T12:00:00-10:00", "end": "2026-12-18T14:00:00-10:00" },
+          { "title": "ʻAMAʻAMA dinner", "start": "2026-12-18T19:00:00-10:00" },
+          { "title": "Snorkel at Ko Olina", "start": "2026-12-19T09:00:00-10:00", "end": "2026-12-19T11:00:00-10:00" },
+          { "title": "Lūʻau", "start": "2026-12-19T17:30:00-10:00" }
+        ] },
+        { "text": "Fly home Tue, Dec 22" }
+      ]
+    ] }
+  ]
+}

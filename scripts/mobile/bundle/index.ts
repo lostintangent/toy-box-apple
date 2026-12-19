@@ -2,7 +2,7 @@ import { copyFile, lstat, mkdir, readlink, rm, symlink, unlink, writeFile } from
 import { join } from "node:path";
 import { command, plist, root, scratchPath, text } from "../../shared/lib/index.ts";
 import { embedMobileAppIcon } from "../../shared/lib/app-icon.ts";
-import { extractMobileAppIntents } from "./app-intents.ts";
+import { mobileAppIntents } from "./app-intents.ts";
 
 export const mobileEnvironment = {
     ...process.env,
@@ -186,7 +186,8 @@ export async function bundleMobile(device = false) {
         "-replace", "-output", binary, binary], { env: mobileEnvironment });
     checkMobileBuildVersion(await text(["xcrun", "vtool", "-show-build", binary], { env: mobileEnvironment }),
         device, minimumOS, version);
-    await extractMobileAppIntents(app, scratch, device, configuration, sdk, minimumOS, mobileEnvironment);
+    const intents = await mobileAppIntents(scratch, device, configuration, sdk, minimumOS, mobileEnvironment);
+    await intents.app(app);
     for (const extension of mobileExtensions) {
         const bundle = join(app, "PlugIns", `${extension.executable}.appex`);
         await rm(bundle, { recursive: true, force: true });
@@ -222,6 +223,7 @@ export async function bundleMobile(device = false) {
                 throw new Error(`${extension.executable} has an unexpected ${key}.`);
             }
         }
+        if (extension.executable === "ToyBoxMobileWidget") await intents.widget(bundle);
         if (!device) await signMobileSimulatorBundle(bundle);
     }
     if (!device) await signMobileSimulatorBundle(app);

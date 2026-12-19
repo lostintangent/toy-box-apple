@@ -1,0 +1,467 @@
+import CoreGraphics
+import SwiftUI
+import ToyBoxKit
+import WidgetKit
+
+/// A channel's `.widget`, drawn the same on the Home Screen and in its artifact's preview. The caller
+/// draws the channel's mark at the size it's given and makes each button, so this stays free of the
+/// client.
+package struct ChannelWidgetContent<Mark: View, Action: View>: View {
+    let widget: ChannelWidget
+    let size: ChannelWidget.Size
+    let date: Date
+    /// The last update, when the widget couldn't reach its server since.
+    let staleSince: Date?
+    let images: [String: CGImage]
+    /// The Home Screen's margins, which only a widget's own environment knows.
+    let margins: EdgeInsets
+    let mark: (CGFloat) -> Mark
+    let action: (ChannelWidget.Button) -> Action
+
+    package init(_ widget: ChannelWidget, size: ChannelWidget.Size, date: Date, staleSince: Date? = nil,
+                 images: [String: CGImage] = [:], margins: EdgeInsets, @ViewBuilder mark: @escaping (CGFloat) -> Mark,
+                 @ViewBuilder action: @escaping (ChannelWidget.Button) -> Action) {
+        self.margins = margins
+        self.widget = widget
+        self.size = size
+        self.date = date
+        self.staleSince = staleSince
+        self.images = images
+        self.mark = mark
+        self.action = action
+    }
+
+    package var body: some View {
+        let blocks = widget.blocks(for: size)
+        Group {
+            if size == .small, blocks.count == 1, case .image(let image) = blocks[0] {
+                ChannelWidgetPicture(image: image, images: images)
+            } else if case .columns(let columns)? = blocks.first,
+                      let index = columns.firstIndex(where: \.isPicture), case .image(let image) = columns[index][0] {
+                // A picture takes its whole column edge to edge, so the header moves over the others.
+                let others = columns.indices.filter { $0 != index }.map { columns[$0] }
+                let rest = (others.count == 1 ? others[0] : [.columns(others)]) + blocks.dropFirst()
+                HStack(spacing: 0) {
+                    if index > 0 { panel(rest) }
+                    ChannelWidgetPicture(image: image, images: images)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if index == 0 { panel(rest) }
+                }
+            } else {
+                panel(blocks)
+            }
+        }
+        .tint(widget.tint?.color ?? .accentColor)
+    }
+
+    private func panel(_ blocks: [ChannelWidget.Block]) -> some View {
+        ChannelWidgetStack(blocks: blocks, date: date, prominent: size == .small && blocks.count(where: \.isValue) == 1,
+                           images: images, action: action) {
+            ChannelWidgetHeader(title: widget.title, staleSince: staleSince, mark: mark)
+        }
+        .padding(margins)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// A widget's or a column's blocks, the first at the top, the last at the bottom and the rest spaced
+/// evenly between. They keep the lead's order of importance, so when the text is too large for them all,
+/// the last ones drop whole rather than truncate. A list's heading and first item keep its place in that
+/// order, and a closing button shares the bottom line with the text before it when both fit.
+private struct ChannelWidgetStack<Header: View, Action: View>: View {
+    let blocks: [ChannelWidget.Block]
+    let date: Date
+    /// A big value alone in a small widget, drawn larger.
+    let prominent: Bool
+    let images: [String: CGImage]
+    let action: (ChannelWidget.Button) -> Action
+    @ViewBuilder let header: () -> Header
+
+    private enum Item {
+        case block(ChannelWidget.Block)
+        case closing(note: String, button: ChannelWidget.Button)
+    }
+
+    private var items: [Item] {
+        var items = blocks.map(Item.block)
+        if blocks.count >= 2, case .text(let note) = blocks[blocks.count - 2], case .button(let button)? = blocks.last {
+            items.removeLast(2)
+            items.append(.closing(note: note, button: button))
+        }
+        return items
+    }
+
+    var body: some View {
+        let items = items
+        ViewThatFits(in: .vertical) {
+            ForEach((0...items.count).reversed(), id: \.self) { count in
+                VStack(alignment: .leading, spacing: 0) {
+                    header()
+                    ForEach(0..<count, id: \.self) { index in
+                        if index > 0 || Header.self != EmptyView.self { Spacer(minLength: 8) }
+                        // Before the spacers, so only what's left over spaces the blocks.
+                        item(items[index]).layoutPriority(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func item(_ item: Item) -> some View {
+        switch item {
+        case .block(.list(let list)):
+            ChannelWidgetList(list: list, date: date)
+        case .block(.columns(let columns)):
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(columns.indices, id: \.self) { column in
+                    ChannelWidgetStack<EmptyView, Action>(blocks: columns[column], date: date, prominent: false,
+                                                          images: images, action: action) { EmptyView() }
+                }
+            }
+        case .block(.image(let image)):
+            ChannelWidgetPicture(image: image, images: images)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        case .block(let block):
+            ChannelWidgetBlock(block: block, date: date, prominent: prominent, action: action)
+        case .closing(let note, let button):
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 8) {
+                    ChannelWidgetText(text: note).fixedSize()
+                    Spacer(minLength: 0)
+                    ChannelWidgetButton(button: button, action: action).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    ChannelWidgetText(text: note)
+                    ChannelWidgetButton(button: button, action: action)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+        }
+    }
+}
+
+private struct ChannelWidgetHeader<Mark: View>: View {
+    let title: String
+    let staleSince: Date?
+    let mark: (CGFloat) -> Mark
+    @ScaledMetric(relativeTo: .footnote) private var markSize: CGFloat = 16
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        HStack(spacing: 6) {
+            // One color would flatten the avatar to a blank square, so the title carries the channel.
+            if renderingMode != .accented {
+                mark(markSize)
+                    .frame(width: markSize, height: markSize)
+                    .clipShape(RoundedRectangle(cornerRadius: markSize * 0.26, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            if staleSince == nil {
+                Text(title).foregroundStyle(.tint).fixedSize(horizontal: false, vertical: true)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    Text("May be out of date")
+                    Text("Out of date")
+                }
+                .foregroundStyle(.secondary)
+            }
+        }
+        .font(.footnote.weight(.semibold))
+        .widgetAccentable()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var spokenLabel: Text {
+        guard let staleSince else { return Text(title) }
+        return Text("\(title), may be out of date. Last update \(staleSince, format: .dateTime.hour().minute())")
+    }
+}
+
+private struct ChannelWidgetBlock<Action: View>: View {
+    let block: ChannelWidget.Block
+    let date: Date
+    let prominent: Bool
+    let action: (ChannelWidget.Button) -> Action
+
+    var body: some View {
+        switch block {
+        case .text(let text):
+            ChannelWidgetText(text: text)
+        case .value(let value, let label):
+            ChannelWidgetValue(value: value, label: label, prominent: prominent)
+        case .countdown(let countdown):
+            ChannelWidgetCountdown(countdown: countdown, date: date)
+        case .progress(let progress):
+            ChannelWidgetProgress(progress: progress)
+        case .button(let button):
+            ChannelWidgetButton(button: button, action: action)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        case .list, .columns, .image:
+            EmptyView()
+        }
+    }
+}
+
+private struct ChannelWidgetText: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.footnote).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A block whose one-line figure fits the width, or nothing, so it drops whole rather than truncate.
+private struct ChannelWidgetWhole<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            content()
+            Color.clear.frame(width: 0, height: 0)
+        }
+    }
+}
+
+/// A label under a figure, wrapping to the figure's width rather than widening the block.
+private struct ChannelWidgetLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.footnote).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minWidth: 0, idealWidth: 0, alignment: .leading)
+    }
+}
+
+private struct ChannelWidgetValue: View {
+    let value: String
+    let label: String?
+    let prominent: Bool
+
+    var body: some View {
+        ChannelWidgetWhole {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(value)
+                    .font(prominent ? .largeTitle.bold() : .title.bold())
+                    .fontDesign(.rounded)
+                    .monospacedDigit()
+                    .fixedSize()
+                if let label { ChannelWidgetLabel(text: label) }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+private struct ChannelWidgetCountdown: View {
+    let countdown: ChannelWidget.Countdown
+    let date: Date
+    @Environment(\.calendar) private var calendar
+
+    var body: some View {
+        if let remaining = countdown.remaining(at: date, calendar: calendar) {
+            ChannelWidgetWhole {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        switch remaining {
+                        case .days(let days):
+                            Text(days, format: .number).font(.largeTitle.bold()).fontDesign(.rounded).monospacedDigit()
+                            Text(days == 1 ? "day" : "days").font(.headline)
+                        case .today:
+                            Text("Today").font(.largeTitle.bold()).fontDesign(.rounded)
+                        }
+                    }
+                    .fixedSize()
+                    ChannelWidgetLabel(text: countdown.label)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spokenLabel(remaining))
+            }
+        }
+    }
+
+    private func spokenLabel(_ remaining: ChannelWidget.Countdown.Remaining) -> String {
+        switch remaining {
+        case .days(let days): "\(days == 1 ? "1 day" : "\(days) days") \(countdown.label)"
+        case .today: "Today, \(countdown.label)"
+        }
+    }
+}
+
+private struct ChannelWidgetProgress: View {
+    let progress: ChannelWidget.Progress
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(progress.label).font(.footnote.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Text("\(progress.done, format: .number) of \(progress.total, format: .number)")
+                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    .fixedSize()
+            }
+            ProgressView(value: progress.done, total: progress.total)
+                .progressViewStyle(.linear)
+                .widgetAccentable()
+                .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ChannelWidgetList: View {
+    let list: ChannelWidget.List
+    let date: Date
+    @Environment(\.calendar) private var calendar
+
+    var body: some View {
+        let shown = list.shown(at: date, calendar: calendar)
+        if shown.items.isEmpty {
+            content(heading: shown.heading, items: [], showsTimes: false)
+        } else {
+            // Its heading and first item hold their place like any block, so later blocks drop first, and
+            // more items, with their times while one still fits, take whatever room is left.
+            ZStack(alignment: .topLeading) {
+                content(heading: shown.heading, items: [shown.items[0]], showsTimes: false).hidden()
+                ViewThatFits(in: .vertical) {
+                    ForEach(Self.layouts(count: shown.items.count, timed: list.isTimed), id: \.self) { layout in
+                        content(heading: shown.heading, items: Array(shown.items.prefix(layout.count)),
+                                showsTimes: layout.showsTimes)
+                    }
+                }
+                .frame(minHeight: 0, idealHeight: 0)
+            }
+        }
+    }
+
+    private struct Layout: Hashable {
+        let count: Int
+        let showsTimes: Bool
+    }
+
+    private static func layouts(count: Int, timed: Bool) -> [Layout] {
+        let counts = (1...count).reversed()
+        return (timed ? counts.map { Layout(count: $0, showsTimes: true) } : [])
+            + counts.map { Layout(count: $0, showsTimes: false) }
+    }
+
+    private func content(heading: String?, items: [ChannelWidget.List.Item], showsTimes: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let heading {
+                Text(heading).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if items.isEmpty {
+                Text("Nothing else planned").font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(items.indices, id: \.self) { index in
+                ChannelWidgetListItem(item: items[index], showsTime: showsTimes)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct ChannelWidgetListItem: View {
+    let item: ChannelWidget.List.Item
+    let showsTime: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(item.title).font(.footnote.weight(.medium))
+            if showsTime, let time {
+                time.font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.leading, 9)
+        .overlay(alignment: .leading) {
+            Capsule().fill(.tint).frame(width: 3).widgetAccentable()
+        }
+        .accessibilityElement(children: .ignore)
+        // Its time is spoken even when there's no room to show it.
+        .accessibilityLabel(time.map { Text("\(item.title), \($0)") } ?? Text(item.title))
+    }
+
+    private var time: Text? {
+        guard let start = item.start else { return nil }
+        guard let end = item.end else { return Text(start, format: .dateTime.hour().minute()) }
+        return Text(start..<end, format: .interval.hour().minute())
+    }
+}
+
+private struct ChannelWidgetButton<Action: View>: View {
+    let button: ChannelWidget.Button
+    let action: (ChannelWidget.Button) -> Action
+
+    var body: some View {
+        // Its whole title or nothing, like every block.
+        ViewThatFits(in: .horizontal) {
+            action(button)
+                .font(.footnote.weight(.semibold))
+                .fixedSize()
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .widgetAccentable()
+            Color.clear.frame(width: 0, height: 0)
+        }
+    }
+}
+
+private struct ChannelWidgetPicture: View {
+    let image: ChannelWidget.Image
+    let images: [String: CGImage]
+
+    var body: some View {
+        if let picture = images[image.path] {
+            Image(picture, scale: 1, label: Text(image.label))
+                .resizable()
+                .widgetAccentedRenderingMode(.desaturated)
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+        } else {
+            Rectangle().fill(.quaternary)
+                .overlay { Image(systemName: "photo").font(.title2).foregroundStyle(.secondary) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(image.label)
+        }
+    }
+}
+
+extension ChannelWidget.Tint {
+    package var color: Color {
+        switch self {
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .mint: .mint
+        case .teal: .teal
+        case .cyan: .cyan
+        case .blue: .blue
+        case .indigo: .indigo
+        case .purple: .purple
+        case .pink: .pink
+        case .brown: .brown
+        case .gray: .gray
+        }
+    }
+}
+
+private extension ChannelWidget.Block {
+    var isPicture: Bool { if case .image = self { true } else { false } }
+    var isValue: Bool { if case .value = self { true } else { false } }
+}
+
+private extension [ChannelWidget.Block] {
+    var isPicture: Bool { count == 1 && self[0].isPicture }
+}
