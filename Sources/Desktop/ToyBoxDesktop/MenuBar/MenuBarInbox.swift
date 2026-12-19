@@ -33,7 +33,8 @@ struct MenuBarInbox: View {
         VStack(spacing: 0) {
             if let channel {
                 let next = groups.flatMap(inbox.next(in:))
-                MenuBarChannelInbox(group: channel, messagesHeight: min(420, max(maximumHeight - Self.footerHeight - 160, 120)),
+                MenuBarChannelInbox(group: channel, widget: model.widgets.file(for: channel.target),
+                                    messagesHeight: min(420, max(maximumHeight - Self.footerHeight - 160, 120)),
                                     next: next.map { next in .init(channel: next.channel.name) { show(next.target) } },
                                     back: back, open: { closeThen { model.activate(channel.target) } })
                     .id(channel.target)

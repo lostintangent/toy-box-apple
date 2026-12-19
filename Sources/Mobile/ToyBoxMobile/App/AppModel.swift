@@ -23,6 +23,8 @@ final class AppModel {
     let outbox: ChannelOutbox
     /// This device's shell on each server, which outlives the terminal.
     let terminals: TerminalShells
+    /// Each channel's widgets, which its inbox card draws as a page, once the integrations start.
+    private(set) var widgets: ChannelWidgets?
     private(set) var isActive = false
     private(set) var selectedStore: ChannelStore?
     private(set) var isResolvingNavigation = false
@@ -72,7 +74,6 @@ final class AppModel {
     /// stale notifications only once it's refreshed since.
     @ObservationIgnored private var resumeRefreshes: [String: Date] = [:]
     @ObservationIgnored private var widgetPublisher: MobileWidgetSnapshotPublisher?
-    @ObservationIgnored private var channelWidgets: ChannelWidgets?
     @ObservationIgnored private var shareHistory: MobileShareHistory?
     @ObservationIgnored private var badgeRefreshes: [Date] = []
     @ObservationIgnored private let integrationLogger = Logger(subsystem: "dev.toybox.mobile", category: "Integrations")
@@ -266,7 +267,7 @@ final class AppModel {
         observeFollowing()
         do {
             widgetPublisher = try MobileWidgetSnapshotPublisher()
-            channelWidgets = try ChannelWidgets.mobile()
+            widgets = try ChannelWidgets.mobile()
         } catch {
             integrationLogger.error("Could not prepare the widgets: \(error.localizedDescription)")
         }
@@ -287,7 +288,7 @@ final class AppModel {
         for catalog in catalogs {
             let serverURL = catalog.api.baseURL.absoluteString
             catalog.onSendConfirmed = { [weak self, weak catalog] message in
-                self?.channelWidgets?.sent(message)
+                self?.widgets?.sent(message)
                 guard let channel = catalog?.channels.first(where: { $0.id == message.channelID }) else { return }
                 self?.shareHistory?.recordSend(serverURL: serverURL, channelID: message.channelID, name: channel.name,
                                                avatar: channel.avatar)
@@ -315,7 +316,7 @@ final class AppModel {
     private func observeIntegrations() {
         let context = withObservationTracking {
             // Reads each open channel's artifacts, so a new widget reaches the Home Screen's list.
-            channelWidgets?.update(catalogs: catalogs)
+            widgets?.update(catalogs: catalogs)
             let active = isActive && !isCovered
                 && selection.map({ interaction(for: $0).isArtifactViewerPresented != true }) != false
                 ? visibleChannel : nil

@@ -94,10 +94,16 @@ struct ChannelSidebar: View {
         min(max(listBounds.width - (cardRow?.maxX ?? listBounds.width), 0), InboxCard.margin)
     }
 
-    /// Whether a row opens its inbox card rather than its channel: it has something for you, and the
-    /// unfolded detail column isn't already showing it.
-    private func isMarked(_ target: ChannelTarget, inbox: [ChannelMessage]) -> Bool {
-        !model.openChannels.contains(target) && !inbox.isEmpty
+    /// A channel's inbox and widget, as its row and card read them.
+    private func inbox(_ item: Listed) -> InboxCards.Inbox {
+        InboxCards.Inbox(target: item.target, channel: item.channel, agents: item.listing.agents(item.channel),
+                         widget: model.widgets?.file(for: item.target))
+    }
+
+    /// Whether a row opens its inbox card rather than its channel: it has something for you or a widget,
+    /// and the unfolded detail column isn't already showing it.
+    private func isMarked(_ inbox: InboxCards.Inbox) -> Bool {
+        !model.openChannels.contains(inbox.target) && inbox.opensCard
     }
 
     /// Every row the list shows, through each expanded server in order.
@@ -168,8 +174,7 @@ struct ChannelSidebar: View {
     }
 
     private func card(_ item: Listed, now: Date, maxHeight: CGFloat) -> InboxCard {
-        let inbox = InboxCards.Inbox(target: item.target, channel: item.channel, agents: item.listing.agents(item.channel))
-        return InboxCard(inbox: inbox, catalog: item.catalog, cards: cards, now: now, maxHeight: maxHeight)
+        InboxCard(inbox: inbox(item), catalog: item.catalog, cards: cards, now: now, maxHeight: maxHeight)
     }
 
     /// A server's placeholders while it first connects, then its channels, then its Archived row
@@ -208,7 +213,7 @@ struct ChannelSidebar: View {
 
     private func listRow(_ item: Listed, rows: Rows) -> some View {
         let target = item.target
-        let marked = isMarked(target, inbox: item.channel.inbox)
+        let marked = isMarked(inbox(item))
         let isOpen = cards.opened == target
         let isCardOut = cards.opened != nil
         // A card folds back into the button that opened it, even once read through, so its row
@@ -274,7 +279,10 @@ struct ChannelSidebar: View {
                     model.selection = item.target
                 }
             } label: {
-                row(item, now: now).contentShape(.rect)
+                // Its time and chevron still open the channel, skipping the card, while nothing's out.
+                let skipsCard = marked && cards.opened == nil && talk.target != item.target
+                row(item, now: now, openChannel: skipsCard ? { model.selection = item.target } : nil)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityHint(marked ? "Shows the inbox" : "")
@@ -343,7 +351,7 @@ struct ChannelSidebar: View {
         .toolbarVisibility(isCollapsed && cards.isReplyFocused ? .hidden : .automatic, for: .bottomBar)
     }
 
-    private func row(_ item: Listed, now: Date) -> some View {
+    private func row(_ item: Listed, now: Date, openChannel: (() -> Void)? = nil) -> some View {
         let (channel, listing) = (item.channel, item.listing)
         let agents = listing.agents(channel)
         return ChannelSidebarRow(
@@ -353,7 +361,7 @@ struct ChannelSidebar: View {
             api: item.catalog.api, isCollapsed: isCollapsed,
             talk: talk.target == item.target ? talk : nil,
             check: checks[item.target], cardInset: InboxCard.margin - reach,
-            opensChannel: !isMarked(item.target, inbox: channel.inbox)
+            openChannel: openChannel
         )
     }
 

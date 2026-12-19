@@ -4,16 +4,20 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 import TranscriptKit
+import ToyBoxWidgetViews
 
 /// A channel's inbox, beside its row and on the Inbox page: each message for you, oldest first, an
 /// open request on the transcript's wash with its choices, then the channel's own reply, which is
 /// always there. A quiet channel shows the reply alone. One you've just emptied closes a host that
 /// asks it to, and otherwise says you're caught up above the reply, offering the next channel where
-/// there is one. Its host names the channel, so it draws no header, and it fills the width it's given.
+/// there is one. A channel's widget is a page of its own above the same reply, which its host
+/// switches to. Its host names the channel, so it draws no header, and it fills the width it's given.
 struct ChannelInbox: View {
     /// The inbox as the list shows it, with the requests the outbox is answering already gone.
     let inbox: InboxCards.Inbox
     let catalog: ChannelCatalogStore
+    /// The page its host shows, from `inbox.shown(_:)`.
+    var page: InboxCards.Inbox.Page = .inbox
     /// How tall the messages grow before they scroll, where the host doesn't scroll them itself.
     var maxHeight: CGFloat? = nil
     /// Shows the channel in this window, so an image opens over its conversation.
@@ -50,7 +54,9 @@ struct ChannelInbox: View {
         }
         let messages = inbox.messages
         VStack(alignment: .leading, spacing: 12) {
-            if !messages.isEmpty {
+            if page == .widget, let widget = inbox.widget {
+                ChannelInboxWidget(file: widget, maxHeight: maxHeight, press: press)
+            } else if !messages.isEmpty {
                 list(messages, session: session)
             } else if emptied == nil, wasEmptied || next != nil {
                 ChannelInboxCaughtUp(next: next, replying: $isReplying).frame(height: heldHeight)
@@ -68,7 +74,8 @@ struct ChannelInbox: View {
         .onChange(of: messages.isEmpty) { _, isEmpty in
             guard isEmpty else { return }
             wasEmptied = true
-            if !session.draft.hasContent { emptied?() }
+            // An inbox read elsewhere leaves the widget showing.
+            if page == .inbox, !session.draft.hasContent { emptied?() }
         }
     }
 
@@ -111,6 +118,14 @@ struct ChannelInbox: View {
         Task { await catalog.markRead(channelID, through: sequence) }
     }
 
+    /// A widget's button sends its message as a reply does, which the popover closes on with the check.
+    private func press(_ button: ChannelWidget.Button) {
+        engaged()
+        guard sent() else { return }
+        let (outbox, channelID, server) = (model.outbox, inbox.channel.id, catalog.api.baseURL)
+        Task { await outbox.send(button.send, to: channelID, on: server) }
+    }
+
     /// A choice sends as the catalog decides when it's clicked, and otherwise joins the reply once,
     /// which takes the focus so Return sends it.
     private func choose(_ label: String, answering request: Int, session: ChannelComposerSession) {
@@ -120,6 +135,74 @@ struct ChannelInbox: View {
             session.addToReply(label)
             isReplying = true
         }
+    }
+}
+
+extension InboxCards.Inbox {
+    /// The page a host shows, given the one it opened on or was switched to: that page while the
+    /// channel has a widget, so a message arriving never turns it from the widget, and an inbox
+    /// emptied here keeps its page, caught up, until you leave.
+    func shown(_ page: Page) -> Page {
+        widget == nil ? .inbox : page
+    }
+
+    /// Whether the host shows the switch over `page`: while both pages have something, and over an
+    /// inbox emptied here, so the switch never leaves from under the pointer.
+    func switches(on page: Page) -> Bool {
+        widget != nil && (!messages.isEmpty || shown(page) == .inbox)
+    }
+}
+
+/// The channel's widget as its inbox's page, growing to show every block and scrolling once it's
+/// taller than `maxHeight`. It draws its last load at once and loads it again as it shows.
+private struct ChannelInboxWidget: View {
+    let file: ChannelWidgetFile
+    let maxHeight: CGFloat?
+    let press: (ChannelWidget.Button) -> Void
+    @Environment(AppModel.self) private var model
+    @ViewState private var isLoading = true
+    @ViewState private var height: CGFloat?
+
+    var body: some View {
+        let loaded = model.widgets.loaded(file)
+        Group {
+            switch loaded?.widget {
+            case .success(let widget)?:
+                let page = ChannelWidgetPage(widget, staleSince: loaded?.isStale == true ? loaded?.fetchedAt : nil,
+                                             images: loaded?.images ?? [:]) { button in
+                    Button(button.title) { press(button) }
+                }
+                if let maxHeight {
+                    ScrollView {
+                        page.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height: height.map { min($0, maxHeight) })
+                } else {
+                    page
+                }
+            case .failure(let problem)?:
+                status("This widget can’t be shown", detail: problem.description)
+            case nil:
+                if isLoading {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+                } else {
+                    status("Can’t connect", detail: file.title)
+                }
+            }
+        }
+        .task(id: file) {
+            await model.widgets.load(file)
+            isLoading = false
+        }
+    }
+
+    private func status(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 13, weight: .semibold))
+            Text(detail).font(.system(size: 12)).foregroundStyle(ChannelInbox.secondaryText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

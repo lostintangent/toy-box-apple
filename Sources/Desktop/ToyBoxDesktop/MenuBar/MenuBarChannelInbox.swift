@@ -3,27 +3,40 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 
-/// One channel's inbox in place of the menu bar's list, under Back, the channel and its server, and
-/// Open Channel. It's the sidebar hover's inbox and reply, so nothing takes the focus until the
-/// person clicks the field or a choice.
+/// One channel's inbox in place of the menu bar's list, under Back, the channel and its server, the
+/// switch to its widget while it has both pages, and Open Channel. It's the sidebar hover's inbox and
+/// reply, so nothing takes the focus until the person clicks the field or a choice.
 struct MenuBarChannelInbox: View {
     let group: Inbox.Group
+    /// The channel's widget, which is a page of its own.
+    let widget: ChannelWidgetFile?
     /// How tall the messages grow before they scroll, leaving the window room for the rest.
     let messagesHeight: CGFloat
     /// The next channel with something for you, which this one offers once it empties.
     let next: ChannelInbox.Next?
     let back: () -> Void
     let open: () -> Void
+    /// The page switched to, which going back forgets. It opens on the inbox, since the menu bar lists
+    /// only channels with something for you.
+    @ViewState private var page = InboxCards.Inbox.Page.inbox
+
+    private var inbox: InboxCards.Inbox {
+        var inbox = group.inbox
+        inbox.widget = widget
+        return inbox
+    }
 
     var body: some View {
+        let inbox = inbox
         VStack(alignment: .leading, spacing: 12) {
-            header
-            ChannelInbox(inbox: group.inbox, catalog: group.catalog, maxHeight: messagesHeight, next: next)
+            header(inbox)
+            ChannelInbox(inbox: inbox, catalog: group.catalog, page: inbox.shown(page), maxHeight: messagesHeight,
+                         next: next)
         }
         .padding(16)
     }
 
-    private var header: some View {
+    private func header(_ inbox: InboxCards.Inbox) -> some View {
         HStack(spacing: 8) {
             Button(action: back) {
                 Image(systemName: "chevron.left")
@@ -44,6 +57,9 @@ struct MenuBarChannelInbox: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
+            if inbox.switches(on: page) {
+                InboxPagePicker(inbox: inbox, page: $page).controlSize(.small).fixedSize()
+            }
             Button(action: open) {
                 Image(systemName: "arrow.up.forward.square")
                     .font(.system(size: 13))

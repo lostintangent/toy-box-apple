@@ -20,11 +20,15 @@ struct ChannelSidebarRow: View {
     var check: CardChecks.Check? = nil
     /// How far the time steps in while the check shows, to where the card's content ended.
     var cardInset: CGFloat = 0
-    /// Whether a tap opens the channel, which the chevron says. A row that opens its inbox card
-    /// keeps the chevron's space, so every time lines up.
-    var opensChannel = true
+    /// Opens the channel from the time and chevron, on a row whose tap opens its inbox card, so the
+    /// chevron means the same on every row.
+    var openChannel: (() -> Void)? = nil
     @Environment(\.backgroundProminence) private var prominence
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ViewState private var activityWidth: CGFloat = 0
+
+    /// Apple's smallest tap target.
+    private static let minimumTarget: CGFloat = 44
 
     var body: some View {
         HStack(spacing: 12) {
@@ -54,8 +58,17 @@ struct ChannelSidebarRow: View {
         }
         .padding(.vertical, 12)
         .frame(minHeight: 72)
+        // The time ends the row, so its target runs the row's full height there.
+        .overlay(alignment: .trailing) {
+            if let openChannel, !dynamicTypeSize.isAccessibilitySize {
+                OpenChannelTarget(action: openChannel).frame(width: max(Self.minimumTarget, activityWidth))
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(channel.name)
+        .accessibilityActions {
+            if let openChannel { Button("Open Channel", action: openChannel) }
+        }
         .talkValue(talk, details: accessibilityDetails)
     }
 
@@ -74,10 +87,18 @@ struct ChannelSidebarRow: View {
     }
 
     private var activity: some View {
-        Activity(channel: channel, now: now, isCollapsed: isCollapsed, opensChannel: opensChannel, talk: talk)
+        Activity(channel: channel, now: now, isCollapsed: isCollapsed, talk: talk)
             // The card's time sat in from the row's, so the landing row holds it there as the check shows.
             .padding(.trailing, check == .sent && talk == nil ? cardInset : 0)
             .animation(CardMotion.settle.animation, value: check)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { activityWidth = $0 }
+            // Under the name at accessibility sizes, the time is its own target.
+            .overlay {
+                if let openChannel, dynamicTypeSize.isAccessibilitySize {
+                    OpenChannelTarget(action: openChannel)
+                        .frame(minWidth: Self.minimumTarget, minHeight: Self.minimumTarget)
+                }
+            }
     }
 
     private var title: some View {
@@ -158,13 +179,23 @@ struct ChannelSidebarRow: View {
 }
 
 extension ChannelSidebarRow {
+    /// The time and chevron's tap, which the row's own label speaks for.
+    private struct OpenChannelTarget: View {
+        let action: () -> Void
+
+        var body: some View {
+            Button(action: action) { Color.clear.contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+        }
+    }
+
     /// A pinned channel's pin, then the row's last activity time, then the chevron when the split
-    /// view is collapsed and a tap opens the channel. The talk card's time takes the time's place.
+    /// view is collapsed, where it pushes the channel. The talk card's time takes the time's place.
     struct Activity: View {
         let channel: Channel
         let now: Date
         var isCollapsed = false
-        var opensChannel = true
         var talk: TalkRecorder? = nil
         @Environment(\.backgroundProminence) private var prominence
 
@@ -189,7 +220,6 @@ extension ChannelSidebarRow {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color(uiColor: prominence == .increased ? .white : .tertiaryLabel))
                         .talkSlot(.trailing, talk)
-                        .opacity(opensChannel ? 1 : 0)
                         .accessibilityHidden(true)
                 }
             }
