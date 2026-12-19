@@ -43,7 +43,8 @@ let package = Package(
         .target(name: "ToyBoxClient", dependencies: ["ToyBoxKit", "TranscriptKit"], path: "Sources/Shared/ToyBoxClient"),
         .target(name: "ToyBoxIntelligence", dependencies: ["ToyBoxKit", "ToyBoxClient", "TranscriptKit"],
                 path: "Sources/Shared/ToyBoxIntelligence"),
-        .target(name: "ToyBoxUI", dependencies: ["ToyBoxKit", "ToyBoxClient", "TranscriptKit"], path: "Sources/Shared/ToyBoxUI"),
+        .target(name: "ToyBoxUI", dependencies: ["ToyBoxKit", "ToyBoxClient", "ToyBoxWidgetViews", "TranscriptKit"],
+                path: "Sources/Shared/ToyBoxUI"),
         .target(name: "ToyBoxWidgetViews", dependencies: ["ToyBoxKit"], path: "Sources/Shared/ToyBoxWidgetViews",
                 swiftSettings: [.unsafeFlags(["-application-extension"])]),
         // Only the apps link the terminal, keeping Thrush out of every extension.
@@ -107,7 +108,7 @@ let package = Package(
             name: "ToyBoxDesktop",
             dependencies: [
                 "ToyBoxKit", "ToyBoxClient", "ToyBoxIntelligence", "ToyBoxUI",
-                "ToyBoxControlIntents", "ToyBoxTerminal", "ToyBoxWidgetViews", "TranscriptKit",
+                "ToyBoxControlIntents", "ToyBoxTerminal", "TranscriptKit",
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "Thrush", package: "thrush"),
             ],

@@ -4,7 +4,6 @@ import ToyBoxKit
 import SwiftUI
 import ToyBoxUI
 import TranscriptKit
-import ToyBoxWidgetViews
 
 /// A channel's inbox, beside its row and on the Inbox page: each message for you, oldest first, an
 /// open request on the transcript's wash with its choices, then the channel's own reply, which is
@@ -130,55 +129,25 @@ struct ChannelInbox: View {
 }
 
 /// The channel's widget as its inbox's page, growing to show every block and scrolling once it's
-/// taller than `maxHeight`. It draws its last load at once and loads it again as it shows.
+/// taller than `maxHeight`.
 private struct ChannelInboxWidget: View {
     let file: ChannelWidgetFile
     let maxHeight: CGFloat?
     let press: (ChannelWidget.Button) -> Void
     @Environment(AppModel.self) private var model
-    @ViewState private var isLoading = true
     @ViewState private var height: CGFloat?
 
     var body: some View {
-        let loaded = model.widgets.loaded(file)
-        Group {
-            switch loaded?.widget {
-            case .success(let widget)?:
-                let page = ChannelWidgetPage(widget, staleSince: loaded?.isStale == true ? loaded?.fetchedAt : nil,
-                                             images: loaded?.images ?? [:]) { button in
-                    Button(button.title) { press(button) }
-                }
-                if let maxHeight {
-                    ScrollView {
-                        page.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .frame(height: height.map { min($0, maxHeight) })
-                } else {
-                    page
-                }
-            case .failure(let problem)?:
-                status("This widget can’t be shown", detail: problem.description)
-            case nil:
-                if isLoading {
-                    ProgressView().controlSize(.small).frame(maxWidth: .infinity)
-                } else {
-                    status("Can’t connect", detail: file.title)
-                }
+        let page = InboxWidgetPage(file, widgets: model.widgets, press: press)
+        if let maxHeight {
+            ScrollView {
+                page.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: height.map { min($0, maxHeight) })
+        } else {
+            page
         }
-        .task(id: file) {
-            await model.widgets.load(file)
-            isLoading = false
-        }
-    }
-
-    private func status(_ title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 13, weight: .semibold))
-            Text(detail).font(.system(size: 12)).foregroundStyle(ChannelInbox.secondaryText)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
