@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.81
+
+### Bugs/Polish
+
+- A button on a channel's widget now says Sent the moment you tap it, instead of pulsing while your server answers.
+
 ## iPhone 0.1.80
 
 ### Bugs/Polish

@@ -529,9 +529,10 @@ struct ChannelWidgetButtons<Action: View> {
     let action: (ChannelWidget.Button) -> Action
 }
 
-/// A button, then for a few seconds after its tap reaches the channel, ✓ Sent in the same capsule, or Not sent
-/// in gray while the tap waits for the app to send it. Neither is a button, so a tap on either opens the
-/// channel rather than sending again.
+/// A button that sends, drawn as a toggle so the system turns it to ✓ Sent the moment it's tapped, the
+/// way the app shows a send at once. Once the widget redraws, Sent stays for a few seconds after the server
+/// takes the message, or turns to Not sent in gray while the message waits for the app to send it. Neither
+/// is a control, so only a tap on the lead's title sends, and a tap on either opens the channel.
 private struct ChannelWidgetButton<Action: View>: View {
     let button: ChannelWidget.Button
     let buttons: ChannelWidgetButtons<Action>
@@ -549,8 +550,11 @@ private struct ChannelWidgetButton<Action: View>: View {
         case .ready:
             buttons.action(button)
                 .buttonStyle(ChannelWidgetCapsuleStyle(tint: buttons.tint))
-                // The system pulses it from the tap until the widget redraws with how the tap went.
-                .invalidatableContent()
+                .toggleStyle(ChannelWidgetSendStyle(title: button.title, tint: buttons.tint))
+                // Sending isn't on or off, so VoiceOver hears a button.
+                .accessibilityRemoveTraits(.isToggle)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityValue(Text(verbatim: ""))
         case .sent:
             status("Sent", symbol: "checkmark", spoken: "sent", tint: buttons.tint)
         case .notSent:
@@ -560,13 +564,42 @@ private struct ChannelWidgetButton<Action: View>: View {
 
     private func status(_ title: LocalizedStringKey, symbol: String, spoken: LocalizedStringKey,
                         tint: Color) -> some View {
+        ChannelWidgetSentLabel(title: title, symbol: symbol)
+            .modifier(ChannelWidgetCapsule(tint: tint))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(button.title), \(Text(spoken))"))
+    }
+}
+
+/// ✓ Sent or Not sent, as the capsule's label.
+private struct ChannelWidgetSentLabel: View {
+    let title: LocalizedStringKey
+    let symbol: String
+
+    var body: some View {
         HStack(spacing: 4) {
             Image(systemName: symbol)
             Text(title)
         }
-        .modifier(ChannelWidgetCapsule(tint: tint))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(button.title), \(Text(spoken))"))
+    }
+}
+
+/// A widget button's toggle: the lead's title when off, and ✓ Sent as the system flips it on, the same as
+/// the Sent capsule the widget redraws with.
+private struct ChannelWidgetSendStyle: ToggleStyle {
+    let title: String
+    let tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            if configuration.isOn {
+                ChannelWidgetSentLabel(title: "Sent", symbol: "checkmark")
+            } else {
+                configuration.label
+            }
+        }
+        .buttonStyle(ChannelWidgetCapsuleStyle(tint: tint))
+        .accessibilityLabel(configuration.isOn ? Text("\(title), sent") : Text(title))
     }
 }
 

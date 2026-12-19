@@ -6,12 +6,17 @@ import ToyBoxKit
 /// The App Intents the phone app and its widget share.
 public struct ToyBoxMobileIntegrationsPackage: AppIntentsPackage {}
 
-/// A widget button's tap, which sends its message to its channel as the person, at once. It goes
-/// through the app group's outbox, so a message the server can't take now waits in its channel for the
-/// app to send, and keeps how it went as the button's last tap, which the widget then shows.
-public struct SendToChannelIntent: AppIntent {
+/// A widget button's tap, which sends its message to its channel as the person, at once. The button is
+/// a toggle, which the system turns on, showing Sent, the moment it's tapped, before this runs, so only
+/// turning it on sends, and a second tap that turns it off sends nothing. It goes through the app
+/// group's outbox, so a message the server can't take now waits in its channel for the app to send, and
+/// keeps how it went as the button's last tap, which the widget shows once it redraws.
+public struct SendToChannelIntent: SetValueIntent {
     public static let title: LocalizedStringResource = "Send to Channel"
     public static let isDiscoverable = false
+
+    @Parameter(title: "Sent")
+    public var value: Bool
 
     @Parameter(title: "Server")
     public var server: String
@@ -25,6 +30,7 @@ public struct SendToChannelIntent: AppIntent {
     public init() {}
 
     public init(_ button: ChannelWidget.Button, in file: ChannelWidgetFile) {
+        value = false
         server = file.server.absoluteString
         channel = file.channelID
         message = button.send
@@ -32,7 +38,7 @@ public struct SendToChannelIntent: AppIntent {
 
     @MainActor
     public func perform() async throws -> some IntentResult {
-        guard let server = URL(string: server),
+        guard value, let server = URL(string: server),
               let tap = await Self.send(message, to: channel, on: server, outbox: .mobile(sendsOnce: true)) else {
             return .result()
         }
