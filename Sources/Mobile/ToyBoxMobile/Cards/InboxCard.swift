@@ -3,6 +3,7 @@ import ToyBoxKit
 import PhotosUI
 import SwiftUI
 import ToyBoxUI
+import ToyBoxWidgetViews
 import UIKit
 import UniformTypeIdentifiers
 
@@ -12,7 +13,9 @@ import UniformTypeIdentifiers
 /// which stays in thumb reach, showing fewer lines when larger text leaves it short. Tapping the reply
 /// raises the keyboard, and the card rises above it. Once you've read through a card you tapped open,
 /// with nothing typed, it folds back into its row at once, as a sent one does. One from Message shows
-/// only what's for you.
+/// only what's for you. A channel with a widget has it as a page of its own, under a switch while the
+/// inbox has something too, and its card opens on the inbox when that has something and on the widget
+/// otherwise. The widget's buttons send as the reply does.
 struct InboxCard: View {
     /// How far the card's sides sit outside the row's content.
     static let margin: CGFloat = 12
@@ -35,6 +38,18 @@ struct InboxCard: View {
     @AccessibilityFocusState private var headingFocused: Bool
     /// The inbox the card last showed before it began to fold.
     @ViewState private var held: InboxCards.Inbox?
+    /// The page the card opened on or was switched to, which it shows while it has it, so a message
+    /// arriving never turns it away from the widget.
+    @ViewState private var page: InboxCards.Inbox.Page
+
+    init(inbox: InboxCards.Inbox, catalog: ChannelCatalogStore, cards: InboxCards, now: Date, maxHeight: CGFloat) {
+        self.inbox = inbox
+        self.catalog = catalog
+        self.cards = cards
+        self.now = now
+        self.maxHeight = maxHeight
+        _page = ViewState(initialValue: inbox.pages.first ?? .inbox)
+    }
 
     var body: some View {
         // A sent card's words go the moment it lands, so they aren't laid out again on their way out.
@@ -48,11 +63,22 @@ struct InboxCard: View {
         let isFolding = cards.isFolding(inbox, on: catalog)
         let shown = isFolding ? held ?? inbox : inbox
         let messages = shown.messages
+        let pages = shown.pages
+        let current = pages.contains(page) ? page : pages.first ?? .inbox
+        // A card with a widget spaces its switch and pages apart, which a card of messages alone keeps close.
+        let gap = shown.widget == nil ? Self.gap : Self.pageGap
         let composer = cards.composer(for: inbox, on: catalog)
-        InboxCardColumn(maxHeight: maxHeight - Self.margin * 2, least: Self.fade * 2 + Self.gap) {
-            heading(shown.channel)
+        InboxCardColumn(maxHeight: maxHeight - Self.margin * 2, least: Self.fade * 2 + gap) {
+            VStack(alignment: .leading, spacing: 12) {
+                heading(shown.channel)
+                if pages.count > 1 {
+                    InboxPagePicker(inbox: shown, page: $page.animation(reduceMotion ? nil : Self.messageFade))
+                        .padding(.leading, Self.column)
+                }
+            }
             Group {
-                if !messages.isEmpty {
+                switch current {
+                case .inbox where !messages.isEmpty:
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             ForEach(messages) { message in
@@ -66,14 +92,21 @@ struct InboxCard: View {
                     // Lifted over the keyboard, the newest message stays above the reply.
                     .defaultScrollAnchor(isUp ? .bottom : .top)
                     .accessibilityIdentifier("inbox-card-messages")
-                    .padding(.top, Self.gap)
+                    .padding(.top, gap)
+                case .widget:
+                    if let widget = shown.widget {
+                        InboxCardWidget(file: widget, inbox: shown, catalog: catalog, cards: cards, fade: Self.fade)
+                            .padding(.top, gap)
+                    }
+                default:
+                    EmptyView()
                 }
             }
             // Messages fade as they leave, so you see what a tap read.
             .animation(reduceMotion ? nil : Self.messageFade, value: messages.map(\.id))
             InboxReplyField(inbox: shown, composer: composer, cards: cards, isEditing: isUp)
                 .padding(.leading, Self.column)
-                .padding(.top, 12)
+                .padding(.top, shown.widget == nil ? 12 : Self.pageGap)
         }
         // The card reaches `margin` past its row on each side, so its content keeps the row's edges.
         .padding(Self.margin)
@@ -89,6 +122,10 @@ struct InboxCard: View {
         .accessibilityAction(.escape, cards.back)
         .onChange(of: inbox, initial: true) { _, inbox in
             if !isFolding { held = inbox }
+        }
+        // An inbox read elsewhere leaves the card on its widget, where a message arriving later keeps it.
+        .onChange(of: inbox.pages) { _, pages in
+            if !pages.contains(page), let first = pages.first { page = first }
         }
         // A read here folds the card as it reads, so this folds one read anywhere else. One already
         // folding isn't open, so folding it again does nothing.
@@ -111,6 +148,8 @@ struct InboxCard: View {
     private static var fade: CGFloat { UIFont.preferredFont(forTextStyle: .body).lineHeight }
     /// The space between the heading and the messages.
     private static let gap: CGFloat = 8
+    /// The space above and below a page in a card with a widget.
+    private static let pageGap: CGFloat = 16
 
     /// The channel's mark and name, where the row had them, which step back, putting the keyboard away
     /// and then folding the card into its row, then its time and ›, which open the channel.
@@ -213,6 +252,58 @@ private struct InboxCardColumn: Layout {
         let room = maxHeight - heading - wanted
         let shown = room < 0 ? reply.sizeThatFits(.init(width: width, height: max(0, wanted + room))).height : wanted
         return [heading] + messages.map { min($0, max(0, room)) } + [shown]
+    }
+}
+
+/// The channel's widget as its card's page, every block whole, scrolling with the card when larger text
+/// makes it taller than the room. The card loads it again as it opens, drawing its last load at once,
+/// and its buttons send as the reply does.
+private struct InboxCardWidget: View {
+    let file: ChannelWidgetFile
+    let inbox: InboxCards.Inbox
+    let catalog: ChannelCatalogStore
+    let cards: InboxCards
+    let fade: CGFloat
+    @Environment(AppModel.self) private var model
+    @ViewState private var isLoading = true
+
+    var body: some View {
+        let loaded = model.widgets?.loaded(file)
+        Group {
+            switch loaded?.widget {
+            case .success(let widget)?:
+                ScrollView {
+                    ChannelWidgetPage(widget, staleSince: loaded?.isStale == true ? loaded?.fetchedAt : nil,
+                                      images: loaded?.images ?? [:]) { button in
+                        Button(button.title) { Task { await cards.send(button, in: inbox, on: catalog) } }
+                    }
+                    .padding(.leading, InboxCard.column)
+                }
+                .modifier(InboxCardScroll(fade: fade))
+            case .failure(let problem)?:
+                status("This widget can't be shown", detail: problem.description)
+            case nil:
+                if isLoading {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else {
+                    status("Can't connect", detail: file.title)
+                }
+            }
+        }
+        .accessibilityIdentifier("inbox-card-widget")
+        .task(id: file) {
+            await model.widgets?.load(file)
+            isLoading = false
+        }
+    }
+
+    private func status(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.subheadline.weight(.semibold))
+            Text(detail).font(.footnote).foregroundStyle(ChannelInk.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, InboxCard.column)
     }
 }
 
