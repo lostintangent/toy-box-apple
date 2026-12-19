@@ -34,6 +34,7 @@ struct InboxCard: View {
     /// The tallest the card can be and still fit in the list's visible area.
     let maxHeight: CGFloat
     @Environment(AppModel.self) private var model
+    @Environment(InboxCardHold.self) private var hold: InboxCardHold?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var headingFocused: Bool
     /// The inbox the card last showed before it began to fold.
@@ -72,7 +73,13 @@ struct InboxCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 heading(shown.channel)
                 if pages.count > 1 {
-                    InboxPagePicker(inbox: shown, page: $page.animation(reduceMotion ? nil : Self.messageFade))
+                    InboxPagePicker(inbox: shown, page: Binding {
+                        page
+                    } set: { page in
+                        hold?.switchPage(of: inbox.target)
+                        self.page = page
+                    }
+                    .animation(reduceMotion ? nil : Self.messageFade))
                         .padding(.leading, Self.column)
                 }
             }
@@ -627,12 +634,22 @@ extension View {
     /// The row whose card has grown over the list. Its first frame draws as the row, so it grows from
     /// there in the card's own spring.
     var grown: ChannelTarget?
+    /// The open card that switched pages, and its height as it first did, which places its top from
+    /// then on, so its heading and switch never move from under the finger.
+    var switched: (target: ChannelTarget, height: CGFloat)?
+    /// The lifted card's height as last laid out.
+    @ObservationIgnored var height: CGFloat = 0
     /// False once the card closes because the person went somewhere else, so VoiceOver stays there.
     var returnsFocus = true
     @ObservationIgnored private var session: ComposerSession?
 
     func frame(of target: ChannelTarget?) -> CGRect? {
         row.flatMap { $0.target == target ? $0.frame : nil }
+    }
+
+    /// Holds `target`'s card where it is as it switches pages.
+    func switchPage(of target: ChannelTarget) {
+        if switched?.target != target { switched = (target, height) }
     }
 
     /// The open card's session. A card on its way out after its reply ended gets one of its own, so
@@ -742,6 +759,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
             }
             .onChange(of: cards.opened) { _, opened in
                 if opened != nil { hold.returnsFocus = true }
+                hold.switched = nil
             }
             .onChange(of: target == nil) { _, ends in
                 if ends { hold.end() }
@@ -755,11 +773,11 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
     }
 
     /// The card over its row: drawn as the row on its first frame, then grown into the card in one
-    /// motion, rising only as far as it needs to fit. It closes back the same way, the card fading to
-    /// its row as it folds, and a sent card's words going at once, so it shrinks as its row with the
-    /// check. The card's shape clips both, with the surface outside the clip, so its shadow shows. The
-    /// surface fades as the card lands, showing the list's own row. Reduce Motion fades the card in and
-    /// out where it ends up.
+    /// motion, rising only as far as it needs to fit, then holding its top as it switches pages. It
+    /// closes back the same way, the card fading to its row as it folds, and a sent card's words going
+    /// at once, so it shrinks as its row with the check. The card's shape clips both, with the surface
+    /// outside the clip, so its shadow shows. The surface fades as the card lands, showing the list's
+    /// own row. Reduce Motion fades the card in and out where it ends up.
     private func lifted(_ target: ChannelTarget, row: CGRect, list: CGSize) -> some View {
         // The list's visible area, above the keyboard, inside the safe area and any bar.
         let room = CGRect(origin: .zero, size: list).insetBy(dx: 0, dy: 8)
@@ -774,7 +792,10 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
         // fade is over by then.
         let lands = reduceMotion ? fade : .easeOut(duration: 0.2).delay(0.2)
         let shows = isOpen ? fade : lands
-        return CardLayout(placement: .init(row: from, room: room), x: row.minX, isLifted: isGrown) {
+        let placement = CardPlacement(row: from, room: room)
+        // A card that switched pages keeps the top it had, leaving the room below it to its page.
+        let top = hold.switched.flatMap { $0.target == target ? placement.top(height: $0.height) : nil }
+        return CardLayout(placement: placement, x: row.minX, isLifted: isGrown, top: top) {
             ZStack(alignment: .top) {
                 if !reduceMotion {
                     // Only a picture of the row, so VoiceOver finds the card alone.
@@ -784,7 +805,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
                         .accessibilityHidden(true)
                 }
                 if isOpen || cards.folding == target || reduceMotion && cards.landing == target {
-                    card(target, room.height)
+                    card(target, top.map { room.maxY - $0 } ?? room.height)
                         .opacity(isGrown ? 1 : 0)
                         // A view that arrives as the card moves would start where it ends up, not on the card.
                         .geometryGroup()
@@ -796,6 +817,7 @@ private struct InboxCardList<Card: View, Row: View>: ViewModifier {
             // Sized by layout, so the card's edge always moves in the same transaction as its top.
             .frame(maxHeight: isGrown ? .infinity : row.height, alignment: .top)
             .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { hold.height = $0 }
             .clipShape(CardShape())
             .backgroundPreferenceValue(InboxCardWaits.self) { waits in
                 // A card that waits for you wears the request's wash, and one with only messages the agent bubble's.
