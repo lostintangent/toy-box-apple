@@ -16,7 +16,7 @@ struct RootView: View {
     /// Whether the Inbox shows in place of a channel. Selecting a channel ends it.
     @SceneStorage("showsInbox") private var showsInbox = false
     /// The Inbox page's held order, which starts over each time the person leaves the page.
-    @ViewState private var inbox = Inbox()
+    @ViewState private var inboxes = Inboxes()
     @SceneStorage("sidebarVisible") private var sidebarVisible = true
     @ViewState private var management = ManagementPresenter()
     @ViewState private var artifactOpener = ArtifactOpener()
@@ -239,7 +239,7 @@ struct RootView: View {
             model.updateWindow(windowID, channel: selection, isKey: isKeyWindow)
         }
         .onChange(of: showsInbox) { _, shows in
-            if !shows { inbox = Inbox() }
+            if !shows { inboxes = Inboxes() }
         }
         // A window restored on a peer waits for that peer to open, so only Disconnect starts it over.
         .onChange(of: model.catalogs.isEmpty) { _, isEmpty in
@@ -354,7 +354,7 @@ struct RootView: View {
                 .channelActivity(selectedId, showing: screenEntity,
                                  handoff: model.launchOptions.allowsUserIntegrations())
         } else if showsInbox {
-            InboxPage(inbox: inbox, titleFit: titleFit, open: { selectChannel($0) })
+            InboxPage(inboxes: inboxes, titleFit: titleFit, open: { selectChannel($0) })
                 .modifier(DetailMinimumWidth())
         } else {
             ContentUnavailableView("Choose a Channel", systemImage: "bubble.left.and.bubble.right",
@@ -385,7 +385,7 @@ struct RootView: View {
     /// Shows the Inbox in place of a channel, and stays on while it shows, since choosing a channel
     /// is how the person leaves it.
     private var inboxButton: some View {
-        let tray = InboxTray(attention: Inbox.attention(in: model.servers.shown))
+        let tray = InboxTray(attention: Inboxes.attention(in: model.servers.shown))
         return Toggle(isOn: Binding(get: { showsInbox }, set: { if $0 { select(.inbox) } })) {
             Label { Text("Inbox") } icon: { tray }
         }

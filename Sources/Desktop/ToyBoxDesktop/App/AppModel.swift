@@ -467,7 +467,7 @@ final class AppModel {
 
     /// How the sidebar shows a server's channels, given which of them windows have open.
     func listing(for catalog: ChannelCatalogStore?) -> ChannelListing {
-        .init(catalog: catalog, openChannelIDs: openChannelIDs(on: catalog))
+        .init(catalog: catalog, openChannelIDs: openChannelIDs(on: catalog), widgets: widgets)
     }
 
     /// The channels on one server that the Dock's badge counts, as the sidebar marks them, so a

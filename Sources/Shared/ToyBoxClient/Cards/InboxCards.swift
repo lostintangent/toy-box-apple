@@ -5,9 +5,9 @@ import Observation
 /// The inbox cards in the phone's channel list. A row with something in its inbox, or a widget, lifts its
 /// card over the dimmed list on a tap, one at a time, and nothing opens on its own. Message opens any
 /// row's card with the keyboard up for its reply. The card lists the channel's whole inbox as it changes,
-/// with the channel's widget as a page of its own, and the app folds one you tapped open the moment
-/// you've read through it with nothing typed, unless its widget is left to show. Its reply edits
-/// the channel's own draft, so its words show in the channel too and leaving keeps every one. A choice
+/// with the channel's widget as a page of its own. It folds the moment you read through it with nothing
+/// typed, and one emptied anywhere else stays open, caught up. Its reply edits the channel's own draft,
+/// so its words show in the channel too and leaving keeps every one. A choice
 /// sends as written only while its request is the one open, decided as it's tapped, and otherwise joins
 /// that reply. A reply or a widget's button goes to the outbox, so the card lands back in its row with
 /// the check at once, and one that ends Not sent waits in its channel with Retry. Putting the keyboard
@@ -67,39 +67,22 @@ public final class InboxCards {
     }
 
     /// Reads `inbox`'s channel through `sequence`, so its messages through it leave as its card shrinks
-    /// around the rest, as a read on another device does, or as it folds, once nothing is left for you,
-    /// just as a tap folds it.
-    public func read(through sequence: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) {
-        func markRead() { Task.immediate { await catalog.markRead(inbox.channel.id, through: sequence) } }
-        var read = inbox
-        if var channel = catalog.channels.first(where: { $0.id == inbox.channel.id }) {
-            channel.read(through: sequence)
-            read.channel.inbox = catalog.unanswered(channel)
-        }
-        // Only the inbox page has messages to tap, so reading its last folds a card with a widget too.
-        read.widget = nil
+    /// around the rest, or as it folds once you've read through it with nothing typed. A card with its
+    /// reply focused, as Message's always is, waits for that reply.
+    public func read(through sequence: Int, in inbox: Inbox) {
+        func markRead() { Task.immediate { await inbox.catalog.markRead(inbox.channel.id, through: sequence) } }
         // One that leaves you some starts outside any beat, as a read from elsewhere arrives, so the
         // card resizes in its row's own motion.
-        guard isReadThrough(read, on: catalog) else { return markRead() }
+        guard opened == inbox.target, !isReplyFocused, inbox.reading(through: sequence).messages.isEmpty,
+              !composer(for: inbox).draft.hasContent else { return markRead() }
         // The catalog shows a read the moment it starts, so starting it here puts that in the fold.
         fold(inbox.target, markRead)
     }
 
-    /// Whether `inbox`'s card, tapped open, has been read through with nothing typed, so it folds back
-    /// into its row. A read here folds it as it reads, and the app folds one read anywhere else. A
-    /// card with its reply focused, as Message's always is, waits for that reply. One with a widget
-    /// shows that instead, since looking at a widget reads nothing and the card never folds on its own
-    /// while it shows.
-    package func isReadThrough(_ inbox: Inbox, on catalog: ChannelCatalogStore) -> Bool {
-        opened == inbox.target && !isReplyFocused && inbox.messages.isEmpty && inbox.widget == nil
-            && !composer(for: inbox, on: catalog).draft.hasContent
-    }
-
-    /// Whether `inbox`'s card is on its way back into its row: from the moment it's read through until
-    /// its fold has played, unless it opens again. A read anywhere else empties it before it folds, so
-    /// it keeps what it last showed through this, as a tap folds it.
-    package func isFolding(_ inbox: Inbox, on catalog: ChannelCatalogStore) -> Bool {
-        isReadThrough(inbox, on: catalog) || folding == inbox.target && opened != inbox.target
+    /// Whether `inbox`'s card is on its way back into its row, from the moment it folds until its fold
+    /// has played, unless it opens again, so it keeps what it last showed through the fold.
+    package func isFolding(_ inbox: Inbox) -> Bool {
+        folding == inbox.target && opened != inbox.target
     }
 
     /// Folds the open card back into its row, or only `target`'s, putting any keyboard away with its
@@ -180,7 +163,8 @@ public final class InboxCards {
     }
 
     /// The channel's own reply, which the card's field edits.
-    public func composer(for inbox: Inbox, on catalog: ChannelCatalogStore) -> ChannelComposerSession {
+    public func composer(for inbox: Inbox) -> ChannelComposerSession {
+        let catalog = inbox.catalog
         let store = catalog.channel(id: inbox.channel.id)
         if let composer, composer.store === store { return composer }
         // The card sends without opening the channel, so it waits for the channel list's connection.
@@ -194,9 +178,9 @@ public final class InboxCards {
 
     /// A choice tapped in its open card, which sends as the catalog decides, landing the card, and
     /// otherwise joins the reply, focusing it.
-    public func choose(_ choice: String, answering request: Int, in inbox: Inbox, on catalog: ChannelCatalogStore) async {
+    public func choose(_ choice: String, answering request: Int, in inbox: Inbox) async {
         guard opened == inbox.target,
-              await !catalog.choose(choice, answering: request, in: inbox.channel.id, if: { takeReply(from: inbox) })
+              await !inbox.catalog.choose(choice, answering: request, in: inbox.channel.id, if: { takeReply(from: inbox) })
         else { return }
         addition = Addition(target: inbox.target, words: choice)
         focusReply(inbox.target)
@@ -204,9 +188,9 @@ public final class InboxCards {
 
     /// A widget button tapped in its open card, which sends its message through the outbox as a reply
     /// does, landing the card with its check.
-    public func send(_ button: ChannelWidget.Button, in inbox: Inbox, on catalog: ChannelCatalogStore) async {
-        guard let outbox = catalog.outbox, takeReply(from: inbox) else { return }
-        await outbox.send(button.send, to: inbox.channel.id, on: catalog.api.baseURL)
+    public func send(_ button: ChannelWidget.Button, in inbox: Inbox) async {
+        guard let outbox = inbox.catalog.outbox, takeReply(from: inbox) else { return }
+        await outbox.send(button.send, to: inbox.channel.id, on: inbox.catalog.api.baseURL)
     }
 
     /// Takes the choice waiting to join `target`'s reply, once, for the field to put in.
@@ -263,48 +247,6 @@ extension InboxCards {
         public let target: ChannelTarget
         public let words: String
         private let id = UUID()
-    }
-
-    /// A channel's inbox on its server, as its card shows it.
-    public struct Inbox: Equatable, Identifiable, Sendable {
-        public let target: ChannelTarget
-        /// The channel as the list shows it.
-        public var channel: Channel
-        /// The channel's agents, who sent its messages.
-        public var agents: [ChannelAgent]
-        /// The channel's widget, its newest, which its card shows as a page of its own.
-        public var widget: ChannelWidgetFile?
-
-        public init(target: ChannelTarget, channel: Channel, agents: [ChannelAgent], widget: ChannelWidgetFile? = nil) {
-            self.target = target
-            self.channel = channel
-            self.agents = agents
-            self.widget = widget
-        }
-
-        public var id: ChannelTarget { target }
-        /// Its open requests and its unread messages for the user, oldest first.
-        public var messages: [ChannelMessage] { channel.inbox }
-
-        public enum Page: Hashable, Sendable {
-            case inbox, widget
-        }
-
-        /// Whether its row opens a card rather than the channel: it has something waiting or a widget.
-        public var opensCard: Bool { !messages.isEmpty || widget != nil }
-
-        /// The card's pages: its inbox while that has something or there's no widget, then its widget.
-        /// It opens on the first, and it switches between them only when it has both.
-        public var pages: [Page] {
-            (messages.isEmpty && widget != nil ? [] : [.inbox]) + (widget == nil ? [] : [.widget])
-        }
-
-        /// The member who sent a message, or nil for the lead, the channel's usual voice, which the
-        /// card doesn't name.
-        public func member(of message: ChannelMessage) -> ChannelAgent? {
-            guard let sender = message.sender.agentId, sender != channel.id else { return nil }
-            return ChannelAgent(id: sender, in: agents)
-        }
     }
 }
 

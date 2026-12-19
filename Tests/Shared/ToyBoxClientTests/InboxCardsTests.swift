@@ -27,11 +27,11 @@ struct InboxCardsTests {
         var announcements: [String] = []
         let cards = cards { announcements.append($0) }
         let a = work.inbox("a")
-        let composer = cards.composer(for: a, on: work.catalog)
+        let composer = cards.composer(for: a)
         cards.open(a.target)
         draft.text = "Beside the desks"
 
-        await cards.choose("Near the entrance", answering: 7, in: a, on: work.catalog)
+        await cards.choose("Near the entrance", answering: 7, in: a)
         #expect(work.outbox.messages(in: "a", on: work.catalog.api.baseURL).map(\.request) == [7],
                 "A choice answers its request")
         #expect(cards.addition == nil, "The card lets the reply go while it's still sending")
@@ -39,7 +39,7 @@ struct InboxCardsTests {
         #expect(work.catalog.unanswered(a.channel).isEmpty, "The request leaves once the outbox has its reply")
 
         // Taps already on their way as the card closed, while the server still lists the request.
-        await cards.choose("Near the entrance", answering: 7, in: a, on: work.catalog)
+        await cards.choose("Near the entrance", answering: 7, in: a)
         #expect(await composer.send { cards.takeReply(from: a) } == nil)
         #expect(await work.catalog.choose("Near the entrance", answering: 7, in: "a", if: { true }),
                 "A host that takes every tap, like the Mac's Inbox page, finds the outbox answering it")
@@ -65,12 +65,12 @@ struct InboxCardsTests {
         drawn.channel.inbox = [older]
         cards.open(drawn.target)
 
-        await cards.choose("Near the entrance", answering: 11, in: drawn, on: server.catalog)
+        await cards.choose("Near the entrance", answering: 11, in: drawn)
         let first = try #require(cards.addition)
         #expect(first.target == drawn.target && first.words == "Near the entrance",
                 "A reply answers both open requests, so the choice joins it")
         #expect(cards.isReplyFocused, "Its reply takes the keyboard to edit it")
-        await cards.choose("Near the entrance", answering: 11, in: drawn, on: server.catalog)
+        await cards.choose("Near the entrance", answering: 11, in: drawn)
         #expect(cards.addition != first, "The same choice tapped again still asks")
         #expect(cards.takeAddition(for: server.target("b")) == nil && cards.addition != nil,
                 "Another card's field leaves it")
@@ -101,8 +101,8 @@ struct InboxCardsTests {
         var announcements: [String] = []
         let cards = cards { announcements.append($0) }
         let a = server.inbox("a")
-        let composer = cards.composer(for: a, on: server.catalog)
-        #expect(composer.draft === draft && cards.composer(for: a, on: server.catalog) === composer,
+        let composer = cards.composer(for: a)
+        #expect(composer.draft === draft && cards.composer(for: a) === composer,
                 "The field edits the channel's own draft, through one session")
         cards.open(a.target)
 
@@ -137,7 +137,7 @@ struct InboxCardsTests {
         let b = server.inbox("b")
         let store = server.catalog.channel(id: "b")
         cards.open(b.target)
-        await cards.choose("Near the entrance", answering: 7, in: b, on: server.catalog)
+        await cards.choose("Near the entrance", answering: 7, in: b)
 
         try await eventually { store.sending.map(\.state) == [.notSent] }
         #expect(announcements == ["Reply sent in b"],
@@ -278,11 +278,11 @@ struct InboxCardsTests {
         let c = server.target("c")
         cards.open(c)
 
-        cards.read(through: 4, in: server.inbox("c"), on: server.catalog)
+        cards.read(through: 4, in: server.inbox("c"))
         #expect(server.inbox("c").channel.inbox.count == 1 && cards.opened == c && cards.folding == nil
                     && beats.motions == [.open],
                 "A card with something left stays open, and resizes as a read from elsewhere would")
-        cards.read(through: 5, in: server.inbox("c"), on: server.catalog)
+        cards.read(through: 5, in: server.inbox("c"))
         #expect(server.inbox("c").channel.inbox.isEmpty && beats.motions == [.open, .open],
                 "Otherwise the emptied card would jump before it folds")
         #expect(cards.opened == nil && cards.folding == c, "Read through, it folds in that same motion, as a tap does")
@@ -292,33 +292,27 @@ struct InboxCardsTests {
         #expect(cards.folding == nil)
     }
 
-    @Test func aCardYouOpenedIsReadThroughOnceNothingIsLeftForYouAndNothingIsTyped() async throws {
-        let server = try await CardServer.start(waiting: [("a", 12)], channels: ["c"],
-                                                inbox: ["c": [CardServer.message(4, in: "c")]])
+    @Test func aTapReadingTheLastMessageFoldsTheCardUnlessSomethingIsTypedOrItsReplyIsFocused() async throws {
+        let server = try await CardServer.start(channels: ["c"], inbox: ["c": [CardServer.message(4, in: "c")]])
         defer { server.end() }
         let cards = cards()
-        // However it's read, here or on another device, the list's channel comes back with nothing for you.
-        let (c, a) = (server.inbox("c"), server.inbox("a"))
-        var (readC, readA) = (c, a)
-        readC.channel.inbox = []
-        readA.channel.inbox = []
+        var c = server.inbox("c")
+        c.widget = widget(in: "c", on: server)
         cards.open(c.target)
-        #expect(!cards.isReadThrough(c, on: server.catalog) && cards.isReadThrough(readC, on: server.catalog))
-
         draft.text = "On it"
-        #expect(!cards.isReadThrough(readC, on: server.catalog), "Words you typed keep it open")
+        cards.read(through: 4, in: c)
+        #expect(cards.opened == c.target, "Words you typed keep it open")
         draft.text = ""
         cards.focusReply(c.target)
-        #expect(!cards.isReadThrough(readC, on: server.catalog), "A card with its reply focused waits for it")
+        cards.read(through: 4, in: c)
+        #expect(cards.opened == c.target, "A card with its reply focused waits for it")
         cards.lower()
-        #expect(cards.isReadThrough(readC, on: server.catalog))
-
-        cards.open(a.target)
-        #expect(cards.takeReply(from: a) && !cards.isReadThrough(readA, on: server.catalog),
-                "A reply closes its card itself, with the check, before its read empties it")
+        cards.read(through: 4, in: c)
+        #expect(cards.opened == nil && cards.folding == c.target,
+                "Otherwise it folds, even with a widget left to show, since you finished it here")
     }
 
-    @Test func aCardReadThroughIsFoldingUntilItsFoldHasPlayedUnlessItOpensAgain() async throws {
+    @Test func aCardEmptiedElsewhereStaysOpenAndOneFoldingKeepsWhatItShowedUntilItsFoldHasPlayed() async throws {
         let server = try await CardServer.start(channels: ["c"], inbox: ["c": [CardServer.message(4, in: "c")]])
         defer { server.end() }
         let cards = cards()
@@ -327,18 +321,18 @@ struct InboxCardsTests {
         readC.channel.inbox = []
         cards.open(c.target)
         beats.finish(.open)
-        #expect(!cards.isFolding(c, on: server.catalog) && cards.isFolding(readC, on: server.catalog),
-                "Read on another device, it's folding from the update that empties it, before it folds")
+        #expect(!cards.isFolding(readC) && cards.opened == c.target,
+                "Read on another device, it stays open, since only what you do in it finishes it")
 
         cards.fold(c.target)
-        #expect(cards.isFolding(readC, on: server.catalog), "and as it folds")
+        #expect(cards.isFolding(readC), "Folded, it keeps what it showed")
         cards.open(c.target)
-        #expect(!cards.isFolding(c, on: server.catalog), "Opened again, it shows what it has")
+        #expect(!cards.isFolding(c), "Opened again, it shows what it has")
         cards.fold(c.target)
         beats.finish(.open)
         beats.finish(.open)
         beats.finish(.open)
-        #expect(!cards.isFolding(readC, on: server.catalog), "Once it has folded, it's a row again")
+        #expect(!cards.isFolding(readC), "Once it has folded, it's a row again")
     }
 
     @Test func aCardIsFoldingIntoItsRowUntilThatMotionHasPlayed() async throws {
@@ -366,7 +360,7 @@ struct InboxCardsTests {
         let checks = CardChecks(animate: beats.animate, pause: beats.pause)
         let cards = cards(checks: checks)
         let a = server.inbox("a")
-        let composer = cards.composer(for: a, on: server.catalog)
+        let composer = cards.composer(for: a)
         cards.open(a.target)
         cards.focusReply(a.target)
         draft.text = "Beside the desks"
@@ -407,7 +401,7 @@ struct InboxCardsTests {
         #expect(listed() == ["c", "a", "b"], "A card folded with nothing sent lets the list go once it has")
 
         cards.open(c.target, order: order, messaging: true)
-        let composer = cards.composer(for: c, on: server.catalog)
+        let composer = cards.composer(for: c)
         draft.text = "Ship it"
         await composer.send { cards.takeReply(from: c) }
         #expect(cards.landing == c.target && listed() == ["a", "b", "c"], "The row stays put while its card lands")
@@ -417,66 +411,6 @@ struct InboxCardsTests {
         try await beats.end(.seconds(0.45))
         try await eventually { checks[c.target] == nil }
         #expect(listed() == ["c", "a", "b"], "Once the check settles, the list takes its own order")
-    }
-
-    @Test func aCardOpensOnItsInboxWhenThatHasSomethingAndOtherwiseOnItsWidget() async throws {
-        let server = try await CardServer.start(waiting: [("a", 12)], channels: ["c"])
-        defer { server.end() }
-        let widget = ChannelWidgetFile(server: server.catalog.api.baseURL, channelID: "a", channelName: "a",
-                                       artifactID: "Shipping.widget", title: "Shipping",
-                                       url: server.catalog.api.baseURL.appending(path: "api/serve/a/Shipping.widget"))
-        var waiting = server.inbox("a")
-        #expect(waiting.pages == [.inbox] && waiting.opensCard, "Without a widget, a card is its inbox")
-        waiting.widget = widget
-        #expect(waiting.pages == [.inbox, .widget], "With both, it opens on what waits and switches to the widget")
-        var quiet = server.inbox("c")
-        #expect(quiet.pages == [.inbox] && !quiet.opensCard, "A quiet row without a widget opens its channel")
-        quiet.widget = widget
-        #expect(quiet.pages == [.widget] && quiet.opensCard, "With one, it opens a card on its widget, with no switch")
-    }
-
-    @Test func aCardWithAWidgetNeverFoldsOnItsOwnThoughATapReadingItsLastMessageStillDoes() async throws {
-        let server = try await CardServer.start(channels: ["c", "q"], inbox: ["c": [CardServer.message(4, in: "c")]])
-        defer { server.end() }
-        let cards = cards()
-        var c = server.inbox("c")
-        c.widget = widget(in: "c", on: server)
-        var readC = c
-        readC.channel.inbox = []
-        cards.open(c.target)
-        #expect(!cards.isFolding(readC, on: server.catalog),
-                "Read on another device, it turns to its widget, since looking at that reads nothing")
-
-        var quiet = server.inbox("q")
-        quiet.widget = widget(in: "q", on: server)
-        cards.open(quiet.target)
-        #expect(!cards.isFolding(quiet, on: server.catalog), "A quiet card opens on its widget and stays")
-
-        cards.open(c.target)
-        cards.read(through: 4, in: c, on: server.catalog)
-        #expect(cards.opened == nil && cards.folding == c.target,
-                "Only its inbox page has messages to tap, so reading the last folds it, as it did before")
-    }
-
-    @Test func aWidgetButtonInItsCardSendsOnceThroughTheOutboxAndLandsTheCardWithTheCheck() async throws {
-        let server = try await CardServer.start(waiting: [("a", 12)])
-        defer { server.end() }
-        let checks = CardChecks(animate: beats.animate, pause: beats.pause)
-        var announcements: [String] = []
-        let cards = cards(checks: checks) { announcements.append($0) }
-        var a = server.inbox("a")
-        a.widget = widget(in: "a", on: server)
-        let button = ChannelWidget.Button(title: "What's next?", send: "What's next?")
-        cards.open(a.target)
-
-        await cards.send(button, in: a, on: server.catalog)
-        #expect(cards.landing == a.target && cards.opened == nil && checks[a.target] == .sent
-                    && announcements == ["Reply sent in a"], "It lands as a reply does")
-        #expect(server.outbox.messages(in: "a", on: server.catalog.api.baseURL).map(\.request) == [12],
-                "and settles the open request as a reply does")
-        await cards.send(button, in: a, on: server.catalog)
-        try await eventually(observing: server.mock) { server.posts.count == 1 }
-        #expect(server.posts.map(\.content) == ["What's next?"], "A tap on its way as the card closed sends nothing")
     }
 
     private func widget(in channelID: String, on server: CardServer) -> ChannelWidgetFile {
@@ -523,10 +457,10 @@ struct InboxCardsTests {
     }
 
     /// A channel's inbox, as its card shows it.
-    func inbox(_ channelID: String) -> InboxCards.Inbox {
+    func inbox(_ channelID: String) -> Inbox {
         let channel = catalog.channels.first { $0.id == channelID }!
-        return InboxCards.Inbox(target: target(channelID), channel: channel,
-                                agents: ChannelListing(catalog: catalog, openChannelIDs: []).agents(channel))
+        return Inbox(target: target(channelID), catalog: catalog, channel: channel,
+                     agents: ChannelListing(catalog: catalog, openChannelIDs: []).agents(channel))
     }
 
     private init(mock: MockTransport, catalog: ChannelCatalogStore, outbox: ChannelOutbox, log: Log, folder: URL) {

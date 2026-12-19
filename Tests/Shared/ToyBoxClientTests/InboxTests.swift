@@ -5,143 +5,80 @@ import ToyBoxKit
 @testable import ToyBoxClient
 import ToyBoxTesting
 
+/// The card, the popover, the menu bar and the Inbox page all show a channel's inbox through this, so
+/// its pages and its prompt are decided once.
 @MainActor
-@Suite("Inbox", .timeLimit(.minutes(1)))
 struct InboxTests {
-    /// A channel last active at `time` that day.
-    private func listed(_ id: String, at time: String = "08:00", inbox: [ChannelMessage] = [],
-                        group: Channel.Group? = nil) -> Channel {
-        Channel(id: id, name: id, model: .init(provider: "test", name: "test"),
-                requestSequence: inbox.last { $0.request == true }?.sequence, inbox: inbox, group: group,
-                updatedAt: "2026-10-22T\(time):00Z")
+    let folder = FileManager.default.temporaryDirectory.appending(path: "inbox-\(UUID().uuidString)")
+
+    /// A host never moves or empties under you: only what you do in an inbox finishes it.
+    @Test func aVisitOpensOnWhatWaitsAndAnInboxEmptiedElsewhereStaysWithItsSwitch() throws {
+        let catalog = ChannelCatalogStore(api: try MockTransport { _, _ in .init() }.api())
+        var channel = testState().channel
+        channel.inbox = [ChannelMessage(id: "m12", sequence: 12, timestamp: "2026-10-22T08:00:00Z",
+                                        sender: .agent("ada"), content: .text("Ship it?"), request: true)]
+        var inbox = Inbox(target: try #require(catalog.target(channel.id)), catalog: catalog, channel: channel, agents: [])
+        #expect(!inbox.switches(.init(inbox)) && inbox.shown(.init(page: .widget)) == .inbox,
+                "Without a widget it's the inbox alone")
+
+        inbox.widget = widget(for: inbox.target)
+        var visit = Inbox.Visit(inbox)
+        #expect(inbox.shown(visit) == .inbox && inbox.switches(visit), "With both, it opens on what waits")
+        var emptied = inbox
+        emptied.channel.inbox = []
+        #expect(emptied.shown(visit) == .inbox && emptied.switches(visit) && emptied.isCaughtUp(visit),
+                "Emptied elsewhere, it stays caught up under its switch")
+        visit.page = .widget
+        #expect(emptied.shown(visit) == .widget && emptied.switches(visit), "and on its widget it stays there")
+
+        let quiet = Inbox.Visit(emptied)
+        #expect(emptied.shown(quiet) == .widget && !emptied.switches(quiet) && !emptied.isCaughtUp(quiet),
+                "A quiet channel opens on its widget alone")
+        #expect(inbox.switches(quiet), "until something arrives for you")
+        #expect(emptied.isCaughtUp(Inbox.Visit()), "The Inbox page and menu bar open only inboxes with something")
     }
 
-    private func message(_ sequence: Int, at time: String, request: Bool = false) -> ChannelMessage {
-        .init(id: "m\(sequence)", sequence: sequence, timestamp: "2026-10-22T\(time):00Z", sender: .agent("lead"),
-              content: .text("Message \(sequence)"), request: request ? true : nil)
-    }
-
-    /// A server's channel list, which a test changes before the catalog reads it again.
-    private final class List: Sendable {
-        let channels: Mutex<[Channel]>
-        init(_ channels: [Channel]) { self.channels = Mutex(channels) }
-    }
-
-    private func server(_ channels: [Channel]) async throws -> (ChannelCatalogStore, List) {
-        let list = List(channels)
-        let transport = MockTransport(catalogOnly: true) { _, _ in
-            try .json(ChannelCatalog(lead: testLeadProfile, channels: list.channels.withLock { $0 }))
+    @Test func eachListedInboxComesWithItsWidgetOnceItCanBeDrawnAndAsksItsLeadByName() async throws {
+        var listed = testState().channel
+        listed.inbox = [ChannelMessage(id: "m12", sequence: 12, timestamp: "2026-10-22T08:00:00Z",
+                                       sender: .agent(listed.id), content: .text("Ship it?"), request: true)]
+        let served = ChannelCatalog(lead: testLeadProfile, channels: [listed])
+        let broken = Mutex(false)
+        let mock = MockTransport(catalogOnly: true) { request, _ in
+            guard request.url?.path.hasPrefix("/api/serve/") == true else { return try .json(served) }
+            let widget = broken.withLock { $0 } ? #"{ "small": [] }"# : #"{ "small": [{ "text": "Hi" }], "medium": [{ "text": "Hi" }] }"#
+            return MockResponse(body: Data(widget.utf8))
         }
-        let catalog = ChannelCatalogStore(api: try transport.api())
+        let catalog = ChannelCatalogStore(api: try mock.api())
         await catalog.refresh()
-        return (catalog, list)
+        let file = widget(for: try #require(catalog.target(listed.id)))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode([file]).write(to: folder.appending(path: "Widgets.json"))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let widgets = ChannelWidgets(folder: folder, session: MockTransport.session())
+        let listing = ChannelListing(catalog: catalog, openChannelIDs: [], widgets: widgets)
+        #expect(listing.inbox(listed)?.widget == nil, "Until it loads, there's no widget page")
+
+        await widgets.load(file)
+        let inbox = try #require(listing.inbox(listed))
+        #expect(inbox.widget == file && inbox.agents.map(\.name) == [testLeadProfile.name])
+        broken.withLock { $0 = true }
+        await widgets.load(file)
+        #expect(listing.inbox(listed)?.widget == nil, "A broken widget is no widget, rather than an error in the inbox")
+
+        #expect(inbox.prompt == "Reply to \(testLeadProfile.name)" && inbox.shortPrompt == "Reply")
+        var unnamed = inbox
+        unnamed.agents = []
+        #expect(unnamed.prompt == "Reply to Lead", "A lead the catalog hasn't named yet is the Lead")
+        var answered = inbox
+        answered.channel.inbox = []
+        #expect(answered.prompt == "Message the team" && answered.shortPrompt == "Message")
     }
 
-    @Test func requestsComeFirstThenTheMostRecentlyActiveAcrossServersLeavingOutQuietAndArchivedChannels() async throws {
-        let (work, _) = try await server([
-            listed("told", at: "10:00", inbox: [message(4, at: "10:00")]),
-            listed("asked", at: "09:00", inbox: [message(6, at: "09:00", request: true)]),
-            listed("quiet", at: "12:00"),
-            listed("shelved", at: "12:00", inbox: [message(9, at: "12:00", request: true)], group: .archived),
-        ])
-        let (home, _) = try await server([
-            listed("newest", at: "11:00", inbox: [message(3, at: "08:00", request: true), message(5, at: "11:00")]),
-            listed("older", at: "07:00", inbox: [message(2, at: "07:00")]),
-        ])
-
-        let groups = try #require(Inbox().groups(in: [work, home]))
-
-        #expect(groups.map(\.channel.id) == ["newest", "asked", "told", "older"])
-        #expect(groups.map { $0.channel.attention == .waiting } == [true, true, false, false])
-        #expect(groups.map { $0.catalog === work } == [false, true, true, false])
-    }
-
-    @Test func theChannelYouAreInNeverMovesUntilYouPickAnotherOrItLeaves() async throws {
-        let (catalog, list) = try await server([
-            listed("asked", at: "09:00", inbox: [message(6, at: "09:00", request: true)]),
-            listed("told", at: "10:00", inbox: [message(4, at: "10:00")]),
-            listed("later", at: "07:00"),
-        ])
-        let inbox = Inbox()
-        let opened = try #require(inbox.groups(in: [catalog]))
-        #expect(inbox.selected(in: opened)?.channel.id == "asked", "Opening the page starts at the first channel.")
-
-        // The request is answered, and a newer request arrives elsewhere, which sorts first.
-        list.channels.withLock { $0 = [listed("asked", at: "11:00"), listed("told", at: "10:00", inbox: [message(4, at: "10:00")]),
-                              listed("later", at: "12:00", inbox: [message(8, at: "12:00", request: true)])] }
-        await catalog.refresh()
-        let answered = try #require(inbox.groups(in: [catalog]))
-        #expect(answered.map(\.channel.id) == ["later", "asked", "told"])
-        let yours = try #require(inbox.selected(in: answered))
-        #expect(yours.channel.id == "asked" && yours.channel.inbox.isEmpty,
-                "Yours stays, caught up, while one that arrives later joins the list without moving you.")
-        #expect(inbox.next(in: answered)?.channel.id == "later", "Next goes to the first other channel with something.")
-
-        inbox.selection = answered[2].target
-        let picked = try #require(inbox.groups(in: [catalog]))
-        #expect(picked.map(\.channel.id) == ["later", "told"], "An emptied channel leaves once you pick another.")
-        #expect(inbox.selected(in: picked)?.channel.id == "told")
-
-        list.channels.withLock { $0.removeAll { $0.id == "told" } }
-        await catalog.refresh()
-        let deleted = try #require(inbox.groups(in: [catalog]))
-        #expect(inbox.selected(in: deleted)?.channel.id == "later", "After yours is deleted, the first is yours.")
-        #expect(Inbox().groups(in: [catalog])?.map(\.channel.id) == ["later"])
-    }
-
-    @Test func aListThatShowsNoChannelKeepsOnlyTheOneYouPickOnceItEmpties() async throws {
-        let (catalog, list) = try await server([
-            listed("asked", at: "09:00", inbox: [message(6, at: "09:00", request: true)]),
-            listed("told", at: "10:00", inbox: [message(4, at: "10:00")]),
-        ])
-        let menu = Inbox()
-        #expect(menu.groups(in: [catalog])?.map(\.channel.id) == ["asked", "told"])
-
-        list.channels.withLock { $0[0] = listed("asked", at: "11:00") }
-        await catalog.refresh()
-        #expect(menu.groups(in: [catalog])?.map(\.channel.id) == ["told"],
-                "Like the menu bar's list, it keeps no channel it hasn't shown.")
-
-        menu.selection = try #require(menu.groups(in: [catalog])?.first).target
-        list.channels.withLock { $0[1] = listed("told", at: "12:00") }
-        await catalog.refresh()
-        #expect(menu.groups(in: [catalog])?.map(\.channel.id) == ["told"], "The one you pick stays once it empties.")
-    }
-
-    @Test func thePageNeverSaysYouAreCaughtUpBeforeEveryServerAnswersButShowsWhatOneHas() async throws {
-        let (quiet, _) = try await server([listed("quiet")])
-        let silent = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in
-            throw URLError(.cannotConnectToHost)
-        }.api())
-        #expect(Inbox().groups(in: [quiet, silent]) == nil)
-
-        await silent.refresh()
-        #expect(silent.connection == .cannotConnect)
-        #expect(Inbox().groups(in: [quiet, silent])?.isEmpty == true)
-
-        let (asked, _) = try await server([listed("asked", inbox: [message(6, at: "09:00", request: true)])])
-        let waiting = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in try .json([String]()) }.api())
-        #expect(Inbox().groups(in: [waiting, asked])?.map(\.channel.id) == ["asked"],
-                "A server's channels show as soon as it answers.")
-    }
-
-    @Test func theMarkShowsTheRequestWhileAnyChannelNeedsYouThenTheDotUntilAllAreCaughtUp() async throws {
-        let unanswered = ChannelCatalogStore(api: try MockTransport(catalogOnly: true) { _, _ in try .json([String]()) }.api())
-        #expect(Inbox.attention(in: [unanswered]) == nil, "Says nothing before a server answers.")
-        let (catalog, list) = try await server([
-            listed("Pixels", inbox: [message(6, at: "09:00", request: true)]),
-            listed("Thrush", inbox: [message(4, at: "10:00")]),
-            listed("Shelved", inbox: [message(9, at: "12:00", request: true)], group: .archived),
-            listed("Quiet"),
-        ])
-        #expect(Inbox.attention(in: [unanswered, catalog]) == .waiting, "A loaded server needn't wait on another.")
-
-        list.channels.withLock { $0.removeFirst() }
-        await catalog.refresh()
-        #expect(Inbox.attention(in: [catalog]) == .unread, "An archived channel's request doesn't count.")
-
-        list.channels.withLock { $0.removeFirst() }
-        await catalog.refresh()
-        #expect(Inbox.attention(in: [catalog]) == nil)
+    private func widget(for target: ChannelTarget) -> ChannelWidgetFile {
+        let server = URL(string: target.serverURL)!
+        return ChannelWidgetFile(server: server, channelID: target.channelID, channelName: target.channelID,
+                                 artifactID: "Shipping.widget", title: "Shipping",
+                                 url: server.appending(path: "api/serve/\(target.channelID)/Shipping.widget"))
     }
 }

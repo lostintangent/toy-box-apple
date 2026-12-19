@@ -5,10 +5,10 @@ import ToyBoxClient
 /// widget by its title and keeping the inbox's count while the widget shows. A card shows it only while
 /// it has both pages.
 public struct InboxPagePicker: View {
-    let inbox: InboxCards.Inbox
-    @Binding var page: InboxCards.Inbox.Page
+    let inbox: Inbox
+    @Binding var page: Inbox.Page
 
-    public init(inbox: InboxCards.Inbox, page: Binding<InboxCards.Inbox.Page>) {
+    public init(inbox: Inbox, page: Binding<Inbox.Page>) {
         self.inbox = inbox
         _page = page
     }
@@ -16,8 +16,8 @@ public struct InboxPagePicker: View {
     public var body: some View {
         Picker("Page", selection: $page) {
             // An inbox emptied while the switch shows is just "Inbox", never "Inbox 0".
-            Text(inbox.messages.isEmpty ? "Inbox" : "Inbox \(inbox.messages.count)").tag(InboxCards.Inbox.Page.inbox)
-            Text(inbox.widget?.title ?? "").tag(InboxCards.Inbox.Page.widget)
+            Text(inbox.messages.isEmpty ? "Inbox" : "Inbox \(inbox.messages.count)").tag(Inbox.Page.inbox)
+            Text(inbox.widget?.title ?? "").tag(Inbox.Page.widget)
         }
         .pickerStyle(.segmented)
         .labelsHidden()

@@ -48,6 +48,13 @@ public final class ChannelWidgets {
         files.first { $0.target == target }
     }
 
+    /// The channel's widget once its last load can be drawn, as its inbox shows it. One that's broken or
+    /// hasn't loaded yet is no widget there, and only its Home Screen widget and its file say why.
+    public func drawable(for target: ChannelTarget) -> ChannelWidgetFile? {
+        guard let file = file(for: target), case .success = loads[file.id]?.widget else { return nil }
+        return file
+    }
+
     /// The widget as last loaded, to draw at once.
     public func loaded(_ file: ChannelWidgetFile) -> ChannelWidgetFile.Loaded? {
         loads[file.id]

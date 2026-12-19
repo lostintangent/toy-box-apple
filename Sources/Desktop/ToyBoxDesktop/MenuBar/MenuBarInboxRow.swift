@@ -7,7 +7,7 @@ import ToyBoxUI
 /// sidebar row: its mark, name, and folder or purpose, the reply bubble while it needs you or else
 /// the unread dot, and a chevron, since clicking it shows the channel's inbox in place.
 struct MenuBarInboxRow: View {
-    let group: Inbox.Group
+    let inbox: Inbox
     /// The one highlight the pointer and the arrow keys share.
     let isHighlighted: Bool
     let onHover: () -> Void
@@ -16,17 +16,17 @@ struct MenuBarInboxRow: View {
     static let padding: CGFloat = 8
 
     var body: some View {
-        let channel = group.channel
+        let channel = inbox.channel
         Button(action: open) {
             HStack(spacing: 8) {
-                ChannelMark(channel.avatar, api: group.catalog.api, size: 24)
+                ChannelMark(channel.avatar, api: inbox.catalog.api, size: 24)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(channel.name).font(.system(size: 13, weight: .medium))
                     detail(channel)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                ChannelAttentionMark(group.channel.attention == .waiting ? .waiting : .unread, font: .system(size: 13))
+                ChannelAttentionMark(inbox.channel.attention == .waiting ? .waiting : .unread, font: .system(size: 13))
                     .frame(minWidth: 16, minHeight: 16)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))

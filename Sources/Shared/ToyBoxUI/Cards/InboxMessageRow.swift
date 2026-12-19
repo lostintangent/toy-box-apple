@@ -9,8 +9,7 @@ import ToyBoxKit
 /// and choices. Each app sets its own words, attachments and sizes.
 package struct InboxMessageRow<Words: View, Attachments: View>: View {
     let message: ChannelMessage
-    let inbox: InboxCards.Inbox
-    let catalog: ChannelCatalogStore
+    let inbox: Inbox
     let style: InboxMessageStyle
     let now: Date
     let onRead: () -> Void
@@ -20,11 +19,11 @@ package struct InboxMessageRow<Words: View, Attachments: View>: View {
     let attachments: Attachments
     @Environment(\.colorScheme) private var colorScheme
 
-    package init(message: ChannelMessage, inbox: InboxCards.Inbox, catalog: ChannelCatalogStore,
-                 style: InboxMessageStyle, now: Date, onRead: @escaping () -> Void,
-                 onChoose: @escaping (String) -> Void, @ViewBuilder words: @escaping (TranscriptSurface) -> Words,
+    package init(message: ChannelMessage, inbox: Inbox, style: InboxMessageStyle, now: Date,
+                 onRead: @escaping () -> Void, onChoose: @escaping (String) -> Void,
+                 @ViewBuilder words: @escaping (TranscriptSurface) -> Words,
                  @ViewBuilder attachments: () -> Attachments) {
-        (self.message, self.inbox, self.catalog, self.style, self.now) = (message, inbox, catalog, style, now)
+        (self.message, self.inbox, self.style, self.now) = (message, inbox, style, now)
         (self.onRead, self.onChoose, self.words) = (onRead, onChoose, words)
         self.attachments = attachments()
     }
@@ -123,8 +122,9 @@ package struct InboxMessageRow<Words: View, Attachments: View>: View {
                 if !message.text.isEmpty { text(on: .pendingAgent) }
                 if hasAttachments { attachments }
                 TranscriptRequestActions(
-                    message, channelID: inbox.channel.id, agents: inbox.agents, isConnected: catalog.phase.failure == nil,
-                    sends: catalog.choiceSends(answering: message.sequence, in: inbox.channel.id),
+                    message, channelID: inbox.channel.id, agents: inbox.agents,
+                    isConnected: inbox.catalog.phase.failure == nil,
+                    sends: inbox.catalog.choiceSends(answering: message.sequence, in: inbox.channel.id),
                     spacing: style.choices.spacing, onChoose: onChoose)
                     .controlSize(.small)
                     .font(style.choices.font)

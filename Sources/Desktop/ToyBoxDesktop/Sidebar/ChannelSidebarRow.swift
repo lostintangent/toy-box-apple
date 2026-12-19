@@ -99,7 +99,7 @@ private struct ChannelSidebarRowContent: View {
             .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isPressed) { _, pressed, _ in pressed = true })
             .popover(isPresented: Binding(get: { isOpen }, set: { if !$0 { row.inbox?.isOpen = false } }),
                      arrowEdge: .trailing) {
-                row.inbox?.popover(channel, agents: row.agents, isHovered: $isPopoverHovered)
+                row.inbox?.popover(isHovered: $isPopoverHovered)
             }
             .task(id: hovers) {
                 guard hovers, row.inbox != nil,

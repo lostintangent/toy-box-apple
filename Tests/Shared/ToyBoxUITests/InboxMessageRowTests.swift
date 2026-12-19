@@ -11,8 +11,8 @@ struct InboxMessageRowTests {
     @Test func aRequestWithoutWordsCentersItsMarkWhereItsWordsWouldStart() throws {
         let catalog = ChannelCatalogStore(api: try MockTransport { _, _ in .init() }.api())
         let channel = testState().channel
-        let inbox = InboxCards.Inbox(target: try #require(ChannelTarget(serverURL: "http://localhost", channelID: channel.id)),
-                                     channel: channel, agents: [])
+        let inbox = Inbox(target: try #require(ChannelTarget(serverURL: "http://localhost", channelID: channel.id)),
+                          catalog: catalog, channel: channel, agents: [])
         let style = InboxMessageStyle(gutter: 22, mark: 16, dot: 7, symbol: .system(size: 13), body: .system(size: 14),
                                       caption: .system(size: 12), avatar: 16, label: .black, secondary: .gray,
                                       bubble: (spacing: 8, inset: 10),
@@ -22,7 +22,7 @@ struct InboxMessageRowTests {
                 id: "m1", sequence: 1, timestamp: "2026-10-01T00:00:00Z", sender: .agent(channel.id), content: .text(text),
                 request: true, attachments: [ChannelAttachment(url: "http://localhost/a.png", mimeType: "image/png")],
                 replies: ["Yes", "Not yet"])
-            let row = InboxMessageRow(message: request, inbox: inbox, catalog: catalog, style: style, now: .now,
+            let row = InboxMessageRow(message: request, inbox: inbox, style: style, now: .now,
                                       onRead: {}, onChoose: { _ in }) { _ in
                 Text(text).font(.system(size: 14))
             } attachments: {

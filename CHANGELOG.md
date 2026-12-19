@@ -10,6 +10,7 @@
 
 - Tapping a channel's time or › now opens its conversation straight away, even when the channel has a card waiting for you.
 - A button on a channel's widget now says Sent the moment you tap it, instead of pulsing while your server answers.
+- A card you have open no longer folds away when its messages are read or answered somewhere else, like on your Mac. It tells you you're caught up, so it never disappears from under you.
 
 ## iPhone 0.1.80
 
