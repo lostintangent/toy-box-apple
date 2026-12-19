@@ -561,7 +561,6 @@ private struct ChannelWidgetButton<Action: View>: View {
             Image(systemName: symbol)
             Text(title)
         }
-        .contentTransition(.interpolate)
         .modifier(ChannelWidgetCapsule(tint: tint))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(button.title), \(Text(spoken))"))
