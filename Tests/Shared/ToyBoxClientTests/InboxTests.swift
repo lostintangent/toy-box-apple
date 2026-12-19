@@ -66,13 +66,13 @@ struct InboxTests {
         await widgets.load(file)
         #expect(listing.inbox(listed)?.widget == nil, "A broken widget is no widget, rather than an error in the inbox")
 
-        #expect(inbox.prompt == "Reply to \(testLeadProfile.name)" && inbox.shortPrompt == "Reply")
+        #expect(inbox.prompt.text == "Reply to \(testLeadProfile.name)" && inbox.prompt.short == "Reply")
         var unnamed = inbox
         unnamed.agents = []
-        #expect(unnamed.prompt == "Reply to Lead", "A lead the catalog hasn't named yet is the Lead")
+        #expect(unnamed.prompt.text == "Reply to Lead", "A lead the catalog hasn't named yet is the Lead")
         var answered = inbox
         answered.channel.inbox = []
-        #expect(answered.prompt == "Message the team" && answered.shortPrompt == "Message")
+        #expect(answered.prompt.text == "Message the team" && answered.prompt.short == "Message")
     }
 
     private func widget(for target: ChannelTarget) -> ChannelWidgetFile {

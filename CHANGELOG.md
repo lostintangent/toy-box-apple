@@ -11,6 +11,7 @@
 - Tapping a channel's time or › now opens its conversation straight away, even when the channel has a card waiting for you.
 - A button on a channel's widget now says Sent the moment you tap it, instead of pulsing while your server answers.
 - A card you have open no longer folds away when its messages are read or answered somewhere else, like on your Mac. It tells you you're caught up, so it never disappears from under you.
+- When a channel asks you something, the message field now names the lead you're replying to, so you know who'll read your answer.
 
 ## iPhone 0.1.80
 
@@ -146,6 +147,7 @@
 - Once you answer a question, the conversation and the Dock badge stop asking for your reply right away, even while a weak connection is still sending it, and ask again only if your reply couldn't be sent.
 - Right-clicking a channel in the sidebar now puts Pin, Archive and Edit at the top of its menu, so they're the first things you reach.
 - If you move away while a Talk note is still sending, what you said now waits in that channel's draft instead of being lost.
+- When a channel asks you something, the message field and Quick Send now name the lead you're replying to, so you know who'll read your answer.
 
 ## iPhone 0.1.67
 

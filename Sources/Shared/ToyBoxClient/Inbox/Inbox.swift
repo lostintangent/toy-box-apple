@@ -82,15 +82,9 @@ public struct Inbox: Equatable, Identifiable, Sendable {
         return read
     }
 
-    /// The reply's prompt: to the lead while the channel asks you something, else to the team.
-    public var prompt: String {
-        guard !channel.requests.isEmpty else { return "Message the team" }
-        return "Reply to \(agents.first { $0.id == channel.id }?.name ?? "Lead")"
-    }
-
-    /// What the prompt drops to where it doesn't fit.
-    public var shortPrompt: String {
-        channel.requests.isEmpty ? "Message" : "Reply"
+    /// The reply's prompt.
+    public var prompt: ComposerPrompt {
+        ComposerPrompt(asking: !channel.requests.isEmpty, lead: agents.first { $0.id == channel.id }?.name)
     }
 
     /// The member who sent a message, or nil for the lead, the channel's usual voice, which the inbox
