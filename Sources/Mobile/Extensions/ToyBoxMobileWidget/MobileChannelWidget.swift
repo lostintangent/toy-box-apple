@@ -152,7 +152,8 @@ struct MobileChannelWidgetContent: View {
         Group {
             switch entry.state {
             case .showing(let widget, let loaded):
-                ChannelWidgetContent(widget, size: family == .systemMedium ? .medium : .small, date: entry.date,
+                ChannelWidgetContent(widget, title: entry.file?.title ?? "", size: family == .systemMedium ? .medium : .small,
+                                     date: entry.date,
                                      staleSince: loaded.isStale ? loaded.fetchedAt : nil, images: loaded.images,
                                      margins: margins) { side in
                     if let avatar = loaded.avatar {

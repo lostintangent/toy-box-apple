@@ -1,7 +1,5 @@
 {
-  "title": "Shipping",
   "tint": "cyan",
-  "asOf": "2026-12-18T13:50:00-08:00",
   "small": [
     { "text": "Next TestFlight" },
     { "value": "0.1.79" },

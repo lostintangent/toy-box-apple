@@ -1,7 +1,5 @@
 {
-  "title": "Holiday",
   "tint": "green",
-  "asOf": "2026-12-18T11:50:00-10:00",
   "small": [
     { "countdown": "2026-12-25T00:00:00-10:00", "label": "to Christmas" },
     { "list": [

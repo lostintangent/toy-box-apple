@@ -54,7 +54,7 @@ struct ChannelWidgetsTests {
 
     @Test func loadingShrinksItsImagesAndShowsTheLastCopyOutOfDateWhileTheServerIsAway() async throws {
         let reachable = Mutex(true)
-        let widget = Data(#"{ "title": "Shearwater", "small": [{ "image": "Specimen.png", "label": "Specimen" }], "medium": [{ "text": "Hi" }] }"#.utf8)
+        let widget = Data(#"{ "small": [{ "image": "Specimen.png", "label": "Specimen" }], "medium": [{ "text": "Hi" }] }"#.utf8)
         let transport = MockTransport { request, _ in
             guard reachable.withLock({ $0 }) else { throw URLError(.cannotConnectToHost) }
             switch request.url?.path {
@@ -70,7 +70,7 @@ struct ChannelWidgetsTests {
         let fetchedAt = Date(timeIntervalSince1970: 1_000)
 
         let loaded = try #require(await file.load(maxPixelSize: 64, cache: folder, session: MockTransport.session(), now: fetchedAt))
-        #expect(try loaded.widget.get().title == "Shearwater" && !loaded.isStale)
+        #expect(try loaded.widget.get().small == [.image(.init(path: "Specimen.png", label: "Specimen"))] && !loaded.isStale)
         #expect(loaded.images["Specimen.png"].map { ($0.width, $0.height) } ?? (0, 0) == (64, 32),
                 "Its image comes shrunk to the widget, within its memory")
         #expect(loaded.avatar.map { max($0.width, $0.height) } ?? 0 <= 96)
@@ -87,7 +87,7 @@ struct ChannelWidgetsTests {
     }
 
     @Test func aFileWithAProblemLoadsItsProblem() async throws {
-        let transport = MockTransport { _, _ in MockResponse(body: Data(#"{ "title": "Holiday" }"#.utf8)) }
+        let transport = MockTransport { _, _ in MockResponse(body: Data(#"{ "tint": "green" }"#.utf8)) }
         let server = try #require(URL(string: transport.address()))
         let file = ChannelWidgetFile(server: server, channelID: "a", channelName: "a", artifactID: "Holiday.widget",
                                      title: "Holiday", url: server.appending(path: "api/serve/a/Holiday.widget"))

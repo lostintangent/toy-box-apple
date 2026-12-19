@@ -72,7 +72,8 @@ struct ArtifactWidgetPage: View {
 
     private func preview(_ widget: ChannelWidget, size: ChannelWidget.Size, date: Date) -> some View {
         let frame = Self.frame(size, in: width)
-        return ChannelWidgetContent(widget, size: size, date: date, images: images, margins: Self.margins) { side in
+        return ChannelWidgetContent(widget, title: title, size: size, date: date, images: images,
+                                    margins: Self.margins) { side in
             ChannelMark(avatar, api: api, size: side)
         } action: { button in
             Button(button.title) {}.accessibilityRemoveTraits(.isButton)
