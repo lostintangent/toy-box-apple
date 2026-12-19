@@ -114,7 +114,7 @@ private struct ChannelWidgetShortest: Layout {
 /// the last ones drop whole rather than truncate, and when even the first can't fit, the first that can
 /// shows alone. A list, a figure and columns keep their place in that order by their first item, number
 /// or shortest column, and a closing button shares the bottom line with the text before it when both fit.
-private struct ChannelWidgetStack<Header: View, Action: View>: View {
+struct ChannelWidgetStack<Header: View, Action: View>: View {
     let blocks: [ChannelWidget.Block]
     let date: Date
     /// A big value alone in a small widget, drawn larger.
@@ -126,6 +126,8 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
     /// Shows at least one block, for a panel that otherwise gives its room to a picture.
     var requiresBlock = false
     @ViewBuilder let header: () -> Header
+    @Environment(\.channelWidgetGrows) private var grows
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Item {
         case block(ChannelWidget.Block)
@@ -144,7 +146,8 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
     var body: some View {
         let items = items
         ViewThatFits(in: .vertical) {
-            ForEach(Self.arrangements(of: items.count, requiringOne: requiresBlock), id: \.self) { shown in
+            ForEach(grows ? [Array(items.indices)] : Self.arrangements(of: items.count, requiringOne: requiresBlock),
+                    id: \.self) { shown in
                 VStack(alignment: .leading, spacing: 0) {
                     header().layoutPriority(Double(shown.count + 1))
                     ForEach(shown.indices, id: \.self) { position in
@@ -179,6 +182,16 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
         switch item {
         case .block(.list(let list)):
             ChannelWidgetList(list: list, date: date)
+        case .block(.columns(let blocks)) where grows && typeSize.isAccessibilitySize:
+            // In the app, where there's no fixed height, columns too narrow to read stack instead.
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(blocks.indices, id: \.self) { column in
+                    ChannelWidgetStack<EmptyView, Action>(blocks: blocks[column], date: date, prominent: false,
+                                                          lead: lead, images: images, buttons: buttons) { EmptyView() }
+                }
+            }
+        case .block(.columns(let blocks)) where grows:
+            columns(blocks)
         case .block(.columns(let blocks)):
             ZStack(alignment: .topLeading) {
                 ChannelWidgetShortest(sharing: blocks.count) {
@@ -322,8 +335,19 @@ private struct ChannelWidgetFigure<Figure: View>: View {
     let spokenLabel: String
     let leads: Bool
     @ViewBuilder let figure: () -> Figure
+    @Environment(\.channelWidgetGrows) private var grows
 
     var body: some View {
+        if grows {
+            labeled
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spokenLabel)
+        } else {
+            fitted
+        }
+    }
+
+    private var fitted: some View {
         ViewThatFits(in: .horizontal) {
             ZStack(alignment: .topLeading) {
                 if leads { number.hidden() } else { labeled.hidden() }
@@ -423,10 +447,13 @@ private struct ChannelWidgetList: View {
     let list: ChannelWidget.List
     let date: Date
     @Environment(\.calendar) private var calendar
+    @Environment(\.channelWidgetGrows) private var grows
 
     var body: some View {
         let shown = list.shown(at: date, calendar: calendar)
-        if shown.items.isEmpty {
+        if grows {
+            content(heading: shown.heading, items: shown.items, showsTimes: list.isTimed, spokenHeading: nil)
+        } else if shown.items.isEmpty {
             content(heading: shown.heading, items: [], showsTimes: false, spokenHeading: nil)
         } else {
             // Its first item holds its place like any block, so later blocks drop first, and its heading,
@@ -536,12 +563,17 @@ struct ChannelWidgetButtons<Action: View> {
 private struct ChannelWidgetButton<Action: View>: View {
     let button: ChannelWidget.Button
     let buttons: ChannelWidgetButtons<Action>
+    @Environment(\.channelWidgetGrows) private var grows
 
     var body: some View {
-        // Its whole title or nothing, like every block.
-        ViewThatFits(in: .horizontal) {
-            capsule.fixedSize()
-            ChannelWidgetTooWide()
+        if grows {
+            capsule.fixedSize(horizontal: false, vertical: true)
+        } else {
+            // Its whole title or nothing, like every block.
+            ViewThatFits(in: .horizontal) {
+                capsule.fixedSize()
+                ChannelWidgetTooWide()
+            }
         }
     }
 
@@ -631,17 +663,22 @@ package struct ChannelWidgetCapsule: ViewModifier {
 
     package static func ink(_ tint: Color, in environment: EnvironmentValues) -> Color {
         let fill = fill(tint).resolve(in: environment)
-        return tint.readable(on: ChannelWidgetSurface.all(in: environment.colorScheme).map(fill.over), in: environment)
+        let surfaces = ChannelWidgetSurface.all(in: environment.colorScheme, inApp: environment.channelWidgetGrows)
+        return tint.readable(on: surfaces.map(fill.over), in: environment)
     }
 }
 
 /// What a widget can sit on in each appearance: black or the system's dark gray in Dark, and white or its
-/// grouped gray in Light, since the Home Screen and the app's preview differ.
+/// grouped gray in Light, since the Home Screen and the app's preview differ. In the app it sits on a card
+/// or a popover's glass, which can be lighter in Dark and darker in Light, up to the system's third gray.
 package enum ChannelWidgetSurface {
-    package static func all(in scheme: ColorScheme) -> [Color.Resolved] {
-        scheme == .dark
-            ? [.init(red: 0, green: 0, blue: 0), .init(red: 0.11, green: 0.11, blue: 0.118)]
-            : [.init(red: 1, green: 1, blue: 1), .init(red: 0.949, green: 0.949, blue: 0.969)]
+    package static func all(in scheme: ColorScheme, inApp: Bool = false) -> [Color.Resolved] {
+        switch (scheme, inApp) {
+        case (.dark, false): [.init(red: 0, green: 0, blue: 0), .init(red: 0.11, green: 0.11, blue: 0.118)]
+        case (.dark, true): [.init(red: 0, green: 0, blue: 0), .init(red: 0.282, green: 0.282, blue: 0.29)]
+        case (_, false): [.init(red: 1, green: 1, blue: 1), .init(red: 0.949, green: 0.949, blue: 0.969)]
+        case (_, true): [.init(red: 1, green: 1, blue: 1), .init(red: 0.82, green: 0.82, blue: 0.839)]
+        }
     }
 }
 
@@ -684,9 +721,13 @@ extension Color.Resolved {
 private struct ChannelWidgetPicture: View {
     let image: ChannelWidget.Image
     let images: [String: CGImage]
+    @Environment(\.channelWidgetGrows) private var grows
 
     var body: some View {
-        if let picture = images[image.path] {
+        if let picture = images[image.path], grows {
+            // In the app the whole picture shows, at its own shape.
+            Image(picture, scale: 1, label: Text(image.label)).resizable().scaledToFit()
+        } else if let picture = images[image.path] {
             Image(picture, scale: 1, label: Text(image.label))
                 .resizable()
                 .widgetAccentedRenderingMode(.desaturated)
@@ -722,7 +763,7 @@ extension ChannelWidget.Tint {
     }
 }
 
-private extension ChannelWidget.Block {
+extension ChannelWidget.Block {
     /// Its values and countdowns, in the lead's order.
     var figures: [ChannelWidget.Block] {
         switch self {
