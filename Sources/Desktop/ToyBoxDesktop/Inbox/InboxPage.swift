@@ -6,13 +6,16 @@ import ToyBoxUI
 /// One channel's inbox at a time, across every server, starting at the first waiting for a reply.
 /// Its name is the toolbar's glass title menu, as in a channel window, which switches to any other
 /// channel with something for you. Choosing one reads nothing, and the reply goes to that channel's
-/// draft. Once it empties, Next goes to the next channel with something for you.
+/// draft. Once it empties, Next goes to the next channel with something for you. A channel with a
+/// widget has a switch to it at the end of the toolbar, as the menu bar has at the end of its heading.
 struct InboxPage: View {
     @Environment(AppModel.self) private var model
     /// Kept by whoever shows the page until the person leaves it.
     let inbox: Inbox
     let titleFit: ChannelTitleFit
     let open: (ChannelTarget) -> Void
+    /// The channel whose widget you switched to, so any other opens on its inbox.
+    @ViewState private var onWidget: ChannelTarget?
 
     var body: some View {
         let groups = inbox.groups(in: model.servers.shown, open: model.openChannels)
@@ -50,6 +53,13 @@ struct InboxPage: View {
                 }
                 .visibilityPriority(.high)
                 ToolbarSpacer(.flexible)
+                let pages = pages(of: selected)
+                if pages.switches(on: page(of: selected).wrappedValue) {
+                    ToolbarItem(placement: .primaryAction) {
+                        InboxPagePicker(inbox: pages, page: page(of: selected))
+                    }
+                    ToolbarSpacer(.fixed)
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Open Channel", systemImage: "arrow.up.forward.square") { open(selected.target) }
                         .help("Open \(selected.channel.name)")
@@ -64,7 +74,9 @@ struct InboxPage: View {
                 ForEach(model.servers.shown.filter(\.connection.isFailing), id: \.api.baseURL) { catalog in
                     InboxServerProblem(catalog: catalog)
                 }
-                ChannelInbox(inbox: group.inbox, catalog: group.catalog, select: { open(group.target) },
+                let pages = pages(of: group)
+                ChannelInbox(inbox: pages, catalog: group.catalog, page: pages.shown(page(of: group).wrappedValue),
+                             select: { open(group.target) },
                              next: next.map { next in .init(channel: next.channel.name) { inbox.selection = next.target } })
             }
             .frame(maxWidth: 720, alignment: .leading)
@@ -74,6 +86,18 @@ struct InboxPage: View {
         }
         // Each channel starts at its top.
         .id(group.target)
+    }
+
+    /// The channel's inbox with its widget, which is a page of its own.
+    private func pages(of group: Inbox.Group) -> InboxCards.Inbox {
+        var inbox = group.inbox
+        inbox.widget = model.widgets.file(for: group.target)
+        return inbox
+    }
+
+    private func page(of group: Inbox.Group) -> Binding<InboxCards.Inbox.Page> {
+        Binding(get: { onWidget == group.target ? .widget : .inbox },
+                set: { onWidget = $0 == .widget ? group.target : nil })
     }
 
     /// The title's second line, naming the page and the channel's server.
