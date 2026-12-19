@@ -182,7 +182,9 @@ struct MobileChannelWidgetContent: View {
                     }
                 } tap: { entry.tap($0) } action: { button in
                     if let file = entry.file {
-                        Button(intent: SendToChannelIntent(button, in: file)) { Text(button.title) }
+                        Toggle(isOn: entry.tap(button) != .ready, intent: SendToChannelIntent(button, in: file)) {
+                            Text(button.title)
+                        }
                     }
                 }
             case .invalid(let problem):
