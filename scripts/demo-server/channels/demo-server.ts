@@ -85,7 +85,8 @@ function demoWidgets(): boolean {
   throw new Error(`TOY_BOX_DEMO_WIDGETS must be 1, not "${value}"`);
 }
 
-const widgetNames = ['Holiday', 'Shipping', 'Shearwater'];
+// Newest first, so Shipping, the one with a button, is studio-demo's widget.
+const widgetNames = ['Shipping', 'Holiday', 'Shearwater'];
 const widgetFolder = path.join(import.meta.dir, '..', '..', '..', 'Tests', 'Shared', 'ToyBoxKitTests', 'Fixtures', 'Widgets');
 
 function widgetResources(now: number): [string, Resource][] {
@@ -147,9 +148,10 @@ export function loadDemoFixture(): FixtureSnapshot {
     snapshot.revision++;
   }
   if (demoWidgets()) {
-    for (const name of widgetNames) {
+    for (const [index, name] of widgetNames.entries()) {
+      const sharedAt = new Date(Date.parse(snapshot.channel.updatedAt) - index * 60_000).toISOString();
       snapshot.artifacts.push({ id: `machine:/demo/${name}.widget`, file: { kind: 'machine', path: `/demo/${name}.widget` },
-        title: name, sharedAt: snapshot.channel.updatedAt, url: `/api/serve/machine/demo/${name}.widget` });
+        title: name, sharedAt, url: `/api/serve/machine/demo/${name}.widget` });
     }
   }
   snapshot.bookmarks = demoBookmarks([9, 15]);
