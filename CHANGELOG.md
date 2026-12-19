@@ -2,6 +2,10 @@
 
 ## iPhone 0.1.81
 
+### Features
+
+- A channel's widget now lives in its card in your channel list too, beside anything new, so you can check it and tap its buttons without going to your Home Screen. A channel with nothing new opens straight to its widget.
+
 ### Bugs/Polish
 
 - Tapping a channel's time or › now opens its conversation straight away, even when the channel has a card waiting for you.

@@ -215,11 +215,14 @@ package struct CardLayout: Layout {
     let placement: CardPlacement
     let x: CGFloat
     let isLifted: Bool
+    /// A lifted card's top held where it was, as a card switching pages holds it, so only its bottom moves.
+    let top: CGFloat?
 
-    package init(placement: CardPlacement, x: CGFloat, isLifted: Bool) {
+    package init(placement: CardPlacement, x: CGFloat, isLifted: Bool, top: CGFloat? = nil) {
         self.placement = placement
         self.x = x
         self.isLifted = isLifted
+        self.top = top
     }
 
     package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -228,7 +231,7 @@ package struct CardLayout: Layout {
 
     package func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for card in subviews {
-            let top = isLifted ? placement.top(height: card.sizeThatFits(.unspecified).height) : placement.row.minY
+            let top = isLifted ? self.top ?? placement.top(height: card.sizeThatFits(.unspecified).height) : placement.row.minY
             card.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + top), proposal: .unspecified)
         }
     }
