@@ -83,6 +83,14 @@ struct ChannelWidgetEntry: TimelineEntry {
     var file: ChannelWidgetFile?
     /// Opens the widget's channel.
     var url: URL?
+    /// How each of its buttons' last tap went.
+    var taps: ChannelWidgetTaps?
+
+    /// How `button`'s last tap shows at this entry's date.
+    func tap(_ button: ChannelWidget.Button) -> ChannelWidget.Button.Tap.State {
+        guard let taps, let file else { return .ready }
+        return taps.state(of: button, in: file, at: date)
+    }
 }
 
 struct MobileChannelWidgetProvider: AppIntentTimelineProvider {
@@ -96,15 +104,20 @@ struct MobileChannelWidgetProvider: AppIntentTimelineProvider {
         await entry(for: choice, in: context, at: .now)
     }
 
-    /// An entry at each moment the widget changes by itself, like a list moving on to tomorrow, and a
-    /// fresh fetch every 15 minutes or when the app sees the channel's widgets change.
+    /// An entry at each moment the widget changes by itself, like a list moving on to tomorrow or a
+    /// button's Sent giving way to its title, and a fresh fetch every 15 minutes or when the app sees the
+    /// channel's widgets change. A button's tap reloads it too.
     func timeline(for choice: ChannelWidgetChoice, in context: Context) async -> Timeline<ChannelWidgetEntry> {
         let now = Date.now
         let entry = await entry(for: choice, in: context, at: now)
         var dates = [now]
         if case .showing(let widget, _) = entry.state {
             dates += widget.changes(after: now, through: now.addingTimeInterval(86_400), calendar: .current)
+            dates += widget.buttons.compactMap { button in
+                if case .sent(let until) = entry.tap(button) { until } else { nil }
+            }
         }
+        dates = Array(Set(dates)).sorted()
         return Timeline(entries: dates.map { date in
             var next = entry
             next.date = date
@@ -130,7 +143,13 @@ struct MobileChannelWidgetProvider: AppIntentTimelineProvider {
             return .init(date: now, state: .unreachable, file: file, url: url)
         }
         switch loaded.widget {
-        case .success(let widget): return .init(date: now, state: .showing(widget, loaded), file: file, url: url)
+        case .success(let widget):
+            let taps: ChannelWidgetTaps?
+            do { taps = try ChannelWidgetTaps.mobile } catch {
+                Self.logger.error("Could not read the widget's taps: \(error.localizedDescription, privacy: .public)")
+                taps = nil
+            }
+            return .init(date: now, state: .showing(widget, loaded), file: file, url: url, taps: taps)
         case .failure(let problem): return .init(date: now, state: .invalid(problem), file: file, url: url)
         }
     }
@@ -161,7 +180,7 @@ struct MobileChannelWidgetContent: View {
                     } else {
                         ChannelMark(entry.file?.avatar, size: side)
                     }
-                } action: { button in
+                } tap: { entry.tap($0) } action: { button in
                     if let file = entry.file {
                         Button(intent: SendToChannelIntent(button, in: file)) { Text(button.title) }
                     }
@@ -192,5 +211,21 @@ struct MobileChannelWidgetContent: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(margins)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private extension ChannelWidget {
+    /// Its buttons in either size.
+    var buttons: [ChannelWidget.Button] {
+        func buttons(in blocks: [Block]) -> [ChannelWidget.Button] {
+            blocks.flatMap { block -> [ChannelWidget.Button] in
+                switch block {
+                case .button(let button): [button]
+                case .columns(let columns): columns.flatMap(buttons(in:))
+                default: []
+                }
+            }
+        }
+        return buttons(in: small + medium)
     }
 }

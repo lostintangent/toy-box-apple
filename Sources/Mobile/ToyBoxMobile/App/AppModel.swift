@@ -201,7 +201,7 @@ final class AppModel {
             if catalog == nil { cover = nil }
         }
         notifications.configure(apis: catalogs.map(\.api))
-        configureShareHistory()
+        configureSendConfirmations()
     }
 
     /// Streams and catalog polling last until the scene enters the background, so Control Center,
@@ -275,22 +275,22 @@ final class AppModel {
         } catch {
             integrationLogger.error("Could not prepare share suggestions: \(error.localizedDescription)")
         }
-        configureShareHistory()
+        configureSendConfirmations()
         observeIntegrations()
         await notifications.start()
     }
 
     /// The share extension reads every server from this history, and suggests the channels each
-    /// confirmed send went to.
-    private func configureShareHistory() {
-        guard let shareHistory else { return }
-        shareHistory.select(servers: catalogs.map { .init(url: $0.api.baseURL.absoluteString, name: $0.name) })
+    /// confirmed send went to. A confirmed send also completes a widget button's tap that left it waiting.
+    private func configureSendConfirmations() {
+        shareHistory?.select(servers: catalogs.map { .init(url: $0.api.baseURL.absoluteString, name: $0.name) })
         for catalog in catalogs {
             let serverURL = catalog.api.baseURL.absoluteString
-            catalog.onSendConfirmed = { [weak shareHistory, weak catalog] id in
-                guard let channel = catalog?.channels.first(where: { $0.id == id }) else { return }
-                shareHistory?.recordSend(serverURL: serverURL, channelID: id, name: channel.name,
-                                         avatar: channel.avatar)
+            catalog.onSendConfirmed = { [weak self, weak catalog] message in
+                self?.channelWidgets?.sent(message)
+                guard let channel = catalog?.channels.first(where: { $0.id == message.channelID }) else { return }
+                self?.shareHistory?.recordSend(serverURL: serverURL, channelID: message.channelID, name: channel.name,
+                                               avatar: channel.avatar)
             }
         }
     }

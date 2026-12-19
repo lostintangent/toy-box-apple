@@ -18,10 +18,11 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
     /// The Home Screen's margins, which only a widget's own environment knows.
     let margins: EdgeInsets
     let mark: (CGFloat) -> Mark
-    let action: (ChannelWidget.Button) -> Action
+    let buttons: ChannelWidgetButtons<Action>
 
     package init(_ widget: ChannelWidget, title: String, size: ChannelWidget.Size, date: Date, staleSince: Date? = nil,
                  images: [String: CGImage] = [:], margins: EdgeInsets, @ViewBuilder mark: @escaping (CGFloat) -> Mark,
+                 tap: @escaping (ChannelWidget.Button) -> ChannelWidget.Button.Tap.State = { _ in .ready },
                  @ViewBuilder action: @escaping (ChannelWidget.Button) -> Action) {
         self.margins = margins
         self.widget = widget
@@ -31,7 +32,7 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
         self.staleSince = staleSince
         self.images = images
         self.mark = mark
-        self.action = action
+        buttons = ChannelWidgetButtons(tint: widget.tint?.color ?? .accentColor, tap: tap, action: action)
     }
 
     package var body: some View {
@@ -59,12 +60,12 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
                 panel(blocks)
             }
         }
-        .tint(widget.tint?.color ?? .accentColor)
+        .tint(buttons.tint)
     }
 
     private func panel(_ blocks: [ChannelWidget.Block], requiresBlock: Bool = false) -> some View {
         ChannelWidgetStack(blocks: blocks, date: date, prominent: size == .small && blocks.count(where: \.isValue) == 1,
-                           lead: widget.blocks(for: size).flatMap(\.figures).first, images: images, action: action,
+                           lead: widget.blocks(for: size).flatMap(\.figures).first, images: images, buttons: buttons,
                            requiresBlock: requiresBlock) {
             ChannelWidgetHeader(title: title, staleSince: staleSince, mark: mark)
         }
@@ -80,7 +81,7 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
                 ChannelWidgetShortest(sharing: 1) {
                     ForEach(blocks.indices, id: \.self) { index in
                         ChannelWidgetStack<EmptyView, Action>(blocks: [blocks[index]], date: date, prominent: false,
-                                                              lead: nil, images: images, action: action) { EmptyView() }
+                                                              lead: nil, images: images, buttons: buttons) { EmptyView() }
                     }
                 }
             }
@@ -121,7 +122,7 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
     /// The widget's first figure, the only one that can stand without its label.
     let lead: ChannelWidget.Block?
     let images: [String: CGImage]
-    let action: (ChannelWidget.Button) -> Action
+    let buttons: ChannelWidgetButtons<Action>
     /// Shows at least one block, for a panel that otherwise gives its room to a picture.
     var requiresBlock = false
     @ViewBuilder let header: () -> Header
@@ -168,7 +169,7 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
         HStack(alignment: .top, spacing: 16) {
             ForEach(columns.indices, id: \.self) { column in
                 ChannelWidgetStack<EmptyView, Action>(blocks: columns[column], date: date, prominent: false,
-                                                      lead: lead, images: images, action: action) { EmptyView() }
+                                                      lead: lead, images: images, buttons: buttons) { EmptyView() }
             }
         }
     }
@@ -184,7 +185,7 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
                     ForEach(blocks.indices, id: \.self) { column in
                         ChannelWidgetStack<EmptyView, Action>(blocks: Array(blocks[column].prefix(1)), date: date,
                                                               prominent: false, lead: lead, images: images,
-                                                              action: action) { EmptyView() }
+                                                              buttons: buttons) { EmptyView() }
                     }
                 }
                 .hidden()
@@ -194,17 +195,17 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
             ChannelWidgetPicture(image: image, images: images)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         case .block(let block):
-            ChannelWidgetBlock(block: block, date: date, prominent: prominent, leads: block == lead, action: action)
+            ChannelWidgetBlock(block: block, date: date, prominent: prominent, leads: block == lead, buttons: buttons)
         case .closing(let note, let button):
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: 8) {
                     ChannelWidgetText(text: note).fixedSize()
                     Spacer(minLength: 0)
-                    ChannelWidgetButton(button: button, action: action).fixedSize()
+                    ChannelWidgetButton(button: button, buttons: buttons).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     ChannelWidgetText(text: note)
-                    ChannelWidgetButton(button: button, action: action)
+                    ChannelWidgetButton(button: button, buttons: buttons)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
@@ -268,7 +269,7 @@ private struct ChannelWidgetBlock<Action: View>: View {
     let prominent: Bool
     /// The widget's first figure, which can stand without its label.
     let leads: Bool
-    let action: (ChannelWidget.Button) -> Action
+    let buttons: ChannelWidgetButtons<Action>
 
     var body: some View {
         switch block {
@@ -281,7 +282,7 @@ private struct ChannelWidgetBlock<Action: View>: View {
         case .progress(let progress):
             ChannelWidgetProgress(progress: progress)
         case .button(let button):
-            ChannelWidgetButton(button: button, action: action)
+            ChannelWidgetButton(button: button, buttons: buttons)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .list, .columns, .image:
             EmptyView()
@@ -518,21 +519,124 @@ private struct ChannelWidgetTooWide: View {
     }
 }
 
+/// What the caller gives each button: how its last tap went, and the action that sends it.
+struct ChannelWidgetButtons<Action: View> {
+    let tint: Color
+    let tap: (ChannelWidget.Button) -> ChannelWidget.Button.Tap.State
+    let action: (ChannelWidget.Button) -> Action
+}
+
+/// A button, then for a minute after its tap reaches the channel, ✓ Sent in the same capsule, or Not sent
+/// in gray while the tap waits for the app to send it. Neither is a button, so a tap on either opens the
+/// channel rather than sending again.
 private struct ChannelWidgetButton<Action: View>: View {
     let button: ChannelWidget.Button
-    let action: (ChannelWidget.Button) -> Action
+    let buttons: ChannelWidgetButtons<Action>
 
     var body: some View {
         // Its whole title or nothing, like every block.
         ViewThatFits(in: .horizontal) {
-            action(button)
-                .font(.footnote.weight(.semibold))
-                .fixedSize()
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .widgetAccentable()
+            capsule.fixedSize()
             ChannelWidgetTooWide()
         }
+    }
+
+    @ViewBuilder private var capsule: some View {
+        switch buttons.tap(button) {
+        case .ready:
+            buttons.action(button)
+                .buttonStyle(ChannelWidgetCapsuleStyle(tint: buttons.tint))
+                // The system pulses it from the tap until the widget redraws with how the tap went.
+                .invalidatableContent()
+        case .sent:
+            status("Sent", symbol: "checkmark", spoken: "sent", tint: buttons.tint)
+        case .notSent:
+            status("Not sent", symbol: "exclamationmark.circle", spoken: "not sent", tint: .gray)
+        }
+    }
+
+    private func status(_ title: LocalizedStringKey, symbol: String, spoken: LocalizedStringKey,
+                        tint: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+            Text(title)
+        }
+        .modifier(ChannelWidgetCapsule(tint: tint))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(button.title), \(Text(spoken))"))
+    }
+}
+
+private struct ChannelWidgetCapsuleStyle: ButtonStyle {
+    let tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(ChannelWidgetCapsule(tint: tint))
+    }
+}
+
+/// A button's capsule, filled with its tint as the bordered style fills it, and labeled in the tint where
+/// that reads at 4.5:1 on the fill.
+package struct ChannelWidgetCapsule: ViewModifier {
+    let tint: Color
+    @Environment(\.self) private var environment
+
+    package func body(content: Content) -> some View {
+        content
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Self.ink(tint, in: environment))
+            .padding(.horizontal, 13)
+            .padding(.vertical, 6)
+            .background(Self.fill(tint), in: Capsule())
+            .widgetAccentable()
+    }
+
+    package static func fill(_ tint: Color) -> Color { tint.opacity(0.25) }
+
+    package static func ink(_ tint: Color, in environment: EnvironmentValues) -> Color {
+        let fill = fill(tint).resolve(in: environment)
+        return tint.readable(on: ChannelWidgetSurface.all(in: environment.colorScheme).map(fill.over), in: environment)
+    }
+}
+
+/// What a widget can sit on in each appearance: black or the system's dark gray in Dark, and white or its
+/// grouped gray in Light, since the Home Screen and the app's preview differ.
+package enum ChannelWidgetSurface {
+    package static func all(in scheme: ColorScheme) -> [Color.Resolved] {
+        scheme == .dark
+            ? [.init(red: 0, green: 0, blue: 0), .init(red: 0.11, green: 0.11, blue: 0.118)]
+            : [.init(red: 1, green: 1, blue: 1), .init(red: 0.949, green: 0.949, blue: 0.969)]
+    }
+}
+
+extension Color {
+    /// This color, moved toward the primary text color only as far as it takes to read at 4.5:1 on each
+    /// of `backgrounds`, so a tint keeps as much of itself as it can.
+    package func readable(on backgrounds: [Color.Resolved], in environment: EnvironmentValues) -> Color {
+        for step in 0...100 {
+            let candidate = step == 0 ? self : mix(with: .primary, by: Double(step) / 100)
+            let resolved = candidate.resolve(in: environment)
+            if backgrounds.allSatisfy({ resolved.contrast(with: $0) >= 4.5 }) { return candidate }
+        }
+        return .primary
+    }
+}
+
+extension Color.Resolved {
+    /// WCAG's contrast ratio with `other`.
+    package func contrast(with other: Color.Resolved) -> Double {
+        let (a, b) = (luminance, other.luminance)
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    /// This color, partly see-through, as it looks over `surface`.
+    package func over(_ surface: Color.Resolved) -> Color.Resolved {
+        .init(red: red * opacity + surface.red * (1 - opacity), green: green * opacity + surface.green * (1 - opacity),
+              blue: blue * opacity + surface.blue * (1 - opacity))
+    }
+
+    private var luminance: Double {
+        0.2126 * Double(linearRed) + 0.7152 * Double(linearGreen) + 0.0722 * Double(linearBlue)
     }
 }
 

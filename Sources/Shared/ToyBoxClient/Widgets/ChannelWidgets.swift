@@ -9,15 +9,24 @@ import ToyBoxKit
 public final class ChannelWidgets {
     public private(set) var files: [ChannelWidgetFile]
     private let file: URL
+    private let taps: ChannelWidgetTaps?
     private let reload: @MainActor () -> Void
 
     /// - Parameters:
     ///   - folder: Where the list is saved.
-    ///   - reload: Reloads the widgets once the list changes.
-    public init(folder: URL, reload: @escaping @MainActor () -> Void) {
+    ///   - taps: The widget buttons' last taps, which a message the app sends for one can complete.
+    ///   - reload: Reloads the widgets once the list or a button changes.
+    public init(folder: URL, taps: ChannelWidgetTaps? = nil, reload: @escaping @MainActor () -> Void) {
         file = folder.appending(path: Self.fileName)
         files = Self.saved(in: folder)
+        self.taps = taps
         self.reload = reload
+    }
+
+    /// The server took `message` from the app's outbox, which turns a widget button that left it
+    /// waiting from Not sent to Sent.
+    public func sent(_ message: ChannelOutbox.Message) {
+        if taps?.sent(message) == true { reload() }
     }
 
     private nonisolated static let fileName = "Widgets.json"
