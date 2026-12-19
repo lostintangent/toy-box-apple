@@ -67,7 +67,7 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
         ChannelWidgetStack(blocks: blocks, date: date, prominent: size == .small && blocks.count(where: \.isValue) == 1,
                            lead: widget.blocks(for: size).flatMap(\.figures).first, images: images, buttons: buttons,
                            requiresBlock: requiresBlock) {
-            ChannelWidgetHeader(title: title, staleSince: staleSince, mark: mark)
+            ChannelWidgetHeader(title: title, tint: buttons.tint, staleSince: staleSince, mark: mark)
         }
         .padding(margins)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -77,7 +77,7 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
     private func companion(_ blocks: [ChannelWidget.Block]) -> some View {
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 8) {
-                ChannelWidgetHeader(title: title, staleSince: staleSince, mark: mark)
+                ChannelWidgetHeader(title: title, tint: buttons.tint, staleSince: staleSince, mark: mark)
                 ChannelWidgetShortest(sharing: 1) {
                     ForEach(blocks.indices, id: \.self) { index in
                         ChannelWidgetStack<EmptyView, Action>(blocks: [blocks[index]], date: date, prominent: false,
@@ -215,10 +215,12 @@ private struct ChannelWidgetStack<Header: View, Action: View>: View {
 
 private struct ChannelWidgetHeader<Mark: View>: View {
     let title: String
+    let tint: Color
     let staleSince: Date?
     let mark: (CGFloat) -> Mark
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.self) private var environment
 
     var body: some View {
         HStack(spacing: 6) {
@@ -229,7 +231,8 @@ private struct ChannelWidgetHeader<Mark: View>: View {
             }
             // At accessibility sizes the mark alone names the channel, leaving the room to the blocks.
             if staleSince == nil, !typeSize.isAccessibilitySize {
-                Text(title).foregroundStyle(.tint).fixedSize(horizontal: false, vertical: true)
+                Text(title).foregroundStyle(tint.widgetTitle(in: environment))
+                    .fixedSize(horizontal: false, vertical: true)
             } else if staleSince != nil {
                 ViewThatFits(in: .horizontal) {
                     Text("May be out of date")
@@ -610,6 +613,11 @@ package enum ChannelWidgetSurface {
 }
 
 extension Color {
+    /// A widget's title in this tint, which reads at 4.5:1 on whatever the widget sits on.
+    package func widgetTitle(in environment: EnvironmentValues) -> Color {
+        readable(on: ChannelWidgetSurface.all(in: environment.colorScheme), in: environment)
+    }
+
     /// This color, moved toward the primary text color only as far as it takes to read at 4.5:1 on each
     /// of `backgrounds`, so a tint keeps as much of itself as it can.
     package func readable(on backgrounds: [Color.Resolved], in environment: EnvironmentValues) -> Color {
