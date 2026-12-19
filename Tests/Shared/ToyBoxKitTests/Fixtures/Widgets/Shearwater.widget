@@ -1,7 +1,5 @@
 {
-  "title": "Shearwater",
   "tint": "teal",
-  "asOf": "2026-12-18T13:45:00-08:00",
   "small": [
     { "image": "Specimen.png", "label": "Today's specimen of Shearwater Regular, with its taller capitals" }
   ],

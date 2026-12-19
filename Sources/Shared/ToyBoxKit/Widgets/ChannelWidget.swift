@@ -1,8 +1,8 @@
 import Foundation
 
 /// A channel's widget: a `.widget` file its lead writes, which the phone draws natively on the Home
-/// Screen and in the channel's artifacts. It names the widget and lists a few blocks for each size from
-/// a fixed set. It never sets a font, size or color beyond one tint, so it follows the person's text
+/// Screen and in the channel's artifacts, named by the artifact's title. It lists a few blocks for each
+/// size from a fixed set. It never sets a font, size or color beyond one tint, so it follows the person's text
 /// size, appearance and VoiceOver. Its times are full dates with their offsets, and the phone works
 /// out what they show at any moment, so a countdown ticks and a day's list moves on with no model turn.
 public struct ChannelWidget: Equatable, Sendable {
@@ -10,11 +10,8 @@ public struct ChannelWidget: Equatable, Sendable {
     /// The Home Screen widget that shows one.
     public static let kind = "ToyBoxChannelWidget"
 
-    public var title: String
-    /// The one color its title, list marks, progress and button take. Nil takes the app's accent.
+    /// The one color its header, list marks, progress and button take. Nil takes the app's accent.
     public var tint: Tint?
-    /// When the lead last worked out what it shows.
-    public var asOf: Date?
     public var small: [Block]
     public var medium: [Block]
 
@@ -41,10 +38,8 @@ public struct ChannelWidget: Equatable, Sendable {
         case image(Image)
     }
 
-    public init(title: String, tint: Tint? = nil, asOf: Date? = nil, small: [Block], medium: [Block]) {
-        self.title = title
+    public init(tint: Tint? = nil, small: [Block], medium: [Block]) {
         self.tint = tint
-        self.asOf = asOf
         self.small = small
         self.medium = medium
     }

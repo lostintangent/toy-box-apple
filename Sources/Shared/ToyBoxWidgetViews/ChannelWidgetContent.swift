@@ -8,6 +8,8 @@ import WidgetKit
 /// client.
 package struct ChannelWidgetContent<Mark: View, Action: View>: View {
     let widget: ChannelWidget
+    /// Its artifact's title, which names it in the header.
+    let title: String
     let size: ChannelWidget.Size
     let date: Date
     /// The last update, when the widget couldn't reach its server since.
@@ -18,11 +20,12 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
     let mark: (CGFloat) -> Mark
     let action: (ChannelWidget.Button) -> Action
 
-    package init(_ widget: ChannelWidget, size: ChannelWidget.Size, date: Date, staleSince: Date? = nil,
+    package init(_ widget: ChannelWidget, title: String, size: ChannelWidget.Size, date: Date, staleSince: Date? = nil,
                  images: [String: CGImage] = [:], margins: EdgeInsets, @ViewBuilder mark: @escaping (CGFloat) -> Mark,
                  @ViewBuilder action: @escaping (ChannelWidget.Button) -> Action) {
         self.margins = margins
         self.widget = widget
+        self.title = title
         self.size = size
         self.date = date
         self.staleSince = staleSince
@@ -63,7 +66,7 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
         ChannelWidgetStack(blocks: blocks, date: date, prominent: size == .small && blocks.count(where: \.isValue) == 1,
                            lead: widget.blocks(for: size).flatMap(\.figures).first, images: images, action: action,
                            requiresBlock: requiresBlock) {
-            ChannelWidgetHeader(title: widget.title, staleSince: staleSince, mark: mark)
+            ChannelWidgetHeader(title: title, staleSince: staleSince, mark: mark)
         }
         .padding(margins)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -73,7 +76,7 @@ package struct ChannelWidgetContent<Mark: View, Action: View>: View {
     private func companion(_ blocks: [ChannelWidget.Block]) -> some View {
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 8) {
-                ChannelWidgetHeader(title: widget.title, staleSince: staleSince, mark: mark)
+                ChannelWidgetHeader(title: title, staleSince: staleSince, mark: mark)
                 ChannelWidgetShortest(sharing: 1) {
                     ForEach(blocks.indices, id: \.self) { index in
                         ChannelWidgetStack<EmptyView, Action>(blocks: [blocks[index]], date: date, prominent: false,

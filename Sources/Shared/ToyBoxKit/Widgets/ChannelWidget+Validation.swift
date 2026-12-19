@@ -19,22 +19,29 @@ extension ChannelWidget {
             let detail = (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String
             throw Problem(path: "", message: "This isn't valid JSON" + (detail.map { ": \($0)" } ?? "."))
         }
-        let widget = try Node(root, path: "").object(
-            "A widget", keys: ["title", "tint", "asOf", "small", "medium"],
-            shape: "a JSON object with a \"title\" and its \"small\" and \"medium\" blocks")
-        title = try widget.string("title", max: 30)
+        let node = Node(root, path: "")
+        if let fields = root as? [String: Any], let retired = Self.retiredKeys.first(where: { fields[$0.key] != nil }) {
+            throw node.problem(retired.value)
+        }
+        let widget = try node.object("A widget", keys: ["tint", "small", "medium"],
+                                     shape: "a JSON object with its \"small\" and \"medium\" blocks")
         let tint = try widget.optionalString("tint")
         if let tint, Tint(rawValue: tint) == nil {
             throw widget.problem("tint", "\"tint\" is one of " + Tint.allCases.map(\.rawValue).joined(separator: ", ") + ".")
         }
         self.tint = tint.flatMap(Tint.init)
-        asOf = try widget.optionalDate("asOf")
         small = try Self.blocks(widget.required("small"), size: .small, inColumn: false)
         medium = try Self.blocks(widget.required("medium"), size: .medium, inColumn: false)
         for size in Size.allCases where blocks(for: size).flatMap(\.flattened).count(where: \.isButton) > 1 {
             throw Problem(path: size.rawValue, message: "A widget has room for one button in each size.")
         }
     }
+
+    /// Keys the format no longer takes, with what to do instead.
+    private static let retiredKeys: KeyValuePairs<String, String> = [
+        "title": "Leave out \"title\". The widget is named by its artifact's title, which you give it when you share it.",
+        "asOf": "Leave out \"asOf\". The phone shows by itself when a widget may be out of date.",
+    ]
 
     private static let blockKeys: KeyValuePairs<String, [String]> = [
         "text": [], "value": ["label"], "countdown": ["label"], "progress": ["total", "label"],

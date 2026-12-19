@@ -13,7 +13,7 @@ struct ChannelWidgetTests {
 
     @Test func designersThreeWidgetsAreValid() throws {
         let holiday = try fixture("Holiday")
-        #expect(holiday.title == "Holiday" && holiday.tint == .green && holiday.asOf == date("2026-12-18T11:50:00-10:00"))
+        #expect(holiday.tint == .green)
         guard case .columns(let columns) = holiday.medium.first, case .progress(let progress) = columns[0][1] else {
             Issue.record("Holiday's medium starts with its countdown and progress column")
             return
@@ -37,9 +37,13 @@ struct ChannelWidgetTests {
     }
 
     @Test(arguments: [
-        ("{ \"title\": \"Holiday\", ", "This isn't valid JSON"),
-        (#"{ "title": "Holiday", "small": [{ "text": "Hi" }] }"#, #"Add a "medium"."#),
-        (#"{ "title": "Holiday", "tint": "forest", "small": [{ "text": "Hi" }], "medium": [{ "text": "Hi" }] }"#,
+        ("{ \"tint\": \"green\", ", "This isn't valid JSON"),
+        (#"{ "small": [{ "text": "Hi" }] }"#, #"Add a "medium"."#),
+        (#"{ "title": "Holiday", "small": [{ "text": "Hi" }], "medium": [{ "text": "Hi" }] }"#,
+         #"Leave out "title". The widget is named by its artifact's title, which you give it when you share it."#),
+        (#"{ "asOf": "2026-12-18T11:50:00-10:00", "small": [{ "text": "Hi" }], "medium": [{ "text": "Hi" }] }"#,
+         #"Leave out "asOf". The phone shows by itself when a widget may be out of date."#),
+        (#"{ "tint": "forest", "small": [{ "text": "Hi" }], "medium": [{ "text": "Hi" }] }"#,
          #"tint: "tint" is one of red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray."#),
         (widget(small: #"{ "value": "6", "lable": "styles" }"#),
          #"small[0]: "lable" isn't part of a value block, which takes "value" and "label"."#),
@@ -131,5 +135,5 @@ struct ChannelWidgetTests {
 }
 
 private func widget(small: String = #"{ "text": "Hi" }"#, medium: String = #"{ "text": "Hi" }"#) -> String {
-    #"{ "title": "Holiday", "small": [\#(small)], "medium": [\#(medium)] }"#
+    #"{ "small": [\#(small)], "medium": [\#(medium)] }"#
 }
