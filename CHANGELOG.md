@@ -1,5 +1,11 @@
 # Changelog
 
+## iPhone 0.1.82
+
+### Bugs/Polish
+
+- The terminal now reads correctly in a light theme while your iPhone is in Dark Mode, and with Reduce Transparency on.
+
 ## iPhone 0.1.81
 
 ### Features
@@ -148,6 +154,7 @@
 - Right-clicking a channel in the sidebar now puts Pin, Archive and Edit at the top of its menu, so they're the first things you reach.
 - If you move away while a Talk note is still sending, what you said now waits in that channel's draft instead of being lost.
 - When a channel asks you something, the message field and Quick Send now name the lead you're replying to, so you know who'll read your answer.
+- A new terminal now catches the first keys you type and shows a steady cursor the moment it opens.
 
 ## iPhone 0.1.67
 
